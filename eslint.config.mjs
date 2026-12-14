@@ -26,11 +26,13 @@ export default defineConfig([
   ...core,
 
   // 根目录 Node 脚本 —— js.configs.recommended 的 no-undef 需 node 全局。
-  // 只覆盖根目录自身的文件（scripts/、*.config.js/.mjs）：
+  // 只覆盖根目录自身的文件（scripts/、*.config.js/.mjs、根 *.mts）：
   // 各包内的脚本与源码由各包自己的 lint 任务负责（从根 lint 它们会命中包级配置，
   // 其 parserOptions.projectService 在找不到唯一 tsconfig 根时报错）。
+  // 根 *.mts（vitest.config.mts、vitest.shared.mts）必须显式列出 files：flat config 里
+  // 没有任何 files 匹配的文件会被整份忽略（"no matching configuration"），而不是套通用规则。
   {
-    files: ['scripts/**/*.{js,mjs,cjs}', '*.{js,mjs,cjs}'],
+    files: ['scripts/**/*.{js,mjs,cjs}', '*.{js,mjs,cjs}', '*.mts'],
     languageOptions: {
       globals: { ...globals.node },
       // lint-staged 会把多个包的 TS 文件与根脚本放进同一次 eslint 调用；ESLint 10 的

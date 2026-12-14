@@ -2,7 +2,8 @@ name: Setup workspace
 description: 安装 pnpm / Node / 依赖并恢复 turbo 本地缓存
 
 # 所有 job 的唯一前奏。两条设计决定（与 lucy 一致）：
-# 1) 用 actions/cache 恢复 .turbo/cache —— 没有远程缓存时，这是跨 job / 跨重跑复用任务产物的唯一途径；
+# 1) 用 actions/cache 恢复 .turbo/cache —— 没有远程缓存时，这是同 job 跨 run 复用任务产物的唯一途径
+#    （key 含 github.job，不同 job 之间不共享；各 job 都很快，不折腾跨 job 复用）；
 # 2) 不做内部包预构建。走 turbo 的 job 由 ^build 依赖自行构建（@vt/core 会先出 dist/），
 #    统一预构建只会让每个 job 重复跑一次 tsup。
 
