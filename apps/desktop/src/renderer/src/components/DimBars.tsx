@@ -50,9 +50,11 @@ export default function DimBars({
               {cur}
               {delta === null
                 ? ''
-                : delta >= 0
+                : delta > 0
                   ? ' ↑' + delta
-                  : ' ↓' + Math.abs(delta)}
+                  : delta < 0
+                    ? ' ↓' + Math.abs(delta)
+                    : ''}
             </Typography.Text>
           </div>
         );

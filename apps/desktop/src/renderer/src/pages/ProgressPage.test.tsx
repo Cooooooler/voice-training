@@ -1,0 +1,189 @@
+import { markAll } from '@/lib/store';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { buildPlan, findDay, parseISO, todayISO } from '@vt/core';
+import type { Assessment, VTState } from '@vt/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  installVt,
+  renderPage,
+  resetStores,
+  stateWithPlan,
+} from '../test/utils';
+import ProgressPage from './ProgressPage';
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+}));
+
+let vt: ReturnType<typeof installVt>;
+
+beforeEach(() => {
+  localStorage.clear();
+  resetStores();
+  vt = installVt();
+  navigate.mockReset();
+});
+
+/** 读 antd Statistic 的可访问文本值。 */
+function statValue(label: string): string {
+  const title = screen.getByText(label);
+  const content = title
+    .closest('.ant-statistic')
+    ?.querySelector('.ant-statistic-content');
+  return content?.textContent ?? '';
+}
+
+/** 以今天为第一个训练日建计划（buildPlan 会按 trainingDays[0] 对齐起始日）。 */
+function statePlanFromToday(overrides: Partial<VTState> = {}): VTState {
+  const today = todayISO();
+  const dow = parseISO(today).getDay();
+  const trainingDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => d >= dow);
+  const plan = buildPlan({ startDate: today, trainingDays });
+  return stateWithPlan({ plan, ...overrides });
+}
+
+const PREV: Assessment = {
+  at: new Date(2026, 0, 10, 9, 30).getTime(),
+  date: '2026-01-10',
+  weekIndex: 2,
+  self: { size: 50, pitch: 50, melody: 50, artic: 50, comfort: 60 },
+  f0: null,
+  goals: ['日常对话'],
+  note: '第一次',
+};
+
+const CUR: Assessment = {
+  ...PREV,
+  at: new Date(2026, 1, 14, 10, 5).getTime(),
+  date: '2026-02-14',
+  weekIndex: 6,
+  self: { size: 70, pitch: 60, melody: 45, artic: 55, comfort: 65 },
+  note: '第二次',
+};
+
+describe('ProgressPage', () => {
+  it('无 plan 时显示空态，点「去做基线」跳转 /assess', async () => {
+    const user = userEvent.setup();
+    renderPage(<ProgressPage />);
+
+    expect(
+      screen.getByText('还没有路线，先去「复评」做基线。'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '去做基线' }));
+
+    expect(navigate).toHaveBeenCalledWith({ to: '/assess' });
+  });
+
+  it('有 plan 时渲染 12 周热力图、累计统计、逐日明细与每周说明', () => {
+    const initial = stateWithPlan();
+    resetStores(initial);
+    renderPage(<ProgressPage />);
+
+    const plan = initial.plan;
+    if (!plan) throw new Error('plan should exist');
+    let totalDays = 0;
+    let totalItems = 0;
+    plan.weeks.forEach((w) =>
+      w.days.forEach((d) => {
+        totalDays += 1;
+        totalItems += d.items.length;
+      }),
+    );
+
+    expect(screen.getByText('12 周打卡热力图')).toBeInTheDocument();
+    for (let i = 1; i <= 12; i++) {
+      expect(screen.getAllByText('W' + i).length).toBeGreaterThanOrEqual(1);
+    }
+    ['未做', '部分', '完成', '非训练日'].forEach((label) => {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    });
+
+    expect(statValue('完整打卡天数')).toBe('0/' + totalDays);
+    expect(statValue('练习项完成')).toBe('0/' + totalItems);
+    expect(statValue('累计训练分钟')).toBe('0');
+    expect(statValue('当前连续天数')).toBe('0');
+    expect(screen.getByText('还没有评估记录。')).toBeInTheDocument();
+
+    expect(screen.getByText('逐日明细')).toBeInTheDocument();
+    expect(screen.getByText(plan.weeks[0].days[0].date)).toBeInTheDocument();
+    expect(screen.getByText('每周为什么这样排')).toBeInTheDocument();
+    expect(screen.getByText(plan.weeks[0].why)).toBeInTheDocument();
+  });
+
+  it('有两次评估时展示「来自 2 次评估」与五维差值', () => {
+    resetStores(
+      stateWithPlan({
+        assessments: [PREV, CUR],
+        scores: {
+          size: 70,
+          pitch: 60,
+          melody: 45,
+          artic: 55,
+          comfort: 65,
+        },
+      }),
+    );
+    renderPage(<ProgressPage />);
+
+    expect(screen.getByText(/来自 2 次评估/)).toBeInTheDocument();
+    expect(screen.getByText('70 ↑20')).toBeInTheDocument();
+    expect(screen.getByText('60 ↑10')).toBeInTheDocument();
+    expect(screen.getByText('45 ↓5')).toBeInTheDocument();
+    expect(screen.getByText('55 ↑5')).toBeInTheDocument();
+    expect(screen.getByText('65 ↑5')).toBeInTheDocument();
+  });
+
+  it('完成当天全部打卡后累计统计、明细与热力图比例更新', async () => {
+    const initial = statePlanFromToday();
+    resetStores(initial);
+    renderPage(<ProgressPage />);
+
+    const plan = initial.plan;
+    if (!plan) throw new Error('plan should exist');
+    let totalDays = 0;
+    let totalItems = 0;
+    plan.weeks.forEach((w) =>
+      w.days.forEach((d) => {
+        totalDays += 1;
+        totalItems += d.items.length;
+      }),
+    );
+    const today = todayISO();
+    const day = findDay(plan, today);
+    if (!day) throw new Error('today should be a training day');
+    const minutes = day.items.reduce((a, b) => a + b.min, 0);
+    const n = day.items.length;
+
+    expect(statValue('完整打卡天数')).toBe('0/' + totalDays);
+    expect(statValue('练习项完成')).toBe('0/' + totalItems);
+    expect(statValue('累计训练分钟')).toBe('0');
+    expect(statValue('当前连续天数')).toBe('0');
+    expect(document.querySelector(`[title="${today} 0/${n}"]`)).not.toBeNull();
+
+    act(() => {
+      markAll(day);
+    });
+
+    await waitFor(() =>
+      expect(statValue('完整打卡天数')).toBe('1/' + totalDays),
+    );
+    expect(statValue('练习项完成')).toBe(`${n}/${totalItems}`);
+    expect(statValue('累计训练分钟')).toBe(String(minutes));
+    expect(statValue('当前连续天数')).toBe('1');
+    expect(
+      document.querySelector(`[title="${today} ${n}/${n}"]`),
+    ).not.toBeNull();
+    await waitFor(() => expect(vt.state.save).toHaveBeenCalled());
+
+    const row = screen.getByText(`${today} · 今天`).closest('tr');
+    if (!row) throw new Error('today row should exist');
+    expect(within(row).getByText(`${n}/${n}`)).toBeInTheDocument();
+    expect(within(row).getByRole('progressbar')).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+  });
+});

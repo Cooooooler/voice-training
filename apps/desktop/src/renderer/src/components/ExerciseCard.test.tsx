@@ -1,0 +1,145 @@
+import { act, fireEvent, screen } from '@testing-library/react';
+import type { Exercise } from '@vt/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderPage } from '../test/utils';
+import ExerciseCard, { type ExerciseCardProps } from './ExerciseCard';
+
+const EX: Exercise = {
+  id: 'T-1',
+  cat: 'relax',
+  lvl: 1,
+  min: 3,
+  title: '颈肩释放',
+  why: '紧张会压回胸腔位。',
+  steps: ['先吸气', '再呼气'],
+  check: '肩膀不绷紧',
+  caution: '出现疼痛立即停止',
+};
+
+const NO_CAUTION: Exercise = {
+  id: 'T-2',
+  cat: 'pitch',
+  lvl: 1,
+  min: 2,
+  title: '音高滑音',
+  why: '抬高习惯音高。',
+  steps: ['第一步滑音', '第二步滑音'],
+  check: '音高平滑',
+};
+
+function renderCard(overrides: Partial<ExerciseCardProps> = {}) {
+  const props: ExerciseCardProps = {
+    ex: EX,
+    minutes: 5,
+    done: false,
+    timing: false,
+    onDoneChange: vi.fn(),
+    onTimerToggle: vi.fn(),
+    onTimerFinish: vi.fn(),
+    ...overrides,
+  };
+  return { props, ...renderPage(<ExerciseCard {...props} />) };
+}
+
+describe('ExerciseCard', () => {
+  it('renders title, why, minutes, category name and idle timer button', () => {
+    const onTimerToggle = vi.fn();
+    renderCard({ minutes: 7, onTimerToggle });
+
+    expect(screen.getByText('颈肩释放')).toBeInTheDocument();
+    expect(screen.getByText('紧张会压回胸腔位。')).toBeInTheDocument();
+    expect(screen.getByText('7′')).toBeInTheDocument();
+    expect(screen.getByText('放松与热身')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+
+    const timer = screen.getByRole('button', { name: /计\s*时/ });
+    fireEvent.click(timer);
+    expect(onTimerToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onDoneChange with the new checked state', () => {
+    const onDoneChange = vi.fn();
+    renderCard({ onDoneChange });
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onDoneChange).toHaveBeenCalledWith(true);
+  });
+
+  it('calls onDoneChange(false) when unchecking a done card', () => {
+    const onDoneChange = vi.fn();
+    renderCard({ done: true, onDoneChange });
+    const box = screen.getByRole('checkbox');
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    expect(onDoneChange).toHaveBeenCalledWith(false);
+  });
+
+  describe('countdown', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('shows countdown, finishes to 完成 and calls onTimerFinish once', () => {
+      const onTimerFinish = vi.fn();
+      renderCard({ minutes: 1, timing: true, onTimerFinish });
+
+      expect(screen.getByRole('button', { name: '01:00' })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByRole('button', { name: '00:59' })).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(59000);
+      });
+      expect(
+        screen.getByRole('button', { name: /^完\s*成$/ }),
+      ).toBeInTheDocument();
+      expect(onTimerFinish).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(onTimerFinish).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays idle when not timing and never calls onTimerFinish', () => {
+      const onTimerFinish = vi.fn();
+      renderCard({ minutes: 1, timing: false, onTimerFinish });
+
+      expect(
+        screen.getByRole('button', { name: /计\s*时/ }),
+      ).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(120000);
+      });
+      expect(onTimerFinish).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('button', { name: /计\s*时/ }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('expands Collapse to reveal steps, checkpoint and caution alert', async () => {
+    renderCard();
+    fireEvent.click(screen.getByText('做法（2 步）'));
+
+    expect(await screen.findByText('先吸气')).toBeInTheDocument();
+    expect(screen.getByText('再呼气')).toBeInTheDocument();
+    expect(screen.getByText('检查点：肩膀不绷紧')).toBeInTheDocument();
+    expect(screen.getByText('注意：出现疼痛立即停止')).toBeInTheDocument();
+  });
+
+  it('hides the caution alert when exercise has no caution', async () => {
+    renderCard({ ex: NO_CAUTION });
+    expect(screen.getByText('音高与音域')).toBeInTheDocument();
+    expect(screen.getByText('音高滑音')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('做法（2 步）'));
+    expect(await screen.findByText('第一步滑音')).toBeInTheDocument();
+    expect(screen.getByText('检查点：音高平滑')).toBeInTheDocument();
+    expect(screen.queryByText(/^注意：/)).not.toBeInTheDocument();
+  });
+});

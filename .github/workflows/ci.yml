@@ -88,9 +88,9 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # 单测矩阵：一个 job 定义 → 每个有 test 脚本的包并行一条腿。
+  # 测试矩阵：一个 job 定义 → 每个有 test 脚本的包并行一条腿。
   # 全部走 turbo run：只有经过 turbo 才有任务哈希，本地/远程缓存才生效。
-  # @vt/shared 是纯类型包（没有 test 脚本），不占一条腿。
+  # @vt/shared 跑类型契约测试（*.test-d.ts），不产覆盖率，不传 artifact。
   test:
     name: Test ${{ matrix.label }}
     runs-on: ubuntu-24.04
@@ -108,20 +108,32 @@ jobs:
             dir: apps/desktop
             artifact: desktop-coverage
             path: apps/desktop/coverage
+            coverage: true
           - pkg: '@vt/core'
             label: core
             dir: packages/core
             artifact: core-coverage
             path: packages/core/coverage
+            coverage: true
+          - pkg: '@vt/shared'
+            label: shared
+            dir: packages/shared
+            coverage: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
         with:
           cache_suffix: ${{ matrix.label }}
       - name: Test with coverage
+        if: matrix.coverage
         run: pnpm exec turbo run test:cov --filter=${{ matrix.pkg }}
 
+      - name: Test (type contract, no coverage)
+        if: ${{ !matrix.coverage }}
+        run: pnpm exec turbo run test --filter=${{ matrix.pkg }}
+
       - name: Upload coverage
+        if: matrix.coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.artifact }}
@@ -132,7 +144,7 @@ jobs:
       # fork PR 的 token 只读，写评论会失败，所以限定同仓 PR。
       - name: Coverage comment
         if: >-
-          always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+          always() && matrix.coverage && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2
         with:
           working-directory: ${{ matrix.dir }}

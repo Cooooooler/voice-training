@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 interface FakeWebContents {
   events: Map<string, (...args: unknown[]) => void>;
   openHandler?: (details: { url: string }) => unknown;
-  executeJavaScript: () => Promise<unknown>;
+  executeJavaScript: (code: string) => Promise<unknown>;
   setWindowOpenHandler: (fn: (details: { url: string }) => unknown) => void;
   on: (event: string, fn: (...args: unknown[]) => void) => void;
 }
@@ -17,6 +17,8 @@ interface FakeWin {
   events: Map<string, (...args: unknown[]) => void>;
   loaded: { url?: string; file?: string; opts?: unknown };
   webContents: FakeWebContents;
+  close: () => void;
+  show: () => void;
 }
 
 type PermissionHandler = (
@@ -31,6 +33,7 @@ const h = vi.hoisted(() => ({
   windows: [] as FakeWin[],
   permissionHandlers: [] as PermissionHandler[],
   opened: [] as string[],
+  quit: vi.fn(),
 }));
 
 vi.mock('electron', () => {
@@ -39,6 +42,10 @@ vi.mock('electron', () => {
     events = new Map<string, (...args: unknown[]) => void>();
     loaded: { url?: string; file?: string; opts?: unknown } = {};
     webContents: FakeWebContents;
+
+    static getAllWindows(): FakeWin[] {
+      return h.windows;
+    }
 
     constructor(options: Record<string, unknown>) {
       this.options = options;
@@ -76,7 +83,7 @@ vi.mock('electron', () => {
       on: (event: string, fn: (...args: unknown[]) => void) => {
         h.appEvents.set(event, fn);
       },
-      quit: () => undefined,
+      quit: h.quit,
       getPath: () => '/tmp/user-data',
       getAppPath: () => '/tmp/app-path',
     },
@@ -130,10 +137,12 @@ beforeEach(async () => {
   h.windows.length = 0;
   h.permissionHandlers.length = 0;
   h.opened.length = 0;
+  h.quit.mockClear();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   if (ORIGINAL_DATA_ROOT === undefined) delete process.env.VT_DATA_ROOT;
   else process.env.VT_DATA_ROOT = ORIGINAL_DATA_ROOT;
@@ -226,5 +235,139 @@ describe('权限与 webview', () => {
     const event = { preventDefault: vi.fn() };
     fire(handlers.get('will-attach-webview'), event);
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('窗口关闭与生命周期', () => {
+  it('close 先 flush 再关闭：成功路径只 close 一次', async () => {
+    await bootApp();
+    const win = h.windows[0];
+    const secondEvent = { preventDefault: vi.fn() };
+    const close = vi.fn(() => {
+      // 模拟 Electron：win.close() 会再次触发 close 事件
+      fire(win.events.get('close'), secondEvent);
+    });
+    win.close = close;
+    const exec = vi.fn(async () => undefined);
+    win.webContents.executeJavaScript = exec;
+    vi.useFakeTimers();
+
+    const event = { preventDefault: vi.fn() };
+    fire(win.events.get('close'), event);
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith(
+      'window.__vtFlush ? window.__vtFlush() : undefined',
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(secondEvent.preventDefault).not.toHaveBeenCalled();
+    expect(exec).toHaveBeenCalledTimes(1);
+  });
+
+  it('close 在 flush 超时 1500ms 后仍关闭，且只 close 一次', async () => {
+    await bootApp();
+    const win = h.windows[0];
+    const secondEvent = { preventDefault: vi.fn() };
+    const close = vi.fn(() => {
+      fire(win.events.get('close'), secondEvent);
+    });
+    win.close = close;
+    const exec = vi.fn(() => new Promise<unknown>(() => undefined));
+    win.webContents.executeJavaScript = exec;
+    vi.useFakeTimers();
+
+    const event = { preventDefault: vi.fn() };
+    fire(win.events.get('close'), event);
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(close).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(secondEvent.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('close 在 flush 失败时立即放行关闭，且只 close 一次', async () => {
+    await bootApp();
+    const win = h.windows[0];
+    const secondEvent = { preventDefault: vi.fn() };
+    const close = vi.fn(() => {
+      fire(win.events.get('close'), secondEvent);
+    });
+    win.close = close;
+    win.webContents.executeJavaScript = vi.fn(() =>
+      Promise.reject(new Error('flush failed')),
+    );
+    vi.useFakeTimers();
+
+    const event = { preventDefault: vi.fn() };
+    fire(win.events.get('close'), event);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(secondEvent.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('closed 后主窗口置空，activate 仅在无窗口时重建', async () => {
+    await bootApp();
+    const win = h.windows[0];
+    const show = vi.spyOn(win, 'show');
+
+    fire(win.events.get('ready-to-show'));
+    expect(show).toHaveBeenCalledTimes(1);
+
+    fire(win.events.get('closed'));
+    show.mockClear();
+
+    // mainWindow 已置空：ready-to-show 的可选链短路，不抛错也不显示
+    fire(win.events.get('ready-to-show'));
+    expect(show).not.toHaveBeenCalled();
+
+    // mainWindow 已置空：close 守卫直接返回，不再 preventDefault
+    const closeEvent = { preventDefault: vi.fn() };
+    fire(win.events.get('close'), closeEvent);
+    expect(closeEvent.preventDefault).not.toHaveBeenCalled();
+
+    // 无窗口时 activate 重建新窗口
+    h.windows.length = 0;
+    fire(h.appEvents.get('activate'));
+    expect(h.windows).toHaveLength(1);
+    expect(h.windows[0]).not.toBe(win);
+
+    // 已有窗口时 activate 不再新建
+    fire(h.appEvents.get('activate'));
+    expect(h.windows).toHaveLength(1);
+  });
+
+  it('window-all-closed 非 darwin 退出，darwin 不退出', async () => {
+    await bootApp();
+    const handler = h.appEvents.get('window-all-closed');
+    if (!handler) throw new Error('处理器未注册');
+    const original = Object.getOwnPropertyDescriptor(process, 'platform');
+    try {
+      Object.defineProperty(process, 'platform', {
+        value: 'win32',
+        configurable: true,
+      });
+      handler();
+      expect(h.quit).toHaveBeenCalledTimes(1);
+
+      h.quit.mockClear();
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        configurable: true,
+      });
+      handler();
+      expect(h.quit).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(process, 'platform', original);
+    }
   });
 });

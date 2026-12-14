@@ -5,51 +5,66 @@ import { defineConfig } from 'vitest/config';
 const rendererSrc = fileURLToPath(
   new URL('./src/renderer/src', import.meta.url),
 );
+const coreSrc = fileURLToPath(
+  new URL('../../packages/core/src/index.ts', import.meta.url),
+);
 
 /**
- * 桌面端按「运行环境」分两个 project，不是按目录分包：
- * - node：主进程 storage/ipc（真实 fs，electron 打桩）
- * - dom ：渲染进程里会碰 window 的模块（jsdom）
+ * 桌面端按运行环境分两个命名 project，环境由目录决定：
+ * - desktop-main    ：主进程 / preload（node；真实 fs + electron 打桩）
+ * - desktop-renderer：渲染进程（jsdom；React 插件 + @ 别名）
  *
- * 断言与生命周期一律从 'vitest' 显式 import，不注册全局。
+ * 测试直接从源码解析 @vt/core，不依赖其 dist/ 构建产物。
  */
 export default defineConfig({
   test: {
-    passWithNoTests: true,
     projects: [
       {
+        resolve: { alias: { '@vt/core': coreSrc } },
         test: {
-          name: 'node',
+          name: 'desktop-main',
           environment: 'node',
-          include: ['src/main/**/*.test.ts'],
+          include: ['src/main/**/*.test.ts', 'src/preload/**/*.test.ts'],
         },
       },
       {
         plugins: [react()],
-        resolve: { alias: { '@': rendererSrc } },
+        resolve: { alias: { '@': rendererSrc, '@vt/core': coreSrc } },
         test: {
-          name: 'dom',
+          name: 'desktop-renderer',
           environment: 'jsdom',
-          include: [
-            'src/renderer/src/**/*.test.tsx',
-            'src/renderer/src/**/*.dom.test.ts',
-          ],
+          include: ['src/renderer/src/**/*.test.{ts,tsx}'],
+          setupFiles: ['./src/renderer/src/test/setup.ts'],
         },
       },
     ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],
-      // 分母只算「已经有单测的模块」：没测过的模块不进分母，
-      // 否则数字只反映「还没写」，不反映「写得对不对」。
+      // 分母按层（逻辑域 + UI 域）全量纳入，不按「已经写了测试的文件」挑。
+      // 入口/路由胶水/生成物不属于可测业务逻辑，明确排除。
       include: [
-        'src/main/storage.ts',
-        'src/main/ipc.ts',
-        'src/main/index.ts',
-        'src/renderer/src/lib/recordings.ts',
-        'src/renderer/src/hooks/usePitchMeter.ts',
+        'src/main/**/*.ts',
+        'src/preload/**/*.ts',
+        'src/renderer/src/components/**/*.{ts,tsx}',
+        'src/renderer/src/pages/**/*.{ts,tsx}',
+        'src/renderer/src/hooks/**/*.ts',
+        'src/renderer/src/lib/**/*.ts',
+        'src/renderer/src/theme/**/*.{ts,tsx}',
       ],
-      exclude: ['**/*.test.*'],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/*.test-d.ts',
+        '**/*.d.ts',
+        'src/renderer/src/test/**',
+        'src/renderer/src/theme/index.ts',
+      ],
+      thresholds: {
+        lines: 90,
+        functions: 90,
+        branches: 80,
+        statements: 90,
+      },
     },
   },
 });
