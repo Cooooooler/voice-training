@@ -1,20 +1,26 @@
 import { defineConfig } from 'vitest/config';
+import { baseTest, coverageBase } from '../../vitest.shared.mjs';
 
 /**
- * 纯逻辑包的单测配置：node 环境，测试与源码同目录。
- * 断言与生命周期一律从 'vitest' 显式 import，不注册全局。
+ * 纯逻辑包：node 环境；spec 集中在 test/，按能力域命名。
+ * 覆盖率分母是 src 下全部运行时代码（barrel index.ts 除外），新增模块自动纳入。
  */
 export default defineConfig({
   test: {
     name: 'core',
+    ...baseTest,
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['test/**/*.spec.ts'],
     coverage: {
-      provider: 'v8',
-      reporter: ['text', 'lcov', 'json-summary'],
-      // 分母只算「已经有单测的纯逻辑模块」；pitch.ts 还没有用例，不进分母
-      include: ['src/curriculum.ts', 'src/selectors.ts'],
-      exclude: ['**/*.test.*'],
+      ...coverageBase,
+      include: ['src/**/*.ts'],
+      exclude: ['**/*.test.ts', '**/*.spec.ts', '**/*.d.ts', 'src/index.ts'],
+      thresholds: {
+        lines: 95,
+        functions: 100,
+        branches: 85,
+        statements: 95,
+      },
     },
   },
 });

@@ -8,6 +8,13 @@ function num(v: number | undefined): number | null {
   return typeof v === 'number' ? v : null;
 }
 
+function deltaText(delta: number | null): string {
+  if (delta === null) return '';
+  if (delta > 0) return ' ↑' + delta;
+  if (delta < 0) return ' ↓' + Math.abs(delta);
+  return '';
+}
+
 export default function DimBars({
   scores,
   prev,
@@ -48,11 +55,7 @@ export default function DimBars({
               }}
             >
               {cur}
-              {delta === null
-                ? ''
-                : delta >= 0
-                  ? ' ↑' + delta
-                  : ' ↓' + Math.abs(delta)}
+              {deltaText(delta)}
             </Typography.Text>
           </div>
         );

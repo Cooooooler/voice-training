@@ -12,7 +12,10 @@ pnpm dev                     # electron-vite dev；渲染进程热更新，Vite 
 pnpm build                   # @vt/core -> dist/，desktop -> apps/desktop/out/
 pnpm typecheck               # turbo run typecheck（依赖 ^build）
 pnpm test                    # turbo run test（Vitest，逐包）
-pnpm test:cov                # 生成各包 coverage/lcov.info（CI 用）
+pnpm test:audit              # 测试巡检（零断言/.only/碎片/影子 spec；CI 与 pre-push 同款）
+pnpm test:cov                # 生成各包 coverage/lcov.info（CI 用，带阈值门禁）
+pnpm test:projects          # 根 projects 一次性跑全仓（本地；按 --project 可筛选）
+pnpm test:watch             # 根 projects 监听模式
 pnpm lint                    # 根配置 + 各包 eslint --fix
 pnpm lint:ci                 # 不带 --fix，且 --max-warnings 0（CI 同款）
 pnpm format:check            # 全仓 Prettier 检查（CI 门禁；*.md 被忽略）
@@ -22,9 +25,10 @@ pnpm clean                   # 删产物、coverage、node_modules、tsbuildinfo
 单包与运行：
 
 ```bash
-pnpm --filter @vt/core test          # 纯逻辑单测
-pnpm --filter @vt/core build         # 手工跑 desktop 测试/运行前先构建 core
-pnpm --filter @vt/desktop test       # node + dom 两个 project
+pnpm --filter @vt/core test          # 纯逻辑单测（project: core）
+pnpm --filter @vt/shared test        # 类型契约测试（project: shared）
+pnpm --filter @vt/desktop test       # desktop-main（node）+ desktop-renderer（jsdom）
+pnpm --filter @vt/core build         # 构建 core 产物（运行 desktop 应用前需要；测试直连源码）
 cd apps/desktop && npx electron .    # 启动已构建应用；根目录没有 main
 ```
 
@@ -32,9 +36,9 @@ cd apps/desktop && npx electron .    # 启动已构建应用；根目录没有 m
 
 ## Layout
 
-- `apps/desktop/` — `@vt/desktop` Electron 应用：`src/main`（窗口/生命周期/IPC/storage）、`src/preload`（唯一桥 `window.vt`）、`src/renderer/src`（React 页面、路由、主题、hooks、store）。
-- `packages/core/` — `@vt/core` 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、自相关基频检测；tsup 输出 ESM+dts 到 `dist/`。
-- `packages/shared/` — `@vt/shared` 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），只允许 `import type`。
+- `apps/desktop/` — `@vt/desktop` Electron 应用：`src/main`（窗口/生命周期/IPC/storage）、`src/preload`（唯一桥 `window.vt`）、`src/renderer/src`（React 页面、路由、主题、hooks、store）；测试集中在 `test/`（`test/main`、`test/renderer`、`test/support`）。
+- `packages/core/` — `@vt/core` 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、自相关基频检测；tsup 输出 ESM+dts 到 `dist/`；测试在 `test/`。
+- `packages/shared/` — `@vt/shared` 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），只允许 `import type`；类型契约测试在 `test/contract.test-d.ts`。
 - `scripts/` — 根维护脚本（`clean.mjs`）。`.github/` — CI（`workflows/ci.yml`）与 composite setup action。
 - `data/`、`recordings/` — 重构前的老数据根，不是源码；运行期数据在 Electron userData（`%APPDATA%\voice-training`），启动时自动迁移。
 - `训练手册.md` — 方法论、练习原理与安全红线；`README.md` — 用户视角的使用说明。
@@ -62,9 +66,52 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 - **进程/IPC 安全**：渲染进程只认 `window.vt`；保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。新通道必须同步改 `ipc.ts`、`preload/index.ts`、`packages/shared` 的 `VTApi`；所有 handler 返回统一的 `Res<T>`（`{ ok: true, ... } | { ok: false, error }`），不能跨 IPC 抛异常。窗口打开、导航、权限请求都已在 `main/index.ts` 收紧（只放行 `media` 和 http(s) 外链）。
 - **数据红线**：数据根是 `VT_DATA_ROOT`（仅显式设置时）否则 `app.getPath('userData')`；结构固定 `data/state.json`、`data/state.backup.json`、`recordings/Wxx/*.webm`，`VTState` 字段语义（`v/profile/plan/checkins/assessments/scores`）不可改。所有 state 写盘走 `writeState`（串行、校验 JSON 对象、备份旧文件、tmp+rename）；录音路径必须走 `recordingPath()` 的两段白名单校验。
 - **内容红线**：`packages/core/src/curriculum.ts` 的练习 `why/steps/check/caution`、`SAFETY`、`BASELINE_SCRIPT` 是专业内容，不要改写；改课程结构时与 `训练手册.md` 同步。安全提示必须可见（不要折叠或藏 tooltip），文案不得宣称医疗效果。
-- **测试**：测试与源码同目录（`*.test.ts` / `*.test.tsx` / `*.dom.test.ts`），显式从 `vitest` 导入 `describe/it/expect/vi`；固定时间用 `vi.useFakeTimers()` + `afterEach` 恢复。`storage` 测试 mock `electron` 并用 `VT_DATA_ROOT` 指向临时目录（`.tmp-ud/` 已忽略）。不提交 `.only/.skip/.todo`；新增并入覆盖率分母的模块要更新对应 `vitest.config` 的 `coverage.include` 并补用例。
+- **测试**：见下方「测试」一节（组织原则 / 巡检与基线 / 编排 / 类型级 / 覆盖率门槛 / 环境坑）；完整口径见 `docs/testing.md`。
 - **格式与提交**：Prettier 80 列、单引号、`trailingComma: all`、组织 import、排序 Tailwind 类；`eslint.base.mjs` 中 `core` 先展开、`prettier` 最后展开，未使用变量用 `_` 前缀忽略。Conventional Commits（小写 type，中文 subject 允许，header ≤120、subject ≤100）；用 `pnpm commit` 或手写。提交前钩子跑 lint-staged + lint + typecheck + test。
 - **PR 与合并流程**：`master` 只接受 PR，禁止直推（本地 `.husky/pre-push` 拦截，紧急才用 `VT_ALLOW_MASTER_PUSH=1` 放行）。完成改动后：① 从最新 `master` 建分支、提交并 push；② `gh pr create --base master` 发布 PR，描述写清问题/改动/验证证据；③ 监控 PR 的 CI：`gh pr checks <n> --watch`，确认所有必检（聚合项 `CI success`）通过；④ CI 无问题则自主合并并删除临时分支：`gh pr merge <n> --squash --delete-branch`；本地与远端除特殊情况外只保留 `master` 分支；CI 有失败先修复并重新推送，不得带红合并；⑤ 回到 `master` 并拉取最新变动：`git checkout master && git pull --ff-only`。
+
+## 测试
+
+```bash
+pnpm test:audit              # 巡检：零断言 /.only/.skip/碎片/影子 spec/目录预算（CI 与 pre-push 同款）
+pnpm test:projects           # 根 projects 一次性跑全仓
+npx vitest --project core    # 单 project（desktop 子 project 用 '*desktop-main*' / '*desktop-renderer*'）
+```
+
+### 组织原则
+
+- 测试规模随**行为**增长，不随源文件数增长：新增测试先问「这条行为会独立地破坏吗」，不是「这个源文件有没有 spec」。
+- spec 集中在包内 `test/`（`apps/desktop/test`、`packages/core/test`、`packages/shared/test`），按**能力域**命名（`training-program`、`progress-stats`、`data-storage`、`app-lifecycle`、`state-store`、`theme`、`progress-overview` …），不按源文件命名；影子 spec 会被巡检拦下（确有必要时在文件里写 `audit-allow: shadow-spec` 说明理由）。
+- 允许新建/拆分 spec 只有三种理由：超过 ~450 行；需要不同环境或 setup（node vs jsdom、模块重置）；需要与所在域冲突的文件级 `vi.mock`。小 DTO / 纯函数 / 常量表 / 单方法工具（< 40 行或 < 3 个 `it`）不单开文件，并进同域 spec。
+- 不测框架装配与纯转发；不提交 `.only` / `.skip` / `.todo`（配置层 `allowOnly: false`）。合并 spec 时把来源整体包进独立 `describe`，断言逐条搬移、不许顺手删减。
+
+### 巡检与基线
+
+- `pnpm test:audit`（`node scripts/audit-tests.mjs --fail`，CI typecheck job 与 `.husky/pre-push` 同语义）检查：零断言、`.only`、`.skip/.todo`、碎片 spec（< 40 行或 < 3 个 `it`）、影子 spec、单目录 spec 预算（默认 14）。
+- 存量违规记在 `scripts/test-audit-baseline.json`（每条写理由、棘轮式豁免、消失要删）；新增违规直接红。不带 `--fail` 只报告。
+
+### 编排：根 projects + 共享脚手架
+
+- 根 `vitest.shared.mts` 只收敛 `coverageBase`（v8 + text/json-summary/json/lcov + ./coverage）与 `baseTest`（`allowOnly: false`）；分域阈值、include/exclude、环境留在各包配置里（门禁数字单独评审）。
+- 命名 project：`core`（node）、`shared`（typecheck）、`desktop-main`（node：main/preload）、`desktop-renderer`（jsdom：renderer，别名 `@` → renderer src、`@test` → apps/desktop/test）。根 `vitest.config.mts` 只聚合单测 project；`pnpm test` / `test:cov` 与 CI 仍走 turbo 逐包。
+- 测试中 `@vt/core` 别名到源码，desktop 测试不依赖 core 的 `dist/`。共享骨架与根配置用 `.mts`（根 package.json 没有 type: module），消费方按 `.mjs` 说明符导入。
+- 公共夹具在 `apps/desktop/test/support/`：`setup.ts`（jest-dom + cleanup + matchMedia/ResizeObserver/scroll polyfill）、`utils.tsx`（`renderPage` / `installVt` / `resetStores` / `stateWithPlan`）；测试里用 `@test/support/utils` 导入（`@test` 别名指向 `apps/desktop/test`）。
+
+### 类型级测试
+
+- `packages/shared/test/contract.test-d.ts` 用 `expectTypeOf` 锁 `Res<T>` 判别联合、`VTApi` 方法签名、`VTState` 等结构，含负向断言；`typecheck: { enabled: true, only: true, include: ['test/**/*.test-d.ts'], tsconfig: './tsconfig.json' }` 随 `pnpm test` 与 CI `shared` 矩阵腿跑（不额外开 job）。
+- 改 `VTApi`/`Res` 必须同步类型测试；验证门禁有效就翻一个期望值，必须立刻红。
+
+### 覆盖率门槛
+
+- 全局 80%（对齐 Sonar `new_coverage`）。desktop 另有分域 glob 阈值：main/preload 90、components 95、hooks 95（branches 75）、lib 95、pages 90（branches 70）、theme 90；core：lines/statements 95、functions 100、branches 85。
+- 分母按层全量纳入（core 全部运行时源码；desktop 的 main/preload + renderer 的 components/pages/hooks/lib/theme），新增同层文件自动进分母；不要手工挑文件进 `coverage.include`，阈值只升不降。路由/入口/生成物/barrel/`.d.ts`/测试不进分母。
+
+### 环境坑
+
+- jsdom 31：未挂载元素 `getComputedStyle` 读数为空串；`calc()` 经 DOM 往返会被重写。
+- Vitest 5：`clearMocks` 默认开启；未 await 的异步断言直接失败；`vi.mock` 必须在顶层；fake timers 配 `afterEach` 恢复。
+- 测试写法：显式从 `vitest` 导入 `describe/it/expect/vi`；UI 用 `@testing-library/react` + `user-event`；主进程测试 mock `electron` 并用 `VT_DATA_ROOT` 指向临时目录（`.tmp-ud/` 已忽略）。
 
 ## MCP 工具
 
@@ -87,11 +134,11 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 ## Gotchas
 
 - **Electron 启动**：环境里有 `ELECTRON_RUN_AS_NODE=1` 时先 `unset ELECTRON_RUN_AS_NODE`（PowerShell：`Remove-Item Env:ELECTRON_RUN_AS_NODE`），否则报 `Cannot read properties of undefined (reading 'whenReady')`。
-- **core 先构建**：`@vt/desktop` 运行时从 `@vt/core` 的 `dist/` 导入；手工跑 desktop 测试/启动前先 `pnpm --filter @vt/core build`（turbo 的 `^build` 会自动做）。typecheck 读源码。
+- **core 先构建**：`@vt/desktop` 运行时从 `@vt/core` 的 `dist/` 导入；启动/构建 desktop 前需要 core 产物（turbo 的 `^build` 会自动做）。Vitest 通过别名直连 core 源码，本地跑 desktop 测试不需要先构建 core；typecheck 也读源码。
 - **锁文件/环境**：CI 用 `pnpm install --frozen-lockfile`；Node/pnpm 版本分别锁在 `.nvmrc` 与 `package.json` 的 `packageManager`/`engines`。共享依赖升级要看 React Compiler bailout 与 electron-vite 三份构建。
 - **生成物**：`apps/desktop/src/renderer/src/routeTree.gen.ts` 由 `@tanstack/router-plugin` 生成，已提交（CI typecheck 在 build 前需要它），但被 ESLint/Prettier/Sonar 忽略，禁止手改。`dist/`、`out/`、`release/`、`coverage/`、`.turbo/`、`.tanstack/`、`*.tsbuildinfo` 不入库。
 - **数据迁移**：`migrateLegacyData()` 在 `whenReady` 中先于 `ensureDirs()`；只从含 `data/state.json` 的旧根拷贝（copy，不 move；不搬符号链接），目标已有 `state.json` 就跳过；`VT_DATA_ROOT` 生效时不迁移。旧 `data/`、`recordings/` 中的状态和录音被 `.gitignore` 忽略。
 - **关窗不丢数据**：渲染进程 `window.__vtFlush` 与 400ms 防抖、`saveNow: true` 必须保留；主进程 `close` 先 `executeJavaScript` 调 flush，1500ms 超时也放行关闭。
 - **主题与布局**：`localStorage['vt.theme']` 存裸值（兼容 v2.0，不要直接换回 ahooks 默认 JSON 序列化）。`AppShell` 用 `ProLayout layout="mix"`（关闭 `splitMenus`）是刻意的：当前 pro-components 版本在 `side` 下不渲染页头，页头统计与主题切换会消失。
 - **`pnpm clean` 很彻底**：会删各包 `node_modules`、`dist`、`out`、`coverage`、`tsbuildinfo`；跑完需重新 `pnpm install`。`.turbo/` 与 `data/` 不在清理范围。
-- **CI 门禁**：`lint`、`typecheck`、`workflows-lint`、`build`、`test`（desktop/core 矩阵）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork PR 拿不到 secret 会导致 SonarCloud 腿红，当前只接受同仓分支 PR。
+- **CI 门禁**：`lint`、`typecheck`、`workflows-lint`、`build`、`test`（desktop/core/shared 矩阵）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork PR 拿不到 secret 会导致 SonarCloud 腿红，当前只接受同仓分支 PR。

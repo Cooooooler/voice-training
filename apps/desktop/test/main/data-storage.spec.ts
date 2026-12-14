@@ -16,7 +16,7 @@ import {
   removeRecording,
   saveRecording,
   writeState,
-} from './storage';
+} from '../../src/main/storage';
 
 // storage.ts 里 import { app } from 'electron'，主进程才有的对象在单测中打桩；
 // 用 vi.hoisted 拿一个可变闭包，让每个用例能换 getPath('userData') / getAppPath 的返回值：

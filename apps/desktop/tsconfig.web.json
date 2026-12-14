@@ -10,8 +10,16 @@
     "types": ["vite/client"],
     "noEmit": true,
     "paths": {
-      "@/*": ["./src/renderer/src/*"]
+      "@/*": ["./src/renderer/src/*"],
+      "@test/*": ["./test/*"]
     }
   },
-  "include": ["src/renderer/src/**/*.ts", "src/renderer/src/**/*.tsx"]
+  "include": [
+    "src/renderer/src/**/*.ts",
+    "src/renderer/src/**/*.tsx",
+    "test/renderer/**/*.ts",
+    "test/renderer/**/*.tsx",
+    "test/support/**/*.ts",
+    "test/support/**/*.tsx"
+  ]
 }

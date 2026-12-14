@@ -13,6 +13,10 @@ catalog:
   '@ant-design/pro-components': 3.1.14-6
   '@tailwindcss/vite': ^4.3.5
   '@tanstack/router-plugin': ^1.170.1
+  '@testing-library/dom': ^10.4.2
+  '@testing-library/jest-dom': ^8.0.0
+  '@testing-library/react': ^16.3.3
+  '@testing-library/user-event': ^14.6.15
   '@types/react': ^19
   '@types/react-dom': ^19
   '@vitest/coverage-v8': ^5.1.2

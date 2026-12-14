@@ -14,6 +14,7 @@
     "vitest.config.mts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
-    "src/preload/**/*.d.ts"
+    "src/preload/**/*.d.ts",
+    "test/main/**/*.ts"
   ]
 }

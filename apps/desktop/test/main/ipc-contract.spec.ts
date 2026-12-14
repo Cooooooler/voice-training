@@ -2,7 +2,7 @@ import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerIpc } from './ipc';
+import { registerIpc } from '../../src/main/ipc';
 
 // 主进程才有的 electron 对象：只打桩 ipc.ts 真正碰到的四个入口
 const electronMock = vi.hoisted(() => ({

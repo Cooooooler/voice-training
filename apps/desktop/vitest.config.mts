@@ -1,55 +1,118 @@
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { baseTest, coverageBase } from '../../vitest.shared.mjs';
 
 const rendererSrc = fileURLToPath(
   new URL('./src/renderer/src', import.meta.url),
 );
+const testDir = fileURLToPath(new URL('./test', import.meta.url));
+const coreSrc = fileURLToPath(
+  new URL('../../packages/core/src/index.ts', import.meta.url),
+);
 
 /**
- * 桌面端按「运行环境」分两个 project，不是按目录分包：
- * - node：主进程 storage/ipc（真实 fs，electron 打桩）
- * - dom ：渲染进程里会碰 window 的模块（jsdom）
+ * 桌面端按运行环境分两个命名 project，spec 集中在 test/ 下按能力域命名：
+ * - desktop-main    ：test/main/**（node；真实 fs + electron 打桩）
+ * - desktop-renderer：test/renderer/**（jsdom；React 插件 + @ / @test 别名）
  *
- * 断言与生命周期一律从 'vitest' 显式 import，不注册全局。
+ * 测试直接从源码解析 @vt/core，不依赖其 dist/ 构建产物。
  */
 export default defineConfig({
   test: {
-    passWithNoTests: true,
     projects: [
       {
+        resolve: { alias: { '@vt/core': coreSrc } },
         test: {
-          name: 'node',
+          name: 'desktop-main',
+          ...baseTest,
           environment: 'node',
-          include: ['src/main/**/*.test.ts'],
+          include: ['test/main/**/*.spec.ts'],
         },
       },
       {
         plugins: [react()],
-        resolve: { alias: { '@': rendererSrc } },
+        resolve: {
+          alias: { '@': rendererSrc, '@test': testDir, '@vt/core': coreSrc },
+        },
         test: {
-          name: 'dom',
+          name: 'desktop-renderer',
+          ...baseTest,
           environment: 'jsdom',
-          include: [
-            'src/renderer/src/**/*.test.tsx',
-            'src/renderer/src/**/*.dom.test.ts',
-          ],
+          include: ['test/renderer/**/*.spec.{ts,tsx}'],
+          setupFiles: ['./test/support/setup.ts'],
         },
       },
     ],
     coverage: {
-      provider: 'v8',
-      reporter: ['text', 'lcov', 'json-summary'],
-      // 分母只算「已经有单测的模块」：没测过的模块不进分母，
-      // 否则数字只反映「还没写」，不反映「写得对不对」。
+      ...coverageBase,
+      // 分母按层（逻辑域 + UI 域）全量纳入，不按「已经写了测试的文件」挑。
+      // 入口/路由胶水/生成物不属于可测业务逻辑，明确排除。
       include: [
-        'src/main/storage.ts',
-        'src/main/ipc.ts',
-        'src/main/index.ts',
-        'src/renderer/src/lib/recordings.ts',
-        'src/renderer/src/hooks/usePitchMeter.ts',
+        'src/main/**/*.ts',
+        'src/preload/**/*.ts',
+        'src/renderer/src/components/**/*.{ts,tsx}',
+        'src/renderer/src/pages/**/*.{ts,tsx}',
+        'src/renderer/src/hooks/**/*.ts',
+        'src/renderer/src/lib/**/*.ts',
+        'src/renderer/src/theme/**/*.{ts,tsx}',
       ],
-      exclude: ['**/*.test.*'],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/*.spec.{ts,tsx}',
+        '**/*.test-d.ts',
+        '**/*.d.ts',
+        'src/renderer/src/theme/index.ts',
+      ],
+      // 全局 80 是合并门禁下限；各域再单独抬高，避免删掉整组测试后仍靠平均线全绿。
+      thresholds: {
+        lines: 80,
+        functions: 80,
+        branches: 80,
+        statements: 80,
+        'src/main/**': {
+          lines: 90,
+          functions: 90,
+          branches: 85,
+          statements: 90,
+        },
+        'src/preload/**': {
+          lines: 90,
+          functions: 90,
+          branches: 90,
+          statements: 90,
+        },
+        'src/renderer/src/components/**': {
+          lines: 95,
+          functions: 95,
+          branches: 90,
+          statements: 95,
+        },
+        'src/renderer/src/hooks/**': {
+          lines: 95,
+          functions: 90,
+          branches: 75,
+          statements: 95,
+        },
+        'src/renderer/src/lib/**': {
+          lines: 95,
+          functions: 95,
+          branches: 85,
+          statements: 95,
+        },
+        'src/renderer/src/pages/**': {
+          lines: 90,
+          functions: 90,
+          branches: 70,
+          statements: 90,
+        },
+        'src/renderer/src/theme/**': {
+          lines: 90,
+          functions: 90,
+          branches: 85,
+          statements: 90,
+        },
+      },
     },
   },
 });

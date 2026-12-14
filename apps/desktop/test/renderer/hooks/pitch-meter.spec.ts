@@ -1,7 +1,7 @@
+import { usePitchMeter, type PitchMeter } from '@/hooks/usePitchMeter';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePitchMeter, type PitchMeter } from './usePitchMeter';
 
 interface FakeAnalyser {
   fftSize: number;

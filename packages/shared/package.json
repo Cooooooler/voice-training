@@ -14,6 +14,10 @@
     "format-check": "prettier --check --ignore-unknown . --ignore-path ../../.prettierignore",
     "lint": "eslint . --fix",
     "lint:ci": "eslint . --max-warnings 0",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
   }
 }

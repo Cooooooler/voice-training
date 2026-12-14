@@ -1,6 +1,6 @@
 import type { Checkin, PlanDay, VTState } from '@vt/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildPlan, findDay, parseISO, toISO } from './curriculum';
+import { buildPlan, findDay, parseISO, toISO } from '../src/curriculum';
 import {
   DOW,
   dayOf,
@@ -13,7 +13,7 @@ import {
   streak,
   todayISO,
   weekIndexForDate,
-} from './selectors';
+} from '../src/selectors';
 
 /** 夹具：用 buildPlan 真实生成 12 周计划，起点固定 2026-01-05（周一），训练日为周一至周五 */
 const PLAN = buildPlan({ startDate: '2026-01-05', minutes: 20 });

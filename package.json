@@ -16,7 +16,9 @@
     "prepare": "husky",
     "preview": "turbo run preview",
     "test": "turbo run test",
+    "test:audit": "node scripts/audit-tests.mjs --fail",
     "test:cov": "turbo run test:cov",
+    "test:projects": "vitest run",
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck"
   },
