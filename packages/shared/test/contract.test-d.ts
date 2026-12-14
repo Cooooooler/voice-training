@@ -22,6 +22,8 @@ type SavedOk = Extract<Saved, { ok: true }>;
 type SavedFail = Extract<Saved, { ok: false }>;
 
 declare const api: VTApi;
+declare function takeSuccess(value: SavedOk): void;
+declare function takeFail(value: SavedFail): void;
 
 describe('Res<T> 可判别联合', () => {
   it('按 ok 判别并携带成功数据 / 失败 error', () => {
@@ -43,12 +45,10 @@ describe('Res<T> 可判别联合', () => {
 
   it('成功/失败分支不可互相赋值', () => {
     // @ts-expect-error 失败分支缺 savedAt 且 ok 为 false，不能赋给成功分支
-    const failAsSuccess: SavedOk = { ok: false, error: '磁盘已满' };
-    void failAsSuccess;
+    takeSuccess({ ok: false, error: '磁盘已满' });
 
     // @ts-expect-error 成功分支 ok 为 true 且无 error，不能赋给失败分支
-    const successAsFail: SavedFail = { ok: true, savedAt: 1 };
-    void successAsFail;
+    takeFail({ ok: true, savedAt: 1 });
   });
 });
 
