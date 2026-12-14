@@ -1,0 +1,182 @@
+import type { RecordingItem, Res, VTState } from '@vt/shared';
+import { app, dialog, ipcMain, shell } from 'electron';
+import { writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import {
+  ensureDirs,
+  listRecordings,
+  mimeOf,
+  paths,
+  readRecording,
+  readState,
+  removeRecording,
+  saveRecording,
+  writeState,
+} from './storage';
+
+function msg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** 一次录音的体积上限：30 分钟 opus 约 25MB，128MB 足够挡住误传的整块内存 */
+const MAX_RECORDING_BYTES = 128 * 1024 * 1024;
+
+/** 渲染进程是不可信输入源：进主进程前先把形状钉死，别让下游替它猜 */
+function assertRecord(v: unknown, what: string): Record<string, unknown> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) {
+    throw new Error(what + ' 必须是对象');
+  }
+  return v as Record<string, unknown>;
+}
+
+function assertString(v: unknown, what: string): string {
+  if (typeof v !== 'string' || !v.length)
+    throw new Error(what + ' 必须是非空字符串');
+  return v;
+}
+
+function fail(e: unknown): Res<never> {
+  return { ok: false, error: msg(e) };
+}
+
+export function registerIpc(): void {
+  ipcMain.handle(
+    'state:load',
+    async (): Promise<Res<{ state: VTState | null }>> => {
+      try {
+        const text = await readState();
+        return { ok: true, state: text ? (JSON.parse(text) as VTState) : null };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'state:save',
+    async (_e, state: VTState): Promise<Res<{ savedAt: number }>> => {
+      try {
+        // writeState 只认对象载荷（"abc" / 123 / 数组都会被它拒掉），这里先拦一道，
+        // 避免 JSON.stringify(undefined) 这种「连字符串都没有」的入参走到下游
+        const text = JSON.stringify(assertRecord(state, 'state'), null, 2);
+        return { ok: true, ...(await writeState(text)) };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'rec:list',
+    async (): Promise<Res<{ items: RecordingItem[] }>> => {
+      try {
+        await ensureDirs();
+        return { ok: true, items: await listRecordings() };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'rec:save',
+    async (
+      _e,
+      input: { week: string; name: string; data: Uint8Array },
+    ): Promise<Res<{ rel: string; bytes: number }>> => {
+      try {
+        const raw = assertRecord(input, 'rec:save 入参');
+        const week = assertString(raw['week'], 'week');
+        const name = assertString(raw['name'], 'name');
+        const data = raw['data'];
+        // 结构化克隆后应当是 Uint8Array；长度先看再写盘，避免超限内容落进磁盘
+        if (!(data instanceof Uint8Array))
+          throw new Error('data 必须是 Uint8Array');
+        if (data.length > MAX_RECORDING_BYTES) throw new Error('录音体积超限');
+        return { ok: true, ...(await saveRecording(week, name, data)) };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle('rec:remove', async (_e, rel: string): Promise<Res> => {
+    try {
+      await removeRecording(rel);
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle(
+    'rec:read',
+    async (
+      _e,
+      rel: string,
+    ): Promise<Res<{ data: Uint8Array; mime: string }>> => {
+      try {
+        const data = await readRecording(rel);
+        if (!data) throw new Error('文件不存在：' + rel);
+        return { ok: true, data, mime: mimeOf(rel) };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle('rec:openFolder', async (): Promise<Res<{ dir: string }>> => {
+    try {
+      const dir = paths().recDir;
+      await ensureDirs();
+      await shell.openPath(dir);
+      return { ok: true, dir };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle('data:openFolder', async (): Promise<Res<{ dir: string }>> => {
+    try {
+      const dir = paths().dataDir;
+      await ensureDirs();
+      await shell.openPath(dir);
+      return { ok: true, dir };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle(
+    'data:export',
+    async (
+      _e,
+      text: string,
+      suggestedName: string,
+    ): Promise<Res<{ path: string }>> => {
+      try {
+        if (typeof text !== 'string') throw new Error('text 必须是字符串');
+        const res = await dialog.showSaveDialog({
+          title: '导出全部数据',
+          // 建议名来自渲染进程：掐掉目录成分，别让它把默认路径拽到别处
+          defaultPath: join(
+            app.getPath('downloads'),
+            basename(assertString(suggestedName, 'suggestedName')),
+          ),
+          filters: [{ name: 'JSON', extensions: ['json'] }],
+        });
+        if (res.canceled || !res.filePath) throw new Error('已取消');
+        await writeFile(res.filePath, text, 'utf8');
+        return { ok: true, path: res.filePath };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle('app:info', (): Res<{ root: string; version: string }> => ({
+    ok: true,
+    root: paths().root,
+    version: app.getVersion(),
+  }));
+}

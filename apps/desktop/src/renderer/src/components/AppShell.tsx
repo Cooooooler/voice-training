@@ -1,0 +1,152 @@
+import { initFromDisk, vtMeta, vtStore } from '@/lib/store';
+import { ThemeSwitcher } from '@/theme';
+import {
+  AudioOutlined,
+  CalendarOutlined,
+  ExperimentOutlined,
+  LineChartOutlined,
+  SettingOutlined,
+} from '@ant-design/icons';
+import { ProLayout } from '@ant-design/pro-components';
+import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { useStore } from '@tanstack/react-store';
+import {
+  dayOf,
+  globalStats,
+  streak,
+  todayISO,
+  weekIndexForDate,
+} from '@vt/core';
+import { Skeleton, Statistic, theme, Typography } from 'antd';
+import { useEffect, type ReactNode } from 'react';
+
+/** 五个页面 + 顺序的唯一来源：菜单渲染与路径校验都读这一份字面量 */
+const NAV = [
+  { to: '/today', label: '今日', icon: <CalendarOutlined /> },
+  { to: '/progress', label: '进度', icon: <LineChartOutlined /> },
+  { to: '/assess', label: '复评', icon: <ExperimentOutlined /> },
+  { to: '/record', label: '录音', icon: <AudioOutlined /> },
+  { to: '/settings', label: '设置', icon: <SettingOutlined /> },
+] as const;
+
+type RoutePath = (typeof NAV)[number]['to'];
+
+/** ProLayout 只认菜单树，这里由 NAV 生成，文案与图标不另存一份 */
+const MENU = {
+  path: '/',
+  routes: NAV.map((nav) => ({ path: nav.to, name: nav.label, icon: nav.icon })),
+};
+
+const LOGO = (
+  <span className="inline-block size-[9px] rounded-full bg-[var(--vt-accent)] shadow-[0_0_0_3px_var(--vt-accent-soft)]" />
+);
+
+/**
+ * 路径只做字面量比对，不拼字符串也没用字符串变量：`to` 始终是 NAV 里的字面量类型，
+ * Link 的类型推导才不会退化。
+ */
+function pathOf(path: string | undefined): RoutePath {
+  const hit = NAV.find((nav) => nav.to === path);
+  return hit ? hit.to : '/today';
+}
+
+function renderMenuItem(item: { path?: string }, dom: ReactNode): ReactNode {
+  return <Link to={pathOf(item.path)}>{dom}</Link>;
+}
+
+function HeaderStats(): ReactNode {
+  // 只订阅统计用得到的两个切片：勾选打卡会同时动 checkins，这里跟着重算
+  const plan = useStore(vtStore, (s) => s.plan);
+  const checkins = useStore(vtStore, (s) => s.checkins);
+  const { token } = theme.useToken();
+  const state = { plan, checkins } as Parameters<typeof globalStats>[0];
+  const stats = globalStats(state);
+  const totalPct = stats.total
+    ? Math.round((stats.done / stats.total) * 100)
+    : 0;
+  const weekNo = plan ? weekIndexForDate(plan, todayISO()) : null;
+  const todayPlan = dayOf(state, todayISO());
+  const doneToday = todayPlan
+    ? todayPlan.items.filter((it) =>
+        (checkins[todayPlan.date]?.done ?? []).includes(it.id),
+      ).length
+    : 0;
+
+  const items = [
+    { title: '周次', value: weekNo ? 'W' + weekNo : 'W—' },
+    { title: '连续', value: streak(state) },
+    {
+      title: '今日',
+      value: todayPlan ? doneToday + '/' + todayPlan.items.length : '休息',
+    },
+    { title: '总进度', value: totalPct + '%' },
+  ];
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-[22px] gap-y-1">
+      {items.map((it) => (
+        <Statistic
+          key={it.title}
+          title={it.title}
+          value={it.value}
+          valueStyle={{ fontSize: 16, fontWeight: 600, color: token.colorText }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** 页头左区：当前阶段 + 四项全局统计，窄窗由 flex-wrap 折行 */
+function HeaderContent(): ReactNode {
+  const phase = useStore(vtStore, (s) =>
+    s.plan
+      ? s.plan.weeks[weekIndexForDate(s.plan, todayISO()) - 1]?.phase
+      : null,
+  );
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-[22px] gap-y-1">
+      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+        {phase ?? '未开始'}
+      </Typography.Text>
+      <HeaderStats />
+    </div>
+  );
+}
+
+export default function AppShell(): ReactNode {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const loading = useStore(vtMeta, (m) => m.loading);
+
+  // 挂载即从磁盘读一次状态；写入仍由 lib/store 的动作函数负责
+  useEffect(() => {
+    void initFromDisk();
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-[var(--vt-page-bg)]">
+      <ProLayout
+        /*
+         * layout 用 mix 而不是 side：pro-components 3.1.14-6 的 DefaultHeader 在
+         * layout === 'side' 且非移动端时直接 return null（es/layout/components/Header/index.js:98），
+         * 页头根本不存在 —— headerContentRender 不会渲染、actionsRender 会掉到侧栏底部，
+         * 「页头放全局统计 + 主题切换」就无从落地。mix 不拆一级菜单（splitMenus 关闭）时：
+         * 侧栏照旧接管五个页面的导航，页头回来承载 HeaderStats 与 ThemeSwitcher，形态与 lucy 一致。
+         */
+        layout="mix"
+        title="声音训练"
+        logo={LOGO}
+        fixedHeader
+        location={{ pathname }}
+        route={MENU}
+        menuItemRender={renderMenuItem}
+        headerContentRender={() => <HeaderContent />}
+        actionsRender={() => [<ThemeSwitcher key="theme" />]}
+      >
+        <div className="mx-auto w-full max-w-[960px]">
+          {loading ? <Skeleton active paragraph={{ rows: 8 }} /> : <Outlet />}
+        </div>
+      </ProLayout>
+    </div>
+  );
+}

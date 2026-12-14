@@ -1,0 +1,24 @@
+version: 2
+
+# 只开 github-actions 一个生态。理由与 lucy 仓库一致：
+# 本仓的 action 全部固定到 commit SHA（Sonar 的 githubactions:S7637 要求），
+# 没有 dependabot 就没人推动 SHA 前进，「钉 SHA」会退化成「永不过期也永不更新」。
+#
+# 运行时依赖（electron / antd / react）故意不自动 PR：
+# 这类升级需要跟着看 React Compiler 的 bailout 诊断与 electron-vite 的行为，
+# 自动 PR 只会堆出没人验证的绿勾。要升级请显式跑 `pnpm up --latest` 并单独提 PR。
+# 需要开启时追加一段：
+#   - package-ecosystem: npm
+#     directory: '/'
+#     schedule: { interval: weekly }
+updates:
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

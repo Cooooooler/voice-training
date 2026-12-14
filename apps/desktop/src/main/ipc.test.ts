@@ -1,0 +1,212 @@
+import { promises as fsp } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerIpc } from './ipc';
+
+// 主进程才有的 electron 对象：只打桩 ipc.ts 真正碰到的四个入口
+const electronMock = vi.hoisted(() => ({
+  handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+  saveDialog: vi.fn(),
+  openPath: vi.fn(async (_dir: string) => ''),
+}));
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: (name: string) =>
+      name === 'downloads' ? 'downloads-dir' : 'user-data-dir',
+    getAppPath: () => 'app-path-dir',
+    getVersion: () => '9.9.9',
+  },
+  dialog: { showSaveDialog: electronMock.saveDialog },
+  ipcMain: {
+    handle: (
+      channel: string,
+      fn: (event: unknown, ...args: unknown[]) => unknown,
+    ) => {
+      electronMock.handlers.set(channel, fn);
+    },
+  },
+  shell: { openPath: electronMock.openPath },
+}));
+
+const ORIGINAL_DATA_ROOT = process.env.VT_DATA_ROOT;
+let root = '';
+
+function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
+  const handler = electronMock.handlers.get(channel);
+  if (!handler) throw new Error('未注册的通道：' + channel);
+  return Promise.resolve(handler({}, ...args) as T);
+}
+
+beforeEach(async () => {
+  root = await fsp.mkdtemp(join(tmpdir(), 'vt-ipc-'));
+  process.env.VT_DATA_ROOT = root;
+  electronMock.handlers.clear();
+  electronMock.saveDialog.mockReset();
+  electronMock.openPath.mockClear();
+  registerIpc();
+});
+
+afterEach(async () => {
+  if (ORIGINAL_DATA_ROOT === undefined) delete process.env.VT_DATA_ROOT;
+  else process.env.VT_DATA_ROOT = ORIGINAL_DATA_ROOT;
+  await fsp.rm(root, { recursive: true, force: true });
+});
+
+describe('registerIpc', () => {
+  it('注册全部 10 条通道', () => {
+    expect([...electronMock.handlers.keys()].sort()).toEqual([
+      'app:info',
+      'data:export',
+      'data:openFolder',
+      'rec:list',
+      'rec:openFolder',
+      'rec:read',
+      'rec:remove',
+      'rec:save',
+      'state:load',
+      'state:save',
+    ]);
+  });
+
+  it('state:save 拒绝非对象载荷且不碰磁盘', async () => {
+    expect(await call('state:save', 'abc')).toEqual({
+      ok: false,
+      error: 'state 必须是对象',
+    });
+    expect(await call('state:save', [1, 2])).toEqual({
+      ok: false,
+      error: 'state 必须是对象',
+    });
+    await expect(
+      fsp.access(join(root, 'data', 'state.json')),
+    ).rejects.toThrow();
+  });
+
+  it('state:save 落盘后 state:load 读回同一份', async () => {
+    const state = { v: 1, profile: { minutes: 20 } };
+    const saved = await call<{ ok: boolean; savedAt: number }>(
+      'state:save',
+      state,
+    );
+    expect(saved.ok).toBe(true);
+    expect(typeof saved.savedAt).toBe('number');
+    expect(await call('state:load')).toEqual({ ok: true, state });
+  });
+
+  it('rec:save 校验入参形状', async () => {
+    expect(await call('rec:save', 'oops')).toEqual({
+      ok: false,
+      error: 'rec:save 入参 必须是对象',
+    });
+    expect(
+      await call('rec:save', {
+        week: 'W01',
+        name: 'a',
+        data: 'notbytes',
+      }),
+    ).toEqual({ ok: false, error: 'data 必须是 Uint8Array' });
+    expect(
+      await call('rec:save', {
+        week: 123,
+        name: 'a',
+        data: new Uint8Array([1]),
+      }),
+    ).toEqual({ ok: false, error: 'week 必须是非空字符串' });
+    expect(
+      await call('rec:save', {
+        week: 'W01',
+        name: '',
+        data: new Uint8Array([1]),
+      }),
+    ).toEqual({ ok: false, error: 'name 必须是非空字符串' });
+  });
+
+  it('rec:save 拒绝超限体积', async () => {
+    const huge = new Uint8Array(4);
+    // 不真分配 128MB：只把实例上的 length 影子盖掉，让长度检查看到超限值
+    Object.defineProperty(huge, 'length', {
+      value: 128 * 1024 * 1024 + 1,
+    });
+    expect(
+      await call('rec:save', { week: 'W01', name: 'a', data: huge }),
+    ).toEqual({ ok: false, error: '录音体积超限' });
+  });
+
+  it('录音的保存 / 列举 / 读取 / 删除走同一套路径口径', async () => {
+    const saved = await call<{ ok: boolean; rel: string; bytes: number }>(
+      'rec:save',
+      { week: 'W01', name: 'probe', data: new Uint8Array([1, 2, 3]) },
+    );
+    expect(saved).toEqual({
+      ok: true,
+      rel: 'W01/probe.webm',
+      bytes: 3,
+    });
+
+    const list = await call<{ ok: boolean; items: { rel: string }[] }>(
+      'rec:list',
+    );
+    expect(list.ok).toBe(true);
+    expect(list.items.map((i) => i.rel)).toEqual(['W01/probe.webm']);
+
+    const read = await call<{
+      ok: boolean;
+      data: Uint8Array;
+      mime: string;
+    }>('rec:read', 'W01/probe.webm');
+    expect(read.ok).toBe(true);
+    expect(Array.from(read.data)).toEqual([1, 2, 3]);
+    expect(read.mime).toBe('audio/webm');
+
+    expect(await call('rec:remove', 'W01/probe.webm')).toEqual({ ok: true });
+    expect(await call('rec:read', 'W01/probe.webm')).toEqual({
+      ok: false,
+      error: '文件不存在：W01/probe.webm',
+    });
+  });
+
+  it('两个 openFolder 通道都调 shell.openPath', async () => {
+    expect(await call('rec:openFolder')).toMatchObject({ ok: true });
+    expect(await call('data:openFolder')).toMatchObject({ ok: true });
+    expect(electronMock.openPath).toHaveBeenCalledTimes(2);
+  });
+
+  it('data:export 校验 text、掐掉建议名里的目录成分、取消走失败信封', async () => {
+    expect(await call('data:export', 123, 'x.json')).toEqual({
+      ok: false,
+      error: 'text 必须是字符串',
+    });
+
+    const outFile = join(root, 'export.json');
+    electronMock.saveDialog.mockResolvedValueOnce({
+      canceled: false,
+      filePath: outFile,
+    });
+    expect(await call('data:export', '{"v":1}', '../../evil.json')).toEqual({
+      ok: true,
+      path: outFile,
+    });
+    const options = electronMock.saveDialog.mock.calls.at(-1)?.[0] as {
+      defaultPath: string;
+    };
+    expect(options.defaultPath.endsWith('evil.json')).toBe(true);
+    expect(options.defaultPath).not.toContain('..');
+    expect(await fsp.readFile(outFile, 'utf8')).toBe('{"v":1}');
+
+    electronMock.saveDialog.mockResolvedValueOnce({ canceled: true });
+    expect(await call('data:export', '{}', 'x.json')).toEqual({
+      ok: false,
+      error: '已取消',
+    });
+  });
+
+  it('app:info 返回数据根与版本', async () => {
+    expect(await call('app:info')).toEqual({
+      ok: true,
+      root: resolve(root),
+      version: '9.9.9',
+    });
+  });
+});

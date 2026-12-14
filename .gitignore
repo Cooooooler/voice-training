@@ -1,0 +1,37 @@
+# 依赖与构建产物
+node_modules/
+dist/
+out/
+release/
+apps/desktop/out/
+apps/desktop/release/
+packages/*/dist/
+
+# 测试覆盖率产物
+coverage/
+
+# Turborepo 本地缓存与运行日志（必须忽略：turbo 把自己写进仓库的文件也算任务输入，
+# 不忽略的话每次运行都会改变输入哈希，缓存永远不命中）
+.turbo/
+.tanstack/
+.tmp-ud/
+
+# TypeScript 增量信息（composite 项目在 --noEmit 之外会落这个文件）
+*.tsbuildinfo
+
+# 编辑器与临时目录
+.idea/
+*.log
+.DS_Store
+
+# 运行期生成的数据与备份，不进版本库（应用启动会自己重建）
+data/state.json
+data/state.backup.json
+data/*.tmp
+
+# 录音是私人音频，不进版本库（目录本身保留）
+recordings/**/*.webm
+recordings/**/*.wav
+recordings/**/*.ogg
+recordings/**/*.m4a
+recordings/**/*.mp3

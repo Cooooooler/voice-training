@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    /* structuredClone 是 Node 18+ 的全局，测试里克隆 state 用得上 */
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

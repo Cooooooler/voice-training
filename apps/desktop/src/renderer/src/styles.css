@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+/*
+ * 明暗切换由 ThemeProvider 在 <html> 上挂 .dark 类，dark: 变体跟着它走（lucy 口径）。
+ * 用的是 where()，选择器权重仍为 0，工具类之间谁在后谁生效。
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * 手写的全局基线一律放进 @layer base：
+ * Tailwind v4 把 preflight 与所有工具类都放在 @layer 里，未分层的 CSS 会盖过工具类，
+ * 分层之后页面上的 p-4/mt-2 才能正常覆盖这里的默认值。
+ */
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /*
+   * preflight 把 ol/ul 的 list-style 清成 none，而本应用的安全红线与练习步骤全靠浏览器默认的
+   * 圆点/序号。revert 把这条属性交回 UA 样式表（disc / decimal），padding-left 仍由各页面自己给。
+   */
+  ol,
+  ul {
+    list-style: revert;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 140, 0.35);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

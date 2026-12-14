@@ -1,0 +1,188 @@
+name: CI
+
+# 三类触发：
+# - push / pull_request：常规门禁（master 只接受 PR，见仓库约定）
+# - merge_group：merge queue 里只认这个事件。缺了它，开队列后 required check 永远等不到上报，
+#   合并会一直卡在 "Expected"。
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+
+# 同一个 ref 只保留一个 run。merge queue 的 ref 是 gh-readonly-queue/...，不会与分支 ref 相撞，
+# 但队列里的 run 正在为合并做最终验证，绝不能取消。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+
+# 最小权限：默认只读。发覆盖率评论的 job 在 job 级单独提权。
+permissions:
+  contents: read
+
+env:
+  # turborepo 默认会往 Vercel 发匿名遥测；这个仓库不联网，显式关掉。
+  TURBO_TELEMETRY_DISABLED: '1'
+
+# 关于远程缓存：配好 TURBO_TOKEN / TURBO_TEAM（Vercel Remote Cache 所有计划免费）后，
+# 在下面补两行即可跨机器复用；留空则 turbo 只用本地 .turbo/cache（由 composite setup 恢复）。
+#   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+#   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          cache_suffix: lint
+      # 根目录脚本（scripts/、*.mjs、commitlint.config.js）不在任何包的 lint 任务里，
+      # 由根的 lint:ci 脚本覆盖。不带 --fix：CI 只校验，不在 runner 上静默改代码。
+      - name: ESLint
+        run: pnpm lint:ci
+      # 格式化从「提交时顺手改写」升级为门禁：PR 里出现未格式化文件即红。
+      # 根脚本是全仓 prettier --check（不是 turbo 逐包），否则根目录的 yml/json 没人管。
+      - name: Prettier
+        run: pnpm format:check
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          cache_suffix: typecheck
+      # turbo 的 typecheck 依赖 ^build：@vt/core 会先被打包出来，桌面端才 import 得到 dist
+      # （routeTree.gen.ts 是提交进仓库的生成物，因此 typecheck 不依赖先跑 build）
+      - name: Typecheck
+        run: pnpm typecheck
+
+  workflows-lint:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # actionlint 查表达式拼错、needs 指向不存在的 job、inputs 名字错、shellcheck。
+      # 用官方 docker 镜像而不是第三方 action：少一个需要信任的 action，也就不必再给它钉 SHA。
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          cache_suffix: build
+      # lint / 单测都不覆盖打包期失败：React Compiler 的 bailout 诊断、tailwind 与 vite 插件配置、
+      # electron-vite 的三份构建。桌面端从本地磁盘加载产物，构建期就是唯一的整体性检查。
+      - name: Build
+        run: pnpm build
+
+  # 单测矩阵：一个 job 定义 → 每个有 test 脚本的包并行一条腿。
+  # 全部走 turbo run：只有经过 turbo 才有任务哈希，本地/远程缓存才生效。
+  # @vt/shared 是纯类型包（没有 test 脚本），不占一条腿。
+  test:
+    name: Test ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write # 覆盖率评论（仅同仓 PR，见下方 if）
+    strategy:
+      # 默认 true：一腿失败会取消其余腿，覆盖率 artifact 缺失会让 sonarqube 直接挂
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: '@vt/desktop'
+            label: desktop
+            dir: apps/desktop
+            artifact: desktop-coverage
+            path: apps/desktop/coverage
+          - pkg: '@vt/core'
+            label: core
+            dir: packages/core
+            artifact: core-coverage
+            path: packages/core/coverage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          cache_suffix: ${{ matrix.label }}
+      - name: Test with coverage
+        run: pnpm exec turbo run test:cov --filter=${{ matrix.pkg }}
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+          retention-days: 1
+
+      # fork PR 的 token 只读，写评论会失败，所以限定同仓 PR。
+      - name: Coverage comment
+        if: >-
+          always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2
+        with:
+          working-directory: ${{ matrix.dir }}
+          name: ${{ matrix.label }}
+
+  # 手动 scanner 模式（不是 Automatic Analysis）：只有这条能吃到 lcov 覆盖率。
+  # 前提：在 SonarCloud 里**关掉 Automatic Analysis**（两者互斥，同时开会直接报错），
+  # 并在 GitHub secrets 里配 SONAR_TOKEN。
+  sonarqube:
+    name: SonarCloud
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # SonarCloud 需要完整历史算新代码与 blame
+      - name: Download desktop coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-coverage
+          path: apps/desktop/coverage
+      - name: Download core coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: core-coverage
+          path: packages/core/coverage
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+
+  # 唯一的聚合必需检查：分支保护只勾这一项，新增/改名 job 只需调整 needs，不必再动规则集，
+  # 也不会再出现「job 改名 → 必需检查静默消失 → 红着也能合」。
+  # if: !cancelled() 是必需的：只写 needs: 的 job 在被依赖任务失败时会被判成 skipped，
+  # 而 skipped 的必需检查在 GitHub 上显示为成功、不阻挡合并——那样聚合反而把红变绿。
+  ci-success:
+    name: CI success
+    if: ${{ !cancelled() }}
+    needs:
+      - lint
+      - typecheck
+      - workflows-lint
+      - build
+      - test
+      - sonarqube
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any required job did not succeed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1

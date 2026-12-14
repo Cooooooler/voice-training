@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# master 只接受 PR 合并，禁止直接推送。
+# GitHub Free + 私有仓库无法启用服务端分支保护，因此这道闸门建在本地。
+set -euo pipefail
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "${remote_ref:-}" in
+    refs/heads/master)
+      if [ "${VT_ALLOW_MASTER_PUSH:-}" = "1" ]; then
+        echo "[pre-push] VT_ALLOW_MASTER_PUSH=1：放行本次直推 master" >&2
+        continue
+      fi
+      cat >&2 <<'MSG'
+[pre-push] 拒绝直接推送到 master。
+
+  正确走法：
+    git checkout -b <type>/<slug>
+    git add -A && git commit -m "<type>: <说明>"
+    git push -u origin <branch>
+    gh pr create --base master --fill   # 描述里写清 问题 / 改动 / 验证证据
+    gh pr merge <n> --squash --delete-branch
+
+  确需紧急直推（会绕过流程，事后补 PR 说明）：
+    VT_ALLOW_MASTER_PUSH=1 git push origin master
+MSG
+      exit 1
+      ;;
+  esac
+done
+exit 0

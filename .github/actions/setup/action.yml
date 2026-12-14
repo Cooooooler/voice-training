@@ -1,0 +1,42 @@
+name: Setup workspace
+description: 安装 pnpm / Node / 依赖并恢复 turbo 本地缓存
+
+# 所有 job 的唯一前奏。两条设计决定（与 lucy 一致）：
+# 1) 用 actions/cache 恢复 .turbo/cache —— 没有远程缓存时，这是跨 job / 跨重跑复用任务产物的唯一途径；
+# 2) 不做内部包预构建。走 turbo 的 job 由 ^build 依赖自行构建（@vt/core 会先出 dist/），
+#    统一预构建只会让每个 job 重复跑一次 tsup。
+
+inputs:
+  cache_suffix:
+    description: 缓存键后缀；矩阵各腿必须传不同值，否则共享同一个键互相覆盖
+    required: false
+    default: 'default'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      with:
+        # 按 pnpm-lock.yaml 的哈希缓存 store；版本读 package.json 的 packageManager
+        cache: true
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version-file: .nvmrc
+
+    - name: Restore turbo cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        # 键里带 job 与 suffix：不同 job / matrix 腿的任务图不同，混用一个键只会互相覆盖
+        key: turbo-${{ runner.os }}-${{ github.workflow }}-${{ github.job }}-${{ inputs.cache_suffix }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ github.workflow }}-${{ github.job }}-${{ inputs.cache_suffix }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          turbo-${{ runner.os }}-${{ github.workflow }}-${{ github.job }}-${{ inputs.cache_suffix }}-
+
+    - name: Install dependencies
+      # --frozen-lockfile：lockfile 与 package.json 不一致时直接失败，不在 CI 里静默改写
+      shell: bash
+      run: pnpm install --frozen-lockfile

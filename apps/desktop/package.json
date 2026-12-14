@@ -1,0 +1,51 @@
+{
+  "name": "@vt/desktop",
+  "version": "2.0.0",
+  "private": true,
+  "description": "跨性别嗓音女性化 · 12 周个人训练（Electron 桌面端）",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "build": "electron-vite build",
+    "dev": "electron-vite dev",
+    "format-check": "prettier --check --ignore-unknown . --ignore-path ../../.prettierignore",
+    "lint": "eslint . --fix",
+    "lint:ci": "eslint . --max-warnings 0",
+    "preview": "electron-vite preview",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b tsconfig.json"
+  },
+  "dependencies": {
+    "@ant-design/icons": "catalog:",
+    "@ant-design/pro-components": "catalog:",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-store": "^0.11.4",
+    "@tanstack/store": "^0.11.3",
+    "@vt/core": "workspace:*",
+    "ahooks": "catalog:",
+    "antd": "catalog:",
+    "dayjs": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@rolldown/plugin-babel": "^0.2.4",
+    "@tailwindcss/vite": "catalog:",
+    "@tanstack/router-plugin": "catalog:",
+    "@types/node": "^22",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "catalog:",
+    "@vt/shared": "workspace:*",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "electron": "^45.7.0",
+    "electron-vite": "^6.0.0",
+    "jsdom": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "productName": "voice-training"
+}

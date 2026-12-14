@@ -1,0 +1,21 @@
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+
+# 构建产物与缓存
+apps/desktop/out/
+apps/desktop/release/
+packages/*/dist/
+.turbo/
+coverage/
+
+# TanStack Router 插件生成，格式化会与插件输出漂移
+apps/desktop/src/renderer/src/routeTree.gen.ts
+
+# 运行期数据、私人录音、截图（不进版本库，也不该被格式化）
+data/
+recordings/
+shots/
+.idea/
+
+*.md
