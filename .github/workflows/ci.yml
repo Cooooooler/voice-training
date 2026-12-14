@@ -72,10 +72,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # actionlint 查表达式拼错、needs 指向不存在的 job、inputs 名字错、shellcheck。
-      # 用官方 docker 镜像而不是第三方 action：少一个需要信任的 action，也就不必再给它钉 SHA。
+      # actionlint 查表达式拼错、needs 指向不存在的 job、shellcheck。
+      # 注意它只认 workflow 文件：.github/actions/*/action.yml 既不在扫描范围内，
+      # 传进去也会按 workflow schema 报错，所以 composite action 的 inputs/脚本仍需人看。
+      # 用官方镜像而非第三方 action，但镜像同样要按 digest 固定（tag 可被重新指向），
+      # 且 Dependabot 不管 run: 里的 docker 引用，升级要手工改这里的 digest。
       - name: actionlint
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
   build:
     name: Build
@@ -90,6 +93,10 @@ jobs:
       # electron-vite 的三份构建。桌面端从本地磁盘加载产物，构建期就是唯一的整体性检查。
       - name: Build
         run: pnpm build
+      # 路由插件会在构建时重新生成 routeTree.gen.ts；提交的那份若与生成结果不一致，
+      # typecheck 会用旧文件过、build 用新文件过，漂移会静默合入。这里把生成物钉回一致。
+      - name: Check generated route tree is committed
+        run: git diff --exit-code -- apps/desktop/src/renderer/src/routeTree.gen.ts
 
   # 测试矩阵：一个 job 定义 → 每个有 test 脚本的包并行一条腿。
   # 全部走 turbo run：只有经过 turbo 才有任务哈希，本地/远程缓存才生效。
@@ -98,9 +105,6 @@ jobs:
     name: Test ${{ matrix.label }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: write # 覆盖率评论（仅同仓 PR，见下方 if）
     strategy:
       # 默认 true：一腿失败会取消其余腿，覆盖率 artifact 缺失会让 sonarqube 直接挂
       fail-fast: false
@@ -144,10 +148,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # fork PR 的 token 只读，写评论会失败，所以限定同仓 PR。
+  # 覆盖率评论独立成 job：只有它拿 pull-requests: write，
+  # 跑 PR 代码的 test job 保持默认只读。不纳入 ci-success（评论失败是 GitHub API 噪音，不是质量门禁）。
+  coverage-comment:
+    name: Coverage comment ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [test]
+    # fork PR 的 token 只读；Dependabot PR 虽是同仓分支，触发 run 的 token 同样被降为只读，
+    # 两者都发不出评论。
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: desktop
+            dir: apps/desktop
+            artifact: desktop-coverage
+          - label: core
+            dir: packages/core
+            artifact: core-coverage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.dir }}/coverage
       - name: Coverage comment
-        if: >-
-          always() && matrix.coverage && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2
         with:
           working-directory: ${{ matrix.dir }}
@@ -161,6 +193,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [test]
+    # fork 与 Dependabot 触发的 run 拿不到 SONAR_TOKEN，跑了只会红；
+    # 对应 skip 由 ci-success 显式放行（见 ci-success 步骤条件）。
+    if: >-
+      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -198,6 +235,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # 规则：needed job 必须全部 success，skipped 也视为红（GitHub 会把 skipped 的必需检查当通过）。
+      # 唯一放行的 skip 是「拿不到 SONAR_TOKEN 的 PR」上的 sonarqube：fork 或 Dependabot 作者，
+      # 与 sonarqube 的 if 条件一一对应；其余任何 skipped 都说明有 job 没按预期跑。
       - name: Fail if any required job did not succeed
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: >-
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (contains(needs.*.result, 'skipped') &&
+            !(github.event_name == 'pull_request' &&
+              needs.sonarqube.result == 'skipped' &&
+              (github.event.pull_request.head.repo.full_name != github.repository ||
+               github.event.pull_request.user.login == 'dependabot[bot]')))
         run: exit 1

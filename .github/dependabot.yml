@@ -13,7 +13,12 @@ version: 2
 #     schedule: { interval: weekly }
 updates:
   - package-ecosystem: github-actions
-    directory: '/'
+    # 必须显式列出 composite action 目录：directory: '/' 下 Dependabot 只扫
+    # .github/workflows（与根 action.yml），不会扫 .github/actions/*/action.yml，
+    # 那里的 SHA 将永远不更新。directories 支持 * / ** glob。
+    directories:
+      - '/'
+      - '/.github/actions/*'
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
