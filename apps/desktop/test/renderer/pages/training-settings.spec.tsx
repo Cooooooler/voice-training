@@ -1,15 +1,15 @@
 import { saveProfile, vtStore } from '@/lib/store';
+import SettingsPage from '@/pages/SettingsPage';
 import {
   installVt,
   renderPage,
   resetStores,
   stateWithPlan,
-} from '@/test/utils';
+} from '@test/support/utils';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { todayISO } from '@vt/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import SettingsPage from './SettingsPage';
 
 vi.mock('@/lib/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/store')>();

@@ -62,6 +62,9 @@ jobs:
       # （routeTree.gen.ts 是提交进仓库的生成物，因此 typecheck 不依赖先跑 build）
       - name: Typecheck
         run: pnpm typecheck
+      # 测试巡检：挡住零断言 / .only / .skip / 碎片 spec / 影子 spec
+      - name: Audit tests
+        run: pnpm test:audit
 
   workflows-lint:
     name: Workflow lint

@@ -1,11 +1,11 @@
-import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   useCountdown,
   type Countdown,
   type UseCountdownOptions,
-} from './useCountdown';
+} from '@/hooks/useCountdown';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let latest: Countdown | null = null;
 

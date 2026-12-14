@@ -15,7 +15,7 @@ import type {
   Scores,
   VTApi,
   VTState,
-} from './index';
+} from '../src/index';
 
 type Saved = Res<{ savedAt: number }>;
 type SavedOk = Extract<Saved, { ok: true }>;

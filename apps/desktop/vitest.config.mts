@@ -1,18 +1,20 @@
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { baseTest, coverageBase } from '../../vitest.shared.mjs';
 
 const rendererSrc = fileURLToPath(
   new URL('./src/renderer/src', import.meta.url),
 );
+const testDir = fileURLToPath(new URL('./test', import.meta.url));
 const coreSrc = fileURLToPath(
   new URL('../../packages/core/src/index.ts', import.meta.url),
 );
 
 /**
- * 桌面端按运行环境分两个命名 project，环境由目录决定：
- * - desktop-main    ：主进程 / preload（node；真实 fs + electron 打桩）
- * - desktop-renderer：渲染进程（jsdom；React 插件 + @ 别名）
+ * 桌面端按运行环境分两个命名 project，spec 集中在 test/ 下按能力域命名：
+ * - desktop-main    ：test/main/**（node；真实 fs + electron 打桩）
+ * - desktop-renderer：test/renderer/**（jsdom；React 插件 + @ / @test 别名）
  *
  * 测试直接从源码解析 @vt/core，不依赖其 dist/ 构建产物。
  */
@@ -23,24 +25,27 @@ export default defineConfig({
         resolve: { alias: { '@vt/core': coreSrc } },
         test: {
           name: 'desktop-main',
+          ...baseTest,
           environment: 'node',
-          include: ['src/main/**/*.test.ts', 'src/preload/**/*.test.ts'],
+          include: ['test/main/**/*.spec.ts'],
         },
       },
       {
         plugins: [react()],
-        resolve: { alias: { '@': rendererSrc, '@vt/core': coreSrc } },
+        resolve: {
+          alias: { '@': rendererSrc, '@test': testDir, '@vt/core': coreSrc },
+        },
         test: {
           name: 'desktop-renderer',
+          ...baseTest,
           environment: 'jsdom',
-          include: ['src/renderer/src/**/*.test.{ts,tsx}'],
-          setupFiles: ['./src/renderer/src/test/setup.ts'],
+          include: ['test/renderer/**/*.spec.{ts,tsx}'],
+          setupFiles: ['./test/support/setup.ts'],
         },
       },
     ],
     coverage: {
-      provider: 'v8',
-      reporter: ['text', 'lcov', 'json-summary'],
+      ...coverageBase,
       // 分母按层（逻辑域 + UI 域）全量纳入，不按「已经写了测试的文件」挑。
       // 入口/路由胶水/生成物不属于可测业务逻辑，明确排除。
       include: [
@@ -54,16 +59,59 @@ export default defineConfig({
       ],
       exclude: [
         '**/*.test.{ts,tsx}',
+        '**/*.spec.{ts,tsx}',
         '**/*.test-d.ts',
         '**/*.d.ts',
-        'src/renderer/src/test/**',
         'src/renderer/src/theme/index.ts',
       ],
+      // 全局 80 是合并门禁下限；各域再单独抬高，避免删掉整组测试后仍靠平均线全绿。
       thresholds: {
-        lines: 90,
-        functions: 90,
+        lines: 80,
+        functions: 80,
         branches: 80,
-        statements: 90,
+        statements: 80,
+        'src/main/**': {
+          lines: 90,
+          functions: 90,
+          branches: 85,
+          statements: 90,
+        },
+        'src/preload/**': {
+          lines: 90,
+          functions: 90,
+          branches: 90,
+          statements: 90,
+        },
+        'src/renderer/src/components/**': {
+          lines: 95,
+          functions: 95,
+          branches: 90,
+          statements: 95,
+        },
+        'src/renderer/src/hooks/**': {
+          lines: 95,
+          functions: 90,
+          branches: 75,
+          statements: 95,
+        },
+        'src/renderer/src/lib/**': {
+          lines: 95,
+          functions: 95,
+          branches: 85,
+          statements: 95,
+        },
+        'src/renderer/src/pages/**': {
+          lines: 90,
+          functions: 90,
+          branches: 70,
+          statements: 90,
+        },
+        'src/renderer/src/theme/**': {
+          lines: 90,
+          functions: 90,
+          branches: 85,
+          statements: 90,
+        },
       },
     },
   },

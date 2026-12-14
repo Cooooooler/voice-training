@@ -1,14 +1,14 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import type { RecordingItem } from '@vt/shared';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import RecordPage from '@/pages/RecordPage';
 import {
   installVt,
   renderPage,
   resetStores,
   stateWithPlan,
-} from '../test/utils';
-import RecordPage from './RecordPage';
+} from '@test/support/utils';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { RecordingItem } from '@vt/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pitch = vi.hoisted(() => ({
   hz: null,
@@ -21,7 +21,7 @@ const pitch = vi.hoisted(() => ({
   resetStats: vi.fn(),
 }));
 
-vi.mock('../hooks/usePitchMeter', () => ({
+vi.mock('@/hooks/usePitchMeter', () => ({
   usePitchMeter: () => pitch,
 }));
 

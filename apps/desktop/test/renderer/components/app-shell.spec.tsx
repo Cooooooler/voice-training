@@ -1,4 +1,6 @@
+import AppShell from '@/components/AppShell';
 import { initFromDisk, vtMeta } from '@/lib/store';
+import { renderPage, resetStores, stateWithPlan } from '@test/support/utils';
 import { screen } from '@testing-library/react';
 import {
   buildPlan,
@@ -10,8 +12,6 @@ import {
 } from '@vt/core';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderPage, resetStores, stateWithPlan } from '../test/utils';
-import AppShell from './AppShell';
 
 vi.mock('@/lib/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/store')>();

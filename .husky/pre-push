@@ -27,4 +27,7 @@ MSG
       ;;
   esac
 done
+
+# 测试巡检：挡住零断言 / .only / .skip / 碎片 / 影子 spec
+node scripts/audit-tests.mjs --fail
 exit 0

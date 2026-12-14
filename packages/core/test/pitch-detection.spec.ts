@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoCorrelate, median, pct } from './pitch';
+import { autoCorrelate, median, pct } from '../src/pitch';
 
 /** 谐波分量：[相对基频的倍数, 幅度]。 */
 type PartialSpec = readonly [multiple: number, amplitude: number];

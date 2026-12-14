@@ -1,16 +1,16 @@
 import { vtStore } from '@/lib/store';
-import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { DIMS } from '@vt/core';
-import type { Assessment } from '@vt/shared';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import AssessPage from '@/pages/AssessPage';
 import {
   installVt,
   renderPage,
   resetStores,
   stateWithPlan,
-} from '../test/utils';
-import AssessPage from './AssessPage';
+} from '@test/support/utils';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { DIMS } from '@vt/core';
+import type { Assessment } from '@vt/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 

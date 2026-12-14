@@ -1,4 +1,11 @@
 import { vtMeta, vtStore } from '@/lib/store';
+import TodayPage from '@/pages/TodayPage';
+import {
+  installVt,
+  renderPage,
+  resetStores,
+  stateWithPlan,
+} from '@test/support/utils';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -13,13 +20,6 @@ import {
 } from '@vt/core';
 import type { VTState } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  installVt,
-  renderPage,
-  resetStores,
-  stateWithPlan,
-} from '../test/utils';
-import TodayPage from './TodayPage';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 

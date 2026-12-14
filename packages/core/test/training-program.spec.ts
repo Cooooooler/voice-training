@@ -13,7 +13,7 @@ import {
   regenerate,
   toISO,
   weekWeights,
-} from './curriculum';
+} from '../src/curriculum';
 
 /** 五个维度的中性自评：comfort 用实现里的默认 60，其它四项 50 */
 const BASE_SCORES: Scores = {

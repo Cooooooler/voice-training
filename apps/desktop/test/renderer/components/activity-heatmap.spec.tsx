@@ -1,8 +1,8 @@
+import Heatmap, { type HeatColumn } from '@/components/Heatmap';
+import { HEAT } from '@/theme';
+import { renderPage } from '@test/support/utils';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { renderPage } from '../test/utils';
-import { HEAT } from '../theme';
-import Heatmap, { type HeatColumn } from './Heatmap';
 
 const COLUMNS: HeatColumn[] = [
   {

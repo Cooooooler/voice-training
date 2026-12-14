@@ -114,7 +114,7 @@ let root = '';
 /** import 一次 index.ts：模块顶层会挂 app 事件，whenReady 里走迁移/建目录/建窗口 */
 async function bootApp(): Promise<void> {
   vi.resetModules();
-  await import('./index');
+  await import('../../src/main/index');
   await vi.waitFor(() => {
     expect(h.windows.length).toBe(1);
   });

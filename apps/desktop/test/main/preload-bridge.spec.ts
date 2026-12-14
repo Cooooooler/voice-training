@@ -17,7 +17,7 @@ let exposedKey: unknown;
 let exposedValue: unknown;
 
 beforeAll(async () => {
-  await import('./index');
+  await import('../../src/preload/index');
   exposeCalls = h.expose.mock.calls.length;
   exposedKey = h.expose.mock.calls[0]?.[0];
   exposedValue = h.expose.mock.calls[0]?.[1];

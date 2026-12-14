@@ -1,8 +1,10 @@
+import ExerciseCard, {
+  type ExerciseCardProps,
+} from '@/components/ExerciseCard';
+import { renderPage } from '@test/support/utils';
 import { act, fireEvent, screen } from '@testing-library/react';
 import type { Exercise } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderPage } from '../test/utils';
-import ExerciseCard, { type ExerciseCardProps } from './ExerciseCard';
 
 const EX: Exercise = {
   id: 'T-1',
