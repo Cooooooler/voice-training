@@ -25,6 +25,22 @@ vi.mock('@/hooks/usePitchMeter', () => ({
   usePitchMeter: () => pitch,
 }));
 
+vi.mock('@/components/AudioAnalysisDrawer', () => ({
+  AudioAnalysisDrawer: (props: {
+    open: boolean;
+    rel: string | null;
+    sourceUrl: string | null;
+    onClose: () => void;
+  }) =>
+    props.open ? (
+      <div data-testid="analysis-drawer">
+        <span>{props.rel}</span>
+        <span>{props.sourceUrl}</span>
+        <button onClick={props.onClose}>关闭分析</button>
+      </div>
+    ) : null,
+}));
+
 function makeStream(): MediaStream {
   return { getTracks: () => [] } as unknown as MediaStream;
 }
@@ -403,5 +419,28 @@ describe('RecordPage', () => {
     expect(
       screen.getByRole('button', { name: '开始录音' }),
     ).toBeInTheDocument();
+  });
+
+  it('点击录音的“分析”按钮打开抽屉并可关闭', async () => {
+    const user = userEvent.setup();
+    const list = vi.fn(async () => ({
+      ok: true as const,
+      items: [item()],
+    }));
+    const read = vi.fn(async (_rel: string) => ({
+      ok: true as const,
+      data: new Uint8Array([1, 2]),
+      mime: 'audio/webm',
+    }));
+    installVt({ rec: { list, read } });
+    renderPage(<RecordPage />);
+    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
+    expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /分析/ }));
+    const drawer = await screen.findByTestId('analysis-drawer');
+    expect(within(drawer).getByText('W01/a.webm')).toBeInTheDocument();
+    expect(within(drawer).getByText('blob:audio/webm:1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '关闭分析' }));
+    expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();
   });
 });

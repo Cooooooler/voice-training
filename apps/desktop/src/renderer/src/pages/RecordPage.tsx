@@ -1,5 +1,9 @@
 import { vtStore } from '@/lib/store';
-import { DeleteOutlined, FolderOpenOutlined } from '@ant-design/icons';
+import {
+  DeleteOutlined,
+  FolderOpenOutlined,
+  LineChartOutlined,
+} from '@ant-design/icons';
 import {
   PageContainer,
   ProTable,
@@ -17,6 +21,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { AudioAnalysisDrawer } from '../components/AudioAnalysisDrawer';
 import { usePitchMeter } from '../hooks/usePitchMeter';
 import { useRecorder } from '../hooks/useRecorder';
 import { loadRecordingSources } from '../lib/recordings';
@@ -70,6 +75,7 @@ export default function RecordPage(): ReactNode {
   const [sources, setSources] = useState<Record<string, string>>({});
   const [listError, setListError] = useState<string | null>(null);
   const [listing, setListing] = useState(true);
+  const [analyzing, setAnalyzing] = useState<RecordingItem | null>(null);
 
   const urlsRef = useRef<Record<string, string>>({});
   const genRef = useRef(0);
@@ -249,6 +255,21 @@ export default function RecordPage(): ReactNode {
         ),
     },
     {
+      key: 'analyze',
+      title: '分析',
+      width: 96,
+      render: (_, it) => (
+        <Button
+          type="text"
+          size="small"
+          icon={<LineChartOutlined />}
+          onClick={() => setAnalyzing(it)}
+        >
+          分析
+        </Button>
+      ),
+    },
+    {
       title: '操作',
       valueType: 'option',
       width: 96,
@@ -404,6 +425,12 @@ export default function RecordPage(): ReactNode {
             />
           )}
         </Card>
+        <AudioAnalysisDrawer
+          open={analyzing !== null}
+          rel={analyzing?.rel ?? null}
+          sourceUrl={analyzing ? (sources[analyzing.rel] ?? null) : null}
+          onClose={() => setAnalyzing(null)}
+        />
       </div>
     </PageContainer>
   );
