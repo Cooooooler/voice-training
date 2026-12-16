@@ -101,7 +101,7 @@ export function usePitchMeter(): PitchMeter {
 
   const resume = useCallback(async (): Promise<void> => {
     const ctx = ctxRef.current;
-    if (ctx && ctx.state === 'suspended') await ctx.resume();
+    if (ctx?.state === 'suspended') await ctx.resume();
   }, []);
 
   const startMeter = useCallback((): void => {

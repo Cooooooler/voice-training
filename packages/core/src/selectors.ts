@@ -1,4 +1,4 @@
-import type { Plan, PlanDay, VTState } from '@vt/shared';
+import type { Checkin, Plan, PlanDay, VTState } from '@vt/shared';
 import { findDay, toISO } from './curriculum';
 
 export function todayISO(): string {
@@ -20,7 +20,7 @@ export function isDone(state: VTState, date: string, id: string): boolean {
 }
 
 export function dayRatio(state: VTState, day: PlanDay | null): number {
-  if (!day || !day.items.length) return 0;
+  if (!day?.items.length) return 0;
   const done = doneIds(state, day.date);
   return (
     day.items.filter((it) => done.includes(it.id)).length / day.items.length
@@ -28,7 +28,7 @@ export function dayRatio(state: VTState, day: PlanDay | null): number {
 }
 
 export function weekIndexForDate(plan: Plan | null, date: string): number {
-  if (!plan || !plan.weeks.length) return 1;
+  if (!plan?.weeks.length) return 1;
   const n = plan.weeks.length;
   const first = plan.weeks[0].days[0].date;
   const lastDays = plan.weeks[n - 1].days;
@@ -45,33 +45,38 @@ export function weekIndexForDate(plan: Plan | null, date: string): number {
   return n;
 }
 
+function addDayStats(
+  day: PlanDay,
+  ck: Checkin | undefined,
+  totals: { total: number; done: number; minutes: number },
+): void {
+  totals.total += day.items.length;
+  if (!ck) return;
+  // 只数「这一天计划里真实存在、且被勾掉」的项。
+  // 不能数 ck.done.length：regenerate() 换掉 day.items 却按日期保留 checkins，
+  // 旧 id 会一直堆着，done 虚高（甚至超过 total），而 minutes 不涨。
+  for (const it of day.items) {
+    if (ck.done.includes(it.id)) {
+      totals.done += 1;
+      totals.minutes += it.min;
+    }
+  }
+}
+
 export function globalStats(state: VTState): {
   total: number;
   done: number;
   minutes: number;
 } {
-  let total = 0;
-  let done = 0;
-  let minutes = 0;
+  const totals = { total: 0, done: 0, minutes: 0 };
   if (state.plan) {
     for (const w of state.plan.weeks) {
       for (const d of w.days) {
-        total += d.items.length;
-        const ck = state.checkins[d.date];
-        if (!ck) continue;
-        // 只数「这一天计划里真实存在、且被勾掉」的项。
-        // 不能数 ck.done.length：regenerate() 换掉 day.items 却按日期保留 checkins，
-        // 旧 id 会一直堆着，done 虚高（甚至超过 total），而 minutes 不涨。
-        for (const it of d.items) {
-          if (ck.done.includes(it.id)) {
-            done += 1;
-            minutes += it.min;
-          }
-        }
+        addDayStats(d, state.checkins[d.date], totals);
       }
     }
   }
-  return { total, done, minutes };
+  return totals;
 }
 
 /** 计划内、日期不晚于今天的最后一天（ISO 字符串）；没有则 null */

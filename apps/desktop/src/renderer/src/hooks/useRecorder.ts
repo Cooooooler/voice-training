@@ -57,7 +57,7 @@ export function useRecorder(onBlob: (blob: Blob) => void): Recorder {
       const rec = new MediaRecorder(stream, { mimeType: pickMime() });
       chunksRef.current = [];
       rec.ondataavailable = (e: BlobEvent): void => {
-        if (e.data && e.data.size) chunksRef.current.push(e.data);
+        if (e.data?.size) chunksRef.current.push(e.data);
       };
       rec.onstop = (): void => {
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
@@ -84,7 +84,7 @@ export function useRecorder(onBlob: (blob: Blob) => void): Recorder {
     // 重复点「停止并保存」时不要重排计时器、也不要吞掉「已保存」提示
     if (!rec && !startedAtRef.current) return;
     recorderRef.current = null;
-    if (rec && rec.state === 'recording') rec.stop();
+    if (rec?.state === 'recording') rec.stop();
     clearTimers();
     const finalMs = startedAtRef.current
       ? Date.now() - startedAtRef.current
@@ -105,7 +105,7 @@ export function useRecorder(onBlob: (blob: Blob) => void): Recorder {
       const rec = recorderRef.current;
       recorderRef.current = null;
       // 卸载时把正在录的这段收尾（onstop 仍会交给 onBlob，避免切标签页丢掉录音）
-      if (rec && rec.state === 'recording') rec.stop();
+      if (rec?.state === 'recording') rec.stop();
       clearTimers();
     };
   }, [clearTimers]);

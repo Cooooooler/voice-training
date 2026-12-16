@@ -20,13 +20,19 @@ export interface HeatColumn {
 
 const R = 5;
 
+function fillOf(heat: (typeof HEAT)[ColorMode], ratio: number): string {
+  if (ratio >= 1) return heat.full;
+  if (ratio > 0) return heat.partial;
+  return heat.empty;
+}
+
 export default function Heatmap({
   columns,
   mode,
-}: {
+}: Readonly<{
   columns: HeatColumn[];
   mode: ColorMode;
-}): ReactNode {
+}>): ReactNode {
   const { token } = theme.useToken();
   const heat = HEAT[mode];
 
@@ -43,8 +49,7 @@ export default function Heatmap({
         border: '1px dashed ' + token.colorBorderSecondary,
       };
     }
-    const fill =
-      cell.ratio >= 1 ? heat.full : cell.ratio > 0 ? heat.partial : heat.empty;
+    const fill = fillOf(heat, cell.ratio);
     const style: CSSProperties = {
       ...base,
       background: fill,

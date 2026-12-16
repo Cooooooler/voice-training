@@ -114,13 +114,15 @@ export default function AssessPage(): ReactNode {
       goals,
       note,
     });
-    message.success(
-      res.first
-        ? '路线已生成：12 周，共 ' +
-            (state.plan ? state.plan.weeks.length : 12) * 5 +
-            ' 个训练日'
-        : '已按新分数重排今天及以后的练习',
-    );
+    if (res.first) {
+      message.success(
+        '路线已生成：12 周，共 ' +
+          (state.plan ? state.plan.weeks.length : 12) * 5 +
+          ' 个训练日',
+      );
+    } else {
+      message.success('已按新分数重排今天及以后的练习');
+    }
     setSelf({ ...DEFAULTS });
     setF0(null);
     setNote('');
