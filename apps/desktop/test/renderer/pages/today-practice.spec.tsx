@@ -52,7 +52,7 @@ function stateToday(overrides: Partial<VTState> = {}): VTState {
 function todayDay() {
   const today = todayISO();
   const day = findDay(vtStore.state.plan, today);
-  if (!day) throw new Error('today should be a training day');
+  expect.assert(day, 'today should be a training day');
   return { today, day };
 }
 
@@ -91,9 +91,9 @@ describe('TodayPage', () => {
 
     const today = todayISO();
     const day = findDay(vtStore.state.plan, today);
-    if (!day) throw new Error('today should be a training day');
+    expect.assert(day, 'today should be a training day');
     const plan = vtStore.state.plan;
-    if (!plan) throw new Error('plan should exist');
+    expect.assert(plan, 'plan should exist');
     const week = plan.weeks[day.weekIndex - 1];
     const totalMin = day.items.reduce((a, b) => a + b.min, 0);
 
@@ -158,7 +158,7 @@ describe('TodayPage', () => {
     const base = stateToday();
     const today = todayISO();
     const day = findDay(base.plan, today);
-    if (!day) throw new Error('today should be a training day');
+    expect.assert(day, 'today should be a training day');
     resetStores({
       ...base,
       checkins: {
@@ -191,11 +191,11 @@ describe('TodayPage', () => {
 
     const today = todayISO();
     const plan = vtStore.state.plan;
-    if (!plan) throw new Error('plan should exist');
+    expect.assert(plan, 'plan should exist');
     const next = nextTrainingDate(plan, today, 1);
-    if (!next) throw new Error('next training day should exist');
+    expect.assert(next, 'next training day should exist');
     const nextDay = findDay(plan, next);
-    if (!nextDay) throw new Error('next day should be in plan');
+    expect.assert(nextDay, 'next day should be in plan');
 
     expect(screen.getByTitle('前一天')).toBeDisabled();
     await user.click(screen.getByTitle('后一天'));
@@ -234,9 +234,9 @@ describe('TodayPage', () => {
     expect(screen.getAllByText('休息日').length).toBeGreaterThanOrEqual(1);
 
     const next = nextTrainingDate(plan, today, 1);
-    if (!next) throw new Error('next training day should exist');
+    expect.assert(next, 'next training day should exist');
     const nextDay = findDay(plan, next);
-    if (!nextDay) throw new Error('next day should be in plan');
+    expect.assert(nextDay, 'next day should be in plan');
 
     await user.click(
       screen.getByRole('button', { name: `跳到 ${next} 的安排` }),

@@ -18,7 +18,11 @@ export default defineConfig([
 
   // 渲染进程：React + react-dom 推荐规则（browser globals，两套 tsconfig 之外只有 web）
   {
-    files: ['src/renderer/**/*.{ts,tsx}'],
+    files: [
+      'src/renderer/**/*.{ts,tsx}',
+      'test/renderer/**/*.{ts,tsx}',
+      'test/support/**/*.{ts,tsx}',
+    ],
     extends: [
       reactX.configs['recommended-typescript'],
       reactDom.configs.recommended,
@@ -44,6 +48,7 @@ export default defineConfig([
     files: [
       'src/main/**/*.ts',
       'src/preload/**/*.ts',
+      'test/main/**/*.ts',
       'electron.vite.config.ts',
       'vitest.config.mts',
     ],

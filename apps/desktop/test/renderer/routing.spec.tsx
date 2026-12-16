@@ -1,0 +1,56 @@
+import { routeTree } from '@/routeTree.gen';
+import { createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { describe, expect, it } from 'vitest';
+
+const PAGE_ROUTES = [
+  '/assess',
+  '/progress',
+  '/record',
+  '/settings',
+  '/today',
+] as const;
+
+function makeRouter(initial: string) {
+  return createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [initial] }),
+  });
+}
+
+function routeIds(router: ReturnType<typeof makeRouter>): string[] {
+  return router.state.matches.map((match) => match.routeId);
+}
+
+describe('路由装配', () => {
+  it('根路径重定向到 /today', async () => {
+    const router = makeRouter('/');
+    await router.load();
+
+    expect(router.state.location.pathname).toBe('/today');
+    expect(routeIds(router)).toContain('/today');
+  });
+
+  it('五个页面路径各自匹配到预期的路由节点', async () => {
+    for (const path of PAGE_ROUTES) {
+      const router = makeRouter(path);
+      await router.load();
+
+      expect(router.state.location.pathname).toBe(path);
+      expect(routeIds(router)).toContain(path);
+    }
+  });
+
+  it('在页面之间导航时 location 与匹配结果同步更新', async () => {
+    const router = makeRouter('/today');
+    await router.load();
+
+    await router.navigate({ to: '/settings' });
+    expect(router.state.location.pathname).toBe('/settings');
+    expect(routeIds(router)).toContain('/settings');
+
+    await router.navigate({ to: '/progress' });
+    expect(router.state.location.pathname).toBe('/progress');
+    expect(routeIds(router)).toContain('/progress');
+    expect(routeIds(router)).not.toContain('/settings');
+  });
+});

@@ -1,5 +1,5 @@
 import js from '@eslint/js';
-import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
+import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import tseslint from 'typescript-eslint';
 
 /**
@@ -21,14 +21,14 @@ export const core = [
 
 /**
  * prettier —— 必须最后展开。
- * 关闭与 Prettier 冲突的格式类规则，并统一 TS 常见规则覆盖，
+ * 只关闭与 Prettier 冲突的格式类规则（格式检查统一由 pnpm format:check 负责，
+ * ESLint 不再重复执行 prettier/prettier），并统一 TS 常见规则覆盖，
  * 确保包级 extends（tseslint / react-x）产生的规则在这里收敛一致。
  */
 export const prettier = [
-  eslintPluginPrettierRecommended,
+  eslintConfigPrettier,
   {
     rules: {
-      'prettier/prettier': ['error', { endOfLine: 'auto' }],
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': [
         'error',

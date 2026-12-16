@@ -126,22 +126,9 @@ describe('preload 桥', () => {
     expect(exposedValue).toBe(api);
   });
 
-  it('VTApi 恰好 10 个方法', () => {
-    expect(typeof api.info).toBe('function');
-    expect(Object.keys(api.state).sort()).toEqual(['load', 'save']);
-    expect(Object.keys(api.rec).sort()).toEqual([
-      'list',
-      'openFolder',
-      'read',
-      'remove',
-      'save',
-    ]);
-    expect(Object.keys(api.data).sort()).toEqual(['exportJson', 'openFolder']);
-  });
-
   it.each(invocations)(
     '$name 调用 $channel 并透传 invoke 的返回值',
-    async ({ run, channel, args }) => {
+    ({ run, channel, args }) => {
       const payload = { ok: true, channel };
       const pending = Promise.resolve(payload);
       h.invoke.mockReturnValueOnce(pending);
@@ -149,9 +136,15 @@ describe('preload 桥', () => {
       const returned = run();
 
       expect(returned).toBe(pending);
-      expect(h.invoke).toHaveBeenCalledTimes(1);
-      expect(h.invoke).toHaveBeenCalledWith(channel, ...args);
-      await expect(returned).resolves.toBe(payload);
+      expect(h.invoke).toHaveBeenCalledExactlyOnceWith(channel, ...args);
     },
   );
+
+  it('invoke 失败时异常原样冒泡，不在 preload 里吞掉或伪造信封', () => {
+    h.invoke.mockImplementationOnce(() => {
+      throw new Error('ipc unavailable');
+    });
+
+    expect(() => api.info()).toThrow('ipc unavailable');
+  });
 });

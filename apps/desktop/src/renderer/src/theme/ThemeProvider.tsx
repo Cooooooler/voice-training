@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { buildAntdTheme, PAGE_VARS, type ColorMode } from './tokens';
 
-/** 三档偏好：浅色 / 深色 / 跟随系统（口径与 lucy 一致） */
+/** 三档偏好：浅色 / 深色 / 跟随系统 */
 export type ThemeMode = ColorMode | 'system';
 
 export interface ThemeContextValue {

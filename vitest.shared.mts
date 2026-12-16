@@ -17,7 +17,11 @@ export const coverageBase = {
 /**
  * 测试骨架：提交 it.only 会让 CI 只跑被聚焦的用例却仍然全绿，
  * 因此在配置层禁用（Vitest 默认允许），比只在 CI 侧兜底更早生效。
+ * restoreMocks / unstubEnvs 在每个用例开始前恢复 spy 与 vi.stubEnv 设过的变量，
+ * 各 spec 不必再手写恢复逻辑。
  */
 export const baseTest = {
   allowOnly: false,
+  restoreMocks: true,
+  unstubEnvs: true,
 };

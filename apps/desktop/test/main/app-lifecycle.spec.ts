@@ -1,8 +1,6 @@
-import { promises as fsp } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, vi } from 'vitest';
+import { test as it } from './main-fixture';
 
 interface FakeWebContents {
   events: Map<string, (...args: unknown[]) => void>;
@@ -107,17 +105,11 @@ vi.mock('electron', () => {
   };
 });
 
-const ORIGINAL_DATA_ROOT = process.env.VT_DATA_ROOT;
-const ORIGINAL_RENDERER_URL = process.env['ELECTRON_RENDERER_URL'];
-let root = '';
-
 /** import 一次 index.ts：模块顶层会挂 app 事件，whenReady 里走迁移/建目录/建窗口 */
 async function bootApp(): Promise<void> {
   vi.resetModules();
   await import('../../src/main/index');
-  await vi.waitFor(() => {
-    expect(h.windows.length).toBe(1);
-  });
+  await expect.poll(() => h.windows.length).toBe(1);
 }
 
 /** 触发一次事件处理器，并回传它收到的 event 对象 */
@@ -125,14 +117,12 @@ function fire(
   handler: ((...args: unknown[]) => void) | undefined,
   ...args: unknown[]
 ): unknown {
-  if (!handler) throw new Error('处理器未注册');
+  expect.assert(handler, '处理器未注册');
   return handler(...args);
 }
 
-beforeEach(async () => {
-  root = await fsp.mkdtemp(join(tmpdir(), 'vt-main-'));
-  process.env.VT_DATA_ROOT = root;
-  delete process.env['ELECTRON_RENDERER_URL'];
+it.beforeEach(() => {
+  vi.stubEnv('ELECTRON_RENDERER_URL', undefined);
   h.appEvents.clear();
   h.windows.length = 0;
   h.permissionHandlers.length = 0;
@@ -141,17 +131,8 @@ beforeEach(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
-afterEach(async () => {
+afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
-  if (ORIGINAL_DATA_ROOT === undefined) delete process.env.VT_DATA_ROOT;
-  else process.env.VT_DATA_ROOT = ORIGINAL_DATA_ROOT;
-  if (ORIGINAL_RENDERER_URL === undefined) {
-    delete process.env['ELECTRON_RENDERER_URL'];
-  } else {
-    process.env['ELECTRON_RENDERER_URL'] = ORIGINAL_RENDERER_URL;
-  }
-  await fsp.rm(root, { recursive: true, force: true });
 });
 
 describe('createWindow 的进程边界', () => {
@@ -168,7 +149,7 @@ describe('createWindow 的进程边界', () => {
   });
 
   it('开发加载：走 ELECTRON_RENDERER_URL 并保留 hash 落点', async () => {
-    process.env['ELECTRON_RENDERER_URL'] = 'http://localhost:8088';
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:8088');
     await bootApp();
     expect(h.windows[0].loaded.url).toBe('http://localhost:8088#/today');
     expect(h.windows[0].loaded.file).toBeUndefined();
@@ -177,7 +158,7 @@ describe('createWindow 的进程边界', () => {
   it('新窗口一律 deny，只有 http(s) 交 shell.openExternal', async () => {
     await bootApp();
     const open = h.windows[0].webContents.openHandler;
-    if (!open) throw new Error('未注册 setWindowOpenHandler');
+    expect.assert(open, '未注册 setWindowOpenHandler');
 
     for (const url of [
       'https://example.com/a',
@@ -256,8 +237,7 @@ describe('窗口关闭与生命周期', () => {
     fire(win.events.get('close'), event);
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(exec).toHaveBeenCalledTimes(1);
-    expect(exec).toHaveBeenCalledWith(
+    expect(exec).toHaveBeenCalledExactlyOnceWith(
       'window.__vtFlush ? window.__vtFlush() : undefined',
     );
 
@@ -349,7 +329,7 @@ describe('窗口关闭与生命周期', () => {
   it('window-all-closed 非 darwin 退出，darwin 不退出', async () => {
     await bootApp();
     const handler = h.appEvents.get('window-all-closed');
-    if (!handler) throw new Error('处理器未注册');
+    expect.assert(handler, '处理器未注册');
     const original = Object.getOwnPropertyDescriptor(process, 'platform');
     try {
       Object.defineProperty(process, 'platform', {

@@ -84,7 +84,7 @@ describe('ProgressPage', () => {
     renderPage(<ProgressPage />);
 
     const plan = initial.plan;
-    if (!plan) throw new Error('plan should exist');
+    expect.assert(plan, 'plan should exist');
     let totalDays = 0;
     let totalItems = 0;
     plan.weeks.forEach((w) =>
@@ -143,7 +143,7 @@ describe('ProgressPage', () => {
     renderPage(<ProgressPage />);
 
     const plan = initial.plan;
-    if (!plan) throw new Error('plan should exist');
+    expect.assert(plan, 'plan should exist');
     let totalDays = 0;
     let totalItems = 0;
     plan.weeks.forEach((w) =>
@@ -154,7 +154,7 @@ describe('ProgressPage', () => {
     );
     const today = todayISO();
     const day = findDay(plan, today);
-    if (!day) throw new Error('today should be a training day');
+    expect.assert(day, 'today should be a training day');
     const minutes = day.items.reduce((a, b) => a + b.min, 0);
     const n = day.items.length;
 
@@ -180,7 +180,7 @@ describe('ProgressPage', () => {
     await waitFor(() => expect(vt.state.save).toHaveBeenCalled());
 
     const row = screen.getByText(`${today} · 今天`).closest('tr');
-    if (!row) throw new Error('today row should exist');
+    expect.assert(row, 'today row should exist');
     expect(within(row).getByText(`${n}/${n}`)).toBeInTheDocument();
     expect(within(row).getByRole('progressbar')).toHaveAttribute(
       'aria-valuenow',

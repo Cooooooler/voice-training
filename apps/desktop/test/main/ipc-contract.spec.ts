@@ -1,8 +1,8 @@
 import { promises as fsp } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 import { registerIpc } from '../../src/main/ipc';
+import { test as it } from './main-fixture';
 
 // 主进程才有的 electron 对象：只打桩 ipc.ts 真正碰到的四个入口
 const electronMock = vi.hoisted(() => ({
@@ -30,28 +30,20 @@ vi.mock('electron', () => ({
   shell: { openPath: electronMock.openPath },
 }));
 
-const ORIGINAL_DATA_ROOT = process.env.VT_DATA_ROOT;
 let root = '';
 
 function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
   const handler = electronMock.handlers.get(channel);
-  if (!handler) throw new Error('未注册的通道：' + channel);
+  expect.assert(handler, '未注册的通道：' + channel);
   return Promise.resolve(handler({}, ...args) as T);
 }
 
-beforeEach(async () => {
-  root = await fsp.mkdtemp(join(tmpdir(), 'vt-ipc-'));
-  process.env.VT_DATA_ROOT = root;
+it.beforeEach(({ dataRoot }) => {
+  root = dataRoot;
   electronMock.handlers.clear();
   electronMock.saveDialog.mockReset();
   electronMock.openPath.mockClear();
   registerIpc();
-});
-
-afterEach(async () => {
-  if (ORIGINAL_DATA_ROOT === undefined) delete process.env.VT_DATA_ROOT;
-  else process.env.VT_DATA_ROOT = ORIGINAL_DATA_ROOT;
-  await fsp.rm(root, { recursive: true, force: true });
 });
 
 describe('registerIpc', () => {
@@ -207,6 +199,55 @@ describe('registerIpc', () => {
       ok: true,
       root: resolve(root),
       version: '9.9.9',
+    });
+  });
+
+  it('state:load 无状态返回 null，损坏 JSON 返回失败信封', async () => {
+    expect(await call('state:load')).toEqual({ ok: true, state: null });
+
+    await fsp.mkdir(join(root, 'data'), { recursive: true });
+    await fsp.writeFile(join(root, 'data', 'state.json'), '{broken', 'utf8');
+    const res = await call<{ ok: boolean; error?: string }>('state:load');
+    expect(res.ok).toBe(false);
+    expect(res.error).toBeTruthy();
+  });
+
+  it('rec:remove 拒绝非法相对路径并返回失败信封', async () => {
+    for (const bad of ['W01/../../evil.webm', 'W01/..', 'a:b.webm']) {
+      expect(await call('rec:remove', bad)).toEqual({
+        ok: false,
+        error: 'bad path',
+      });
+    }
+  });
+
+  it('rec:list 在数据目录无法创建时返回失败信封', async () => {
+    const blocker = join(root, 'not-a-dir');
+    await fsp.writeFile(blocker, 'x', 'utf8');
+    vi.stubEnv('VT_DATA_ROOT', blocker);
+
+    const res = await call<{ ok: boolean; error?: string }>('rec:list');
+    expect(res.ok).toBe(false);
+    expect(res.error).toBeTruthy();
+  });
+
+  it('openFolder 在 shell.openPath 失败时返回失败信封，非 Error 也折叠为文本', async () => {
+    electronMock.openPath.mockRejectedValueOnce(new Error('rec open failed'));
+    expect(await call('rec:openFolder')).toEqual({
+      ok: false,
+      error: 'rec open failed',
+    });
+
+    electronMock.openPath.mockRejectedValueOnce(new Error('data open failed'));
+    expect(await call('data:openFolder')).toEqual({
+      ok: false,
+      error: 'data open failed',
+    });
+
+    electronMock.openPath.mockRejectedValueOnce('磁盘不可用');
+    expect(await call('rec:openFolder')).toEqual({
+      ok: false,
+      error: '磁盘不可用',
     });
   });
 });
