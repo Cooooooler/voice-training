@@ -3,12 +3,10 @@ import globals from 'globals';
 import { core, prettier } from './eslint.base.mjs';
 
 export default defineConfig([
-  // 全局忽略：配置文件自身、构建/测试产物。
+  // 全局忽略：构建/测试产物。配置文件自身由根 lint 脚本显式 lint。
   // 产物目录必须显式排除——根目录是 workspace 之外的文件系统，eslint . 会一路扫进
   // 各包的 coverage/dist（生成代码，规则不适用，且会让报告被无关噪音淹没）。
   globalIgnores([
-    'eslint.config.mjs',
-    'eslint.base.mjs',
     '**/node_modules/**',
     '**/dist/**',
     '**/out/**',

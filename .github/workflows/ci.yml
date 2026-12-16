@@ -8,7 +8,8 @@ on:
   push:
     branches: [master]
   pull_request:
-    types: [opened, synchronize, reopened]
+    # edited：只改标题也要重跑 pr-title，否则旧 run 的绿勾会留在新标题上
+    types: [opened, synchronize, reopened, edited]
   merge_group:
 
 # 同一个 ref 只保留一个 run。merge queue 的 ref 是 gh-readonly-queue/...，不会与分支 ref 相撞，
@@ -69,6 +70,28 @@ jobs:
       # 测试巡检：挡住零断言 / .only / .skip / 碎片 spec / 影子 spec
       - name: Audit tests
         run: pnpm test:audit
+
+  pr-title:
+    name: PR title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 非 pull_request 事件（push / merge_group）整体跳过，job 显示成功，不拖累聚合必检。
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: github.event_name == 'pull_request'
+        with:
+          # 与 composite setup 同源：根 package.json 的 engines.node
+          node-version-file: package.json
+      # master 只收 squash merge，进历史的那条 commit 用的是 PR 标题；
+      # 与 commitlint 共用 scripts/commit-policy.cjs，不引第三方 action。
+      - name: Validate PR title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/check-pr-title.mjs
 
   workflows-lint:
     name: Workflow lint
@@ -241,6 +264,7 @@ jobs:
     needs:
       - lint
       - typecheck
+      - pr-title
       - workflows-lint
       - build
       - test

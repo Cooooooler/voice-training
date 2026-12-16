@@ -1,6 +1,14 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "stream",
+  "globalDependencies": [
+    "tsconfig.base.json",
+    "eslint.base.mjs",
+    "eslint.config.mjs",
+    "vitest.shared.mts",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
   "globalEnv": [
     "CI",
     "NODE_ENV",
