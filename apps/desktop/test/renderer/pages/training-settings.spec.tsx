@@ -138,7 +138,7 @@ describe('SettingsPage', () => {
     const user = userEvent.setup();
     const state = stateWithPlan();
     const oldPlan = state.plan;
-    if (!oldPlan) throw new Error('stateWithPlan 应包含计划');
+    expect.assert(oldPlan, 'stateWithPlan 应包含计划');
     oldPlan.generatedAt = 1;
     oldPlan.replannedAt = 123;
     resetStores(state);
@@ -262,7 +262,7 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(exportJson).toHaveBeenCalledTimes(1));
 
     const call = exportJson.mock.calls[0];
-    if (!call) throw new Error('exportJson 未被调用');
+    expect.assert(call, 'exportJson 未被调用');
     expect(JSON.parse(call[0])).toEqual(vtStore.state);
     expect(call[1]).toBe('voice-training-' + todayISO() + '.json');
     expect(

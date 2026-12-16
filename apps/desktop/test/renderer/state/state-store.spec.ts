@@ -182,14 +182,14 @@ describe('store 持久化与动作', () => {
     it('keep 只更新 plan 的时长与训练日，不重排 weeks', async () => {
       const original = storeWithPlan();
       const originalPlan = original.plan;
-      if (!originalPlan) throw new Error('夹具应带 plan');
+      expect.assert(originalPlan, '夹具应带 plan');
 
       saveProfile({ minutes: 35, trainingDays: [0, 1, 2, 3, 4, 5, 6] }, 'keep');
 
       expect(vtStore.state.profile.minutes).toBe(35);
       expect(vtStore.state.profile.trainingDays).toEqual([0, 1, 2, 3, 4, 5, 6]);
       const plan = vtStore.state.plan;
-      if (!plan) throw new Error('plan 应已建立');
+      expect.assert(plan, 'plan 应已建立');
       expect(plan.minutes).toBe(35);
       expect(plan.trainingDays).toEqual([0, 1, 2, 3, 4, 5, 6]);
       expect(plan.weeks).toEqual(originalPlan.weeks);
@@ -202,7 +202,7 @@ describe('store 持久化与动作', () => {
     it('rebuildUpcoming 按新资料重排今天及之后的计划', async () => {
       const original = storeWithPlan();
       const originalPlan = original.plan;
-      if (!originalPlan) throw new Error('夹具应带 plan');
+      expect.assert(originalPlan, '夹具应带 plan');
       const originalDates = originalPlan.weeks.map((w) =>
         w.days.map((d) => d.date),
       );
@@ -214,7 +214,7 @@ describe('store 持久化与动作', () => {
       );
 
       const plan = vtStore.state.plan;
-      if (!plan) throw new Error('plan 应已建立');
+      expect.assert(plan, 'plan 应已建立');
       const today = todayISO();
       const days = plan.weeks.flatMap((w) => w.days);
       expect(plan.minutes).toBe(35);
@@ -234,7 +234,7 @@ describe('store 持久化与动作', () => {
     it('rebuildAll 按新资料和分数重建整份 12 周计划', async () => {
       const original = storeWithPlan();
       const originalPlan = original.plan;
-      if (!originalPlan) throw new Error('夹具应带 plan');
+      expect.assert(originalPlan, '夹具应带 plan');
 
       saveProfile(
         { minutes: 35, trainingDays: [0, 1, 2, 3, 4, 5, 6] },
@@ -242,7 +242,7 @@ describe('store 持久化与动作', () => {
       );
 
       const plan = vtStore.state.plan;
-      if (!plan) throw new Error('plan 应已建立');
+      expect.assert(plan, 'plan 应已建立');
       expect(plan.weeks).toHaveLength(12);
       expect(plan.weeks[0].days).toHaveLength(7);
       expect(plan.minutes).toBe(35);
@@ -316,77 +316,75 @@ describe('initFromDisk 启动（模块重置）', () => {
     vi.restoreAllMocks();
   });
 
-  describe('initFromDisk', () => {
-    it('成功加载磁盘状态并结束 loading', async () => {
-      const loaded = loadedState();
-      load.mockResolvedValue({ ok: true, state: loaded });
-      const store = await import('@/lib/store');
+  it('成功加载磁盘状态并结束 loading', async () => {
+    const loaded = loadedState();
+    load.mockResolvedValue({ ok: true, state: loaded });
+    const store = await import('@/lib/store');
 
-      await store.initFromDisk();
+    await store.initFromDisk();
 
-      expect(load).toHaveBeenCalledTimes(1);
-      expect(store.vtStore.state).toEqual(loaded);
-      expect(store.vtMeta.state).toEqual({ loading: false, error: null });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(store.vtStore.state).toEqual(loaded);
+    expect(store.vtMeta.state).toEqual({ loading: false, error: null });
+  });
+
+  it('加载失败把 error 写入 vtMeta 并结束 loading', async () => {
+    load.mockResolvedValue({ ok: false, error: '读取 state.json 失败' });
+    const store = await import('@/lib/store');
+
+    await store.initFromDisk();
+
+    expect(store.vtMeta.state).toEqual({
+      loading: false,
+      error: '读取 state.json 失败',
     });
+    expect(store.vtStore.state.plan).toBeNull();
+    expect(store.vtStore.state.v).toBe(1);
+  });
 
-    it('加载失败把 error 写入 vtMeta 并结束 loading', async () => {
-      load.mockResolvedValue({ ok: false, error: '读取 state.json 失败' });
-      const store = await import('@/lib/store');
+  it('重复调用只加载一次并只注册一次 beforeunload', async () => {
+    const store = await import('@/lib/store');
 
-      await store.initFromDisk();
+    await Promise.all([
+      store.initFromDisk(),
+      store.initFromDisk(),
+      store.initFromDisk(),
+    ]);
+    await store.initFromDisk();
 
-      expect(store.vtMeta.state).toEqual({
-        loading: false,
-        error: '读取 state.json 失败',
-      });
-      expect(store.vtStore.state.plan).toBeNull();
-      expect(store.vtStore.state.v).toBe(1);
-    });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(addEventListener).toHaveBeenCalledTimes(1);
+    expect(addEventListener).toHaveBeenCalledWith(
+      'beforeunload',
+      expect.any(Function),
+    );
+  });
 
-    it('重复调用只加载一次并只注册一次 beforeunload', async () => {
-      const store = await import('@/lib/store');
+  it('注册 beforeunload 与 window.__vtFlush，两者都会立即落盘', async () => {
+    const store = await import('@/lib/store');
+    await store.initFromDisk();
 
-      await Promise.all([
-        store.initFromDisk(),
-        store.initFromDisk(),
-        store.initFromDisk(),
-      ]);
-      await store.initFromDisk();
+    expect(addEventListener).toHaveBeenCalledWith(
+      'beforeunload',
+      expect.any(Function),
+    );
+    expect(fakeWindow.__vtFlush).toBeTypeOf('function');
 
-      expect(load).toHaveBeenCalledTimes(1);
-      expect(addEventListener).toHaveBeenCalledTimes(1);
-      expect(addEventListener).toHaveBeenCalledWith(
-        'beforeunload',
-        expect.any(Function),
-      );
-    });
+    const handler = addEventListener.mock.calls[0]?.[1] as () => void;
+    store.vtStore.setState((s) => ({
+      ...s,
+      checkins: { [DAY]: { done: [], note: '关窗前待落盘' } },
+    }));
+    handler();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0].checkins[DAY].note).toBe('关窗前待落盘');
 
-    it('注册 beforeunload 与 window.__vtFlush，两者都会立即落盘', async () => {
-      const store = await import('@/lib/store');
-      await store.initFromDisk();
-
-      expect(addEventListener).toHaveBeenCalledWith(
-        'beforeunload',
-        expect.any(Function),
-      );
-      expect(fakeWindow.__vtFlush).toBeTypeOf('function');
-
-      const handler = addEventListener.mock.calls[0]?.[1] as () => void;
-      store.vtStore.setState((s) => ({
-        ...s,
-        checkins: { [DAY]: { done: [], note: '关窗前待落盘' } },
-      }));
-      handler();
-      expect(save).toHaveBeenCalledTimes(1);
-      expect(save.mock.calls[0][0].checkins[DAY].note).toBe('关窗前待落盘');
-
-      store.vtStore.setState((s) => ({
-        ...s,
-        checkins: { [DAY]: { done: [], note: '手动 flush' } },
-      }));
-      await fakeWindow.__vtFlush?.();
-      expect(save).toHaveBeenCalledTimes(2);
-      expect(save.mock.calls[1][0].checkins[DAY].note).toBe('手动 flush');
-    });
+    store.vtStore.setState((s) => ({
+      ...s,
+      checkins: { [DAY]: { done: [], note: '手动 flush' } },
+    }));
+    await fakeWindow.__vtFlush?.();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1][0].checkins[DAY].note).toBe('手动 flush');
   });
 });

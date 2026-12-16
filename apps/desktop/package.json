@@ -7,7 +7,6 @@
   "scripts": {
     "build": "electron-vite build",
     "dev": "electron-vite dev",
-    "format-check": "prettier --check --ignore-unknown . --ignore-path ../../.prettierignore",
     "lint": "eslint . --fix",
     "lint:ci": "eslint . --max-warnings 0",
     "preview": "electron-vite preview",

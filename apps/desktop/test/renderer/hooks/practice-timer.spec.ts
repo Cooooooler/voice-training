@@ -15,7 +15,7 @@ function Harness(props: UseCountdownOptions): null {
 }
 
 function getCountdown(): Countdown {
-  if (!latest) throw new Error('hook 还没渲染');
+  expect.assert(latest, 'hook 还没渲染');
   return latest;
 }
 

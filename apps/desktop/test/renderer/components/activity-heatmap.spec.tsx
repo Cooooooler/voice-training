@@ -66,7 +66,7 @@ function normColor(value: string): string {
 
 function cellByTitle(container: HTMLElement, title: string): HTMLElement {
   const el = container.querySelector<HTMLElement>(`[title="${title}"]`);
-  if (!el) throw new Error('missing cell: ' + title);
+  expect.assert(el, 'missing cell: ' + title);
   return el;
 }
 

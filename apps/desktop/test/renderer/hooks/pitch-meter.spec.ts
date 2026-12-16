@@ -59,7 +59,7 @@ function Harness(): null {
   return null;
 }
 function getMeter(): PitchMeter {
-  if (!meter) throw new Error('hook 还没渲染');
+  expect.assert(meter, 'hook 还没渲染');
   return meter;
 }
 
@@ -251,5 +251,168 @@ describe('usePitchMeter', () => {
     root = null;
     expect(tracks[0].stop).toHaveBeenCalledTimes(1);
     expect(ctxs[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('ensureMic 创建 AudioContext 失败时释放音轨并抛错，重试可恢复', async () => {
+    Object.defineProperty(window, 'AudioContext', {
+      value: class {
+        constructor() {
+          throw new Error('audio unavailable');
+        }
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    await expect(getMeter().ensureMic()).rejects.toThrow('audio unavailable');
+    expect(tracks[0].stop).toHaveBeenCalledTimes(1);
+    expect(getMeter().micOpened).toBe(false);
+    expect(ctxs).toHaveLength(0);
+
+    Object.defineProperty(window, 'AudioContext', {
+      value: FakeAudioContext,
+      configurable: true,
+      writable: true,
+    });
+    await act(async () => {
+      await getMeter().ensureMic();
+    });
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(getMeter().micOpened).toBe(true);
+    expect(ctxs).toHaveLength(1);
+  });
+
+  it('AudioContext 缺失时回落到 webkitAudioContext', async () => {
+    Object.defineProperty(window, 'AudioContext', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(window, 'webkitAudioContext', {
+      value: FakeAudioContext,
+      configurable: true,
+      writable: true,
+    });
+
+    await act(async () => {
+      await getMeter().ensureMic();
+    });
+    expect(ctxs).toHaveLength(1);
+    expect(getMeter().micOpened).toBe(true);
+    delete (window as unknown as { webkitAudioContext?: unknown })
+      .webkitAudioContext;
+  });
+
+  it('重复 startMeter 不叠加循环；未开麦时的循环在开麦后开始采样', async () => {
+    act(() => {
+      getMeter().startMeter();
+      getMeter().startMeter();
+    });
+    expect(raf).toHaveLength(1);
+
+    await act(async () => {
+      frame(100);
+    });
+    expect(analyser.buffers).toHaveLength(0);
+    expect(getMeter().hz).toBeNull();
+    expect(getMeter().stats).toBeNull();
+
+    await act(async () => {
+      await getMeter().ensureMic();
+    });
+    act(() => {
+      getMeter().startMeter();
+    });
+    expect(raf).toHaveLength(1);
+
+    await act(async () => {
+      frame(200);
+    });
+    expect(analyser.buffers).toHaveLength(1);
+    expect(getMeter().hz).not.toBeNull();
+  });
+
+  it('采样按 70ms 节流：间隔不足的帧直接跳过', async () => {
+    await act(async () => {
+      await getMeter().ensureMic();
+    });
+    act(() => {
+      getMeter().startMeter();
+    });
+    await act(async () => {
+      frame(100);
+    });
+    await act(async () => {
+      frame(169);
+    });
+    expect(analyser.buffers).toHaveLength(1);
+
+    await act(async () => {
+      frame(170);
+    });
+    expect(analyser.buffers).toHaveLength(2);
+  });
+
+  it('静音时不出 hz；无帧时统计保持 null', async () => {
+    analyser.getFloatTimeDomainData = (buf): void => {
+      buf.fill(0);
+    };
+    await act(async () => {
+      await getMeter().ensureMic();
+    });
+    act(() => {
+      getMeter().startMeter();
+    });
+    await act(async () => {
+      frame(100);
+    });
+    expect(getMeter().hz).toBeNull();
+
+    await act(async () => {
+      frame(400);
+    });
+    expect(getMeter().stats).toBeNull();
+  });
+
+  it('统计在 400ms 更新；静音窗口帧数不变时统计保持不变', async () => {
+    await act(async () => {
+      await getMeter().ensureMic();
+    });
+    act(() => {
+      getMeter().startMeter();
+    });
+    for (const ts of [100, 200, 300, 400]) {
+      await act(async () => {
+        frame(ts);
+      });
+    }
+    const snapshot = getMeter().stats;
+    expect(snapshot?.count).toBe(4);
+
+    analyser.getFloatTimeDomainData = (buf): void => {
+      buf.fill(0);
+    };
+    await act(async () => {
+      frame(500);
+    });
+    expect(getMeter().stats).toBe(snapshot);
+
+    await act(async () => {
+      frame(800);
+    });
+    expect(getMeter().stats).toBe(snapshot);
+  });
+
+  it('未开麦时 stopMeter 与卸载都不触碰音轨和 AudioContext', async () => {
+    act(() => {
+      getMeter().stopMeter();
+    });
+    expect(raf).toHaveLength(0);
+    await act(async () => {
+      root?.unmount();
+    });
+    root = null;
+    expect(tracks[0].stop).not.toHaveBeenCalled();
+    expect(ctxs).toHaveLength(0);
   });
 });

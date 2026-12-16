@@ -58,7 +58,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache_suffix: typecheck
-      # turbo 的 typecheck 依赖 ^build：@vt/core 会先被打包出来，桌面端才 import 得到 dist
+      # typecheck 直接读 @vt/core 源码（exports.types 指向 src），不依赖 ^build 产物
       # （routeTree.gen.ts 是提交进仓库的生成物，因此 typecheck 不依赖先跑 build）
       - name: Typecheck
         run: pnpm typecheck
@@ -98,9 +98,10 @@ jobs:
       - name: Check generated route tree is committed
         run: git diff --exit-code -- apps/desktop/src/renderer/src/routeTree.gen.ts
 
-  # 测试矩阵：一个 job 定义 → 每个有 test 脚本的包并行一条腿。
+  # 测试矩阵：一个 job 定义 → 每个有覆盖率门禁的包并行一条腿。
   # 全部走 turbo run：只有经过 turbo 才有任务哈希，本地/远程缓存才生效。
-  # @vt/shared 跑类型契约测试（*.test-d.ts），不产覆盖率，不传 artifact。
+  # @vt/shared 是纯类型包：contract.test-d.ts 已由 typecheck job 的 tsc 检查
+  # （packages/shared/tsconfig.json include 了 test），不再单开重复的测试腿。
   test:
     name: Test ${{ matrix.label }}
     runs-on: ubuntu-24.04
@@ -115,32 +116,20 @@ jobs:
             dir: apps/desktop
             artifact: desktop-coverage
             path: apps/desktop/coverage
-            coverage: true
           - pkg: '@vt/core'
             label: core
             dir: packages/core
             artifact: core-coverage
             path: packages/core/coverage
-            coverage: true
-          - pkg: '@vt/shared'
-            label: shared
-            dir: packages/shared
-            coverage: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
         with:
           cache_suffix: ${{ matrix.label }}
       - name: Test with coverage
-        if: matrix.coverage
         run: pnpm exec turbo run test:cov --filter=${{ matrix.pkg }}
 
-      - name: Test (type contract, no coverage)
-        if: ${{ !matrix.coverage }}
-        run: pnpm exec turbo run test --filter=${{ matrix.pkg }}
-
       - name: Upload coverage
-        if: matrix.coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.artifact }}

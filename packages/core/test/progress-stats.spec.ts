@@ -27,7 +27,7 @@ const TOTAL_ITEMS = ALL_DAYS.reduce((sum, d) => sum + d.items.length, 0);
 /** 某天把所有项都勾掉的 checkin；日期不在计划里说明夹具假设被破坏 */
 const fullCheckin = (date: string): Checkin => {
   const day = findDay(PLAN, date);
-  if (!day) throw new Error('夹具里没有这一天：' + date);
+  expect.assert(day, '夹具里没有这一天：' + date);
   return { done: day.items.map((it) => it.id), note: '' };
 };
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { autoCorrelate, median, pct } from '../src/pitch';
 
 /** 谐波分量：[相对基频的倍数, 幅度]。 */
@@ -38,10 +38,12 @@ function aperiodic(length: number): Float32Array {
   return out;
 }
 
-function expectNear(actual: number, expected: number, tolerance = 2): void {
-  expect(actual).toBeGreaterThan(expected - tolerance);
-  expect(actual).toBeLessThan(expected + tolerance);
-}
+const expectNear = vi.defineHelper(
+  (actual: number, expected: number, tolerance = 2): void => {
+    expect(actual).toBeGreaterThan(expected - tolerance);
+    expect(actual).toBeLessThan(expected + tolerance);
+  },
+);
 
 describe('autoCorrelate', () => {
   const frequencyCases = [

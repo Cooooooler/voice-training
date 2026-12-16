@@ -131,7 +131,7 @@ export default function AppShell(): ReactNode {
          * layout === 'side' 且非移动端时直接 return null（es/layout/components/Header/index.js:98），
          * 页头根本不存在 —— headerContentRender 不会渲染、actionsRender 会掉到侧栏底部，
          * 「页头放全局统计 + 主题切换」就无从落地。mix 不拆一级菜单（splitMenus 关闭）时：
-         * 侧栏照旧接管五个页面的导航，页头回来承载 HeaderStats 与 ThemeSwitcher，形态与 lucy 一致。
+         * 侧栏继续接管五个页面的导航，页头则承载 HeaderStats 与 ThemeSwitcher。
          */
         layout="mix"
         title="声音训练"

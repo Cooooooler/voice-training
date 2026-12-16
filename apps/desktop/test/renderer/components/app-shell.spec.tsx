@@ -56,7 +56,7 @@ function statValue(title: string): string {
     document.querySelectorAll<HTMLElement>('.ant-statistic'),
   );
   const hit = nodes.find((n) => n.textContent?.startsWith(title));
-  if (!hit) throw new Error('missing statistic: ' + title);
+  expect.assert(hit, 'missing statistic: ' + title);
   const content = hit.querySelector('.ant-statistic-content');
   return content?.textContent?.replace(/\s/g, '') ?? '';
 }
@@ -70,11 +70,11 @@ describe('AppShell', () => {
     const state = stateWithPlanToday();
     resetStores(state);
     const plan = state.plan;
-    if (!plan) throw new Error('plan fixture missing');
+    expect.assert(plan, 'plan fixture missing');
     const today = todayISO();
     const weekNo = weekIndexForDate(plan, today);
     const todayPlan = dayOf(state, today);
-    if (!todayPlan) throw new Error('today plan missing');
+    expect.assert(todayPlan, 'today plan missing');
     const stats = globalStats(state);
     const totalPct = stats.total
       ? Math.round((stats.done / stats.total) * 100)
@@ -117,7 +117,7 @@ describe('AppShell', () => {
     const base = stateWithPlanToday();
     const today = todayISO();
     const todayPlan = dayOf(base, today);
-    if (!todayPlan) throw new Error('today plan missing');
+    expect.assert(todayPlan, 'today plan missing');
     const done = todayPlan.items.map((it) => it.id);
     const state = {
       ...base,
