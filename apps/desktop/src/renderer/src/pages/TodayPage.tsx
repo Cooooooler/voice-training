@@ -34,11 +34,11 @@ import {
 import { useState, type ReactNode } from 'react';
 import ExerciseCard from '../components/ExerciseCard';
 
-function ErrorBar({ error }: { error: string | null }): ReactNode {
+function ErrorBar({ error }: Readonly<{ error: string | null }>): ReactNode {
   return error ? <Alert type="error" showIcon message={error} /> : null;
 }
 
-function LoadingView({ error }: { error: string | null }): ReactNode {
+function LoadingView({ error }: Readonly<{ error: string | null }>): ReactNode {
   return (
     <PageContainer title="今日">
       <div className="flex flex-col gap-3">
@@ -77,7 +77,7 @@ function SafetyPanel(): ReactNode {
   );
 }
 
-function NoPlanView({ error }: { error: string | null }): ReactNode {
+function NoPlanView({ error }: Readonly<{ error: string | null }>): ReactNode {
   const navigate = useNavigate();
   return (
     <PageContainer title="今日" subTitle="还没有训练路线">
@@ -109,7 +109,7 @@ function NoPlanView({ error }: { error: string | null }): ReactNode {
   );
 }
 
-function DayActions({ day }: { day: PlanDay }): ReactNode {
+function DayActions({ day }: Readonly<{ day: PlanDay }>): ReactNode {
   const { modal } = App.useApp();
   return (
     <div className="flex gap-2">
@@ -151,7 +151,7 @@ function DateNav({
   prevDate,
   nextDate,
   onDate,
-}: DateNavProps): ReactNode {
+}: Readonly<DateNavProps>): ReactNode {
   const { token } = theme.useToken();
   const doneN = day
     ? day.items.filter((it) => isDone(state, day.date, it.id)).length
@@ -195,10 +195,10 @@ function DateNav({
 function WeekBanner({
   day,
   week,
-}: {
+}: Readonly<{
   day: PlanDay;
   week: PlanWeek;
-}): ReactNode {
+}>): ReactNode {
   const { token } = theme.useToken();
   return (
     <Card
@@ -238,7 +238,7 @@ function DayExercises({
   day,
   timingId,
   onToggleTimer,
-}: DayExercisesProps): ReactNode {
+}: Readonly<DayExercisesProps>): ReactNode {
   const { message } = App.useApp();
   return (
     <>
@@ -279,7 +279,7 @@ function DayContent({
   week,
   timingId,
   onToggleTimer,
-}: DayContentProps): ReactNode {
+}: Readonly<DayContentProps>): ReactNode {
   return (
     <>
       {week ? <WeekBanner day={day} week={week} /> : null}
@@ -305,7 +305,7 @@ function RestDayCard({
   firstDate,
   nextAfter,
   onDate,
-}: RestDayCardProps): ReactNode {
+}: Readonly<RestDayCardProps>): ReactNode {
   return (
     <Card>
       <Typography.Text type="secondary">
@@ -336,10 +336,10 @@ function RestDayCard({
 function NoteCard({
   viewDate,
   note,
-}: {
+}: Readonly<{
   viewDate: string;
   note: string;
-}): ReactNode {
+}>): ReactNode {
   return (
     <Card>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
