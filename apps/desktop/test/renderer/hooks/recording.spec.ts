@@ -101,7 +101,6 @@ describe('useRecorder 录音采集', () => {
     await unmount();
     container.remove();
     vi.useRealTimers();
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

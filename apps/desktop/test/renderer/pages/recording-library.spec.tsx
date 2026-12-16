@@ -121,7 +121,6 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(URL, 'revokeObjectURL');
   }
-  vi.unstubAllGlobals();
 });
 
 describe('RecordPage', () => {

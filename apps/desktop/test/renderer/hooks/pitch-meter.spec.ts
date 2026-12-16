@@ -127,7 +127,6 @@ afterEach(async () => {
     root = null;
   }
   container.remove();
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 

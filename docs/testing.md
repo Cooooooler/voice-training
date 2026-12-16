@@ -17,6 +17,7 @@
 - **影子 spec**（与 `src/` 下某个文件同名，如 `storage.test.ts` 跟随 `storage.ts`）是膨胀主因，巡检会拦。只有三种理由才新建/拆分 spec：超过 450 行（硬上限，巡检拦截）；需要不同的环境或 setup（node vs jsdom、模块重置、需要与所在域冲突的文件级 `vi.mock`）；确需独立形态时在文件里写 `audit-allow: shadow-spec` 并说明理由。
 - 只有运行时行为的模块才写 spec：小的纯函数/选择器（如 `@vt/core` 的 `selectors.ts` 片段）、常量表、单方法工具（spec < 40 行或 < 3 个 `it`）并进同域 spec；纯类型契约只在 `packages/shared/test/contract.test-d.ts` 锁形状，不另开运行时 spec。
 - 不测框架装配、不测纯转发；不提交 `.only` / `.skip` / `.todo`（配置层 `allowOnly: false` 已禁用 only）。
+- 已知可复现的产品 bug 可用 `it.fails` 记录，并在上方注释原因与追踪链接（issue 编号）；bug 修好后用例会变红，届时移除 `.fails`。巡检不拦 `.fails`（`scripts/audit-tests.mjs` 只拦 `.only`/`.skip`/`.todo`/`.skipIf`）。
 - 合并 spec 时把被合并的来源**整个文件正文**包进一个外层 `describe`：文件级 helper、共享 `let`、`vi.mock` 之后的动态 `import()` 都在文件作用域，只摘 `describe` 块会得到一堆 `ReferenceError`；函数体内 `await import()` 的文件无法安全嵌套，保持独立。断言逐条搬移，不许顺手删减。
 
 ## 巡检与基线
@@ -35,7 +36,7 @@
 
 ## 编排：根 projects + 共享脚手架
 
-- 根 `vitest.shared.mts` 只收敛逐字重复的部分：`coverageBase`（v8 + `text`/`json-summary`/`json`/`lcov` + `./coverage`）与 `baseTest`（`allowOnly: false`、`restoreMocks: true`、`unstubEnvs: true`——每个用例开始前自动恢复 `vi.spyOn` 与 `vi.stubEnv`）。分域阈值、include/exclude、运行环境留在各包自己的配置里——门禁数字必须能被单独评审。
+- 根 `vitest.shared.mts` 只收敛逐字重复的部分：`coverageBase`（v8 + `text`/`json-summary`/`json`/`lcov` + `./coverage`）与 `baseTest`（`allowOnly: false`、`restoreMocks: true`、`unstubEnvs: true`、`unstubGlobals: true`——每个用例开始前自动恢复 `vi.spyOn`、`vi.stubEnv` 与 `vi.stubGlobal`）。分域阈值、include/exclude、运行环境留在各包自己的配置里——门禁数字必须能被单独评审。
 - 每个 project 有名字，可单跑：
   - `core`（node）：`packages/core/test/**/*.spec.ts`
   - `shared`（typecheck）：`packages/shared/test/**/*.test-d.ts`
@@ -95,7 +96,7 @@
 
 - **jsdom 31**：没挂到文档上的元素，`getComputedStyle(el)` 相关读数为空串——布局夹具先 `appendChild` 到 `document.body` 再断言。
 - **jsdom 会重写 `calc()`**：`(100% - 32px) / 3` 经 DOM 往返后会序列化重排，按字面量断言会假红。
-- **Vitest 5**：`clearMocks` 默认开启，`restoreMocks` / `unstubEnvs` 由 `baseTest` 打开（在**每个用例开始前**恢复，所以 `vi.stubEnv` / `vi.spyOn` 要在 `beforeEach` 或夹具里调用，不要直接写 `process.env.X = ...`）；未 await 的异步断言直接失败；`vi.mock` 必须在顶层。`vi.useFakeTimers()` 配 `afterEach(vi.useRealTimers)`。
+- **Vitest 5**：`clearMocks` 默认开启，`restoreMocks` / `unstubEnvs` / `unstubGlobals` 由 `baseTest` 打开（在**每个用例开始前**恢复，所以 `vi.stubEnv` / `vi.stubGlobal` / `vi.spyOn` 要在 `beforeEach` 或夹具里调用，不要在模块/describe 顶层 stub，也不要直接写 `process.env.X = ...`）；未 await 的异步断言直接失败；`vi.mock` 必须在顶层。`vi.useFakeTimers()` 配 `afterEach(vi.useRealTimers)`。
 - **RTL**：setup 已做 `afterEach(cleanup)`；antd/ProComponents 输出 `valueStyle`、`message` 等弃用警告不影响断言。
 - **jsdom 缺 API**：`matchMedia` / `ResizeObserver` / `scrollTo` / `scrollIntoView` 由 `test/support/setup.ts` 提供；`URL.createObjectURL` 在录音测试里按需定义并还原。
 - **测试写法**：显式从 `vitest` 导入 `describe/expect/vi`（主进程 spec 的 `it` 从 `./main-fixture` 导入）；UI 用 `@testing-library/react` + `user-event`；主进程测试 mock `electron` 并用 `VT_DATA_ROOT` 指向临时目录（`.tmp-ud/` 已忽略）。renderer 测试的系统日期由 `setup.ts` 固定，需要自定义时钟的用例自行 `vi.setSystemTime` 并在 `afterEach` 用 `vi.useRealTimers()` 恢复。
