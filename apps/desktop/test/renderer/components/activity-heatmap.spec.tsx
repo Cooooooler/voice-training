@@ -1,7 +1,7 @@
 import Heatmap, { type HeatColumn } from '@/components/Heatmap';
 import { HEAT } from '@/theme';
 import { renderPage } from '@test/support/utils';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 const COLUMNS: HeatColumn[] = [
@@ -64,49 +64,44 @@ function normColor(value: string): string {
   return normalized === 'transparent' ? 'rgba(0, 0, 0, 0)' : normalized;
 }
 
-function cellByTitle(container: HTMLElement, title: string): HTMLElement {
-  const el = container.querySelector<HTMLElement>(`[title="${title}"]`);
-  expect.assert(el, 'missing cell: ' + title);
-  return el;
+function cell(label: string): HTMLElement {
+  return screen.getByRole('img', { name: label });
 }
 
 describe('Heatmap', () => {
   it('renders week labels, cells and title date done/total', () => {
-    const { container } = renderPage(
-      <Heatmap columns={COLUMNS} mode="light" />,
-    );
+    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
 
     expect(screen.getByText('W1')).toBeInTheDocument();
     expect(screen.getByText('W2')).toBeInTheDocument();
 
-    const partial = cellByTitle(container, '2026-01-05 1/2');
-    const fullToday = cellByTitle(container, '2026-01-06 2/2');
-    const empty = cellByTitle(container, '2026-01-07 0/2');
-    expect(partial).toBeInTheDocument();
-    expect(fullToday).toBeInTheDocument();
-    expect(empty).toBeInTheDocument();
+    const partial = cell('2026-01-05 1/2');
+    const fullToday = cell('2026-01-06 2/2');
+    const empty = cell('2026-01-07 0/2');
+    expect(partial).toHaveAttribute('title', '2026-01-05 1/2');
+    expect(fullToday).toHaveAttribute('title', '2026-01-06 2/2');
+    expect(empty).toHaveAttribute('title', '2026-01-07 0/2');
 
-    const week1 = screen.getByText('W1').parentElement;
-    const cells = week1 ? week1.querySelectorAll('.w-full') : [];
+    const week1 = screen.getByRole('group', { name: '第 1 周' });
+    const cells = within(week1).getAllByRole('img');
     expect(cells).toHaveLength(4);
-    const off = cells[3] as HTMLElement;
+    const off = cells[3];
+    expect(off).toHaveAccessibleName('非训练日');
     expect(off).not.toHaveAttribute('title');
   });
 
   it('distinguishes today/partial/full/empty/off styles', () => {
-    const { container } = renderPage(
-      <Heatmap columns={COLUMNS} mode="light" />,
-    );
+    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
     const heat = HEAT.light;
 
-    const partial = cellByTitle(container, '2026-01-05 1/2');
+    const partial = cell('2026-01-05 1/2');
     const partialStyle = getComputedStyle(partial);
     expect(normColor(partialStyle.backgroundColor)).toBe(
       normColor(heat.partial),
     );
     expect(partialStyle.outlineStyle).toBe('none');
 
-    const fullToday = cellByTitle(container, '2026-01-06 2/2');
+    const fullToday = cell('2026-01-06 2/2');
     const fullStyle = getComputedStyle(fullToday);
     expect(normColor(fullStyle.backgroundColor)).toBe(normColor(heat.full));
     expect(fullStyle.outlineStyle).toBe('solid');
@@ -114,16 +109,15 @@ describe('Heatmap', () => {
     expect(fullStyle.outlineOffset).toBe('1px');
     expect(normColor(fullStyle.outlineColor)).toBe(normColor(heat.today));
 
-    const empty = cellByTitle(container, '2026-01-07 0/2');
+    const empty = cell('2026-01-07 0/2');
     const emptyStyle = getComputedStyle(empty);
     expect(normColor(emptyStyle.backgroundColor)).toBe(normColor(heat.empty));
     expect(emptyStyle.borderStyle).toBe('solid');
     expect(emptyStyle.outlineStyle).toBe('none');
 
-    const week1 = screen.getByText('W1').parentElement;
-    const off = week1?.querySelectorAll<HTMLElement>('.w-full')[3];
-    expect(off).toBeDefined();
-    const offStyle = getComputedStyle(off as HTMLElement);
+    const week1 = screen.getByRole('group', { name: '第 1 周' });
+    const off = within(week1).getByRole('img', { name: '非训练日' });
+    const offStyle = getComputedStyle(off);
     expect(offStyle.borderStyle).toBe('dashed');
     expect(normColor(offStyle.backgroundColor)).toBe(normColor(heat.off));
     expect(offStyle.outlineStyle).toBe('none');
@@ -160,16 +154,12 @@ describe('Heatmap', () => {
   });
 
   it('does not crash with empty columns and keeps the legend', () => {
-    const { container } = renderPage(<Heatmap columns={[]} mode="light" />);
+    renderPage(<Heatmap columns={[]} mode="light" />);
     expect(screen.queryByText(/^W\d+$/)).toBeNull();
-    expect(container.querySelectorAll('.w-full')).toHaveLength(0);
+    expect(screen.queryAllByRole('img')).toHaveLength(0);
     expect(screen.getByText('未做')).toBeInTheDocument();
     expect(screen.getByText('部分')).toBeInTheDocument();
     expect(screen.getByText('完成')).toBeInTheDocument();
     expect(screen.getByText('非训练日')).toBeInTheDocument();
-
-    const grid = container.querySelector('.grid');
-    expect(grid).not.toBeNull();
-    expect(grid?.querySelectorAll('.w-full')).toHaveLength(0);
   });
 });

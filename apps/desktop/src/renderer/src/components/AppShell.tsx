@@ -89,6 +89,7 @@ function HeaderStats(): ReactNode {
           key={it.title}
           title={it.title}
           value={it.value}
+          data-testid={'stat-' + it.title}
           valueStyle={{ fontSize: 16, fontWeight: 600, color: token.colorText }}
         />
       ))}
@@ -144,7 +145,13 @@ export default function AppShell(): ReactNode {
         actionsRender={() => [<ThemeSwitcher key="theme" />]}
       >
         <div className="mx-auto w-full max-w-[960px]">
-          {loading ? <Skeleton active paragraph={{ rows: 8 }} /> : <Outlet />}
+          {loading ? (
+            <div role="status" aria-label="加载中">
+              <Skeleton active paragraph={{ rows: 8 }} />
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </div>
       </ProLayout>
     </div>

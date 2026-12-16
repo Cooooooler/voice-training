@@ -224,7 +224,11 @@ export default function ProgressPage(): ReactNode {
                   background: token.colorFillQuaternary,
                 }}
               >
-                <Statistic title={t.label} value={t.value} />
+                <Statistic
+                  title={t.label}
+                  value={t.value}
+                  data-testid={'stat-' + t.label}
+                />
               </div>
             ))}
           </div>

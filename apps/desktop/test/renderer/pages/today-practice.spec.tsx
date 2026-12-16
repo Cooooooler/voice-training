@@ -59,9 +59,9 @@ function todayDay() {
 describe('TodayPage', () => {
   it('loading 时显示骨架而不是空态', () => {
     vtMeta.setState(() => ({ loading: true, error: null }));
-    const { container } = renderPage(<TodayPage />);
+    renderPage(<TodayPage />);
 
-    expect(container.querySelector('.ant-skeleton')).not.toBeNull();
+    expect(screen.getByRole('status', { name: '加载中' })).toBeInTheDocument();
     expect(screen.queryByText('先花 10 分钟做基线')).not.toBeInTheDocument();
   });
 
@@ -259,6 +259,8 @@ describe('TodayPage', () => {
       '疼或哑一定要写下来，下次训练前先看这行。',
     );
     vi.useFakeTimers();
+    // 本用例的契约是 400ms 防抖边界：fake timers 下 user-event 的输入等待会卡死，
+    // 直接用 change 事件置值，把时钟推进交给 advanceTimersByTimeAsync。
     fireEvent.change(textarea, { target: { value: '闷 / 挤' } });
 
     expect(vtStore.state.checkins[today].note).toBe('闷 / 挤');

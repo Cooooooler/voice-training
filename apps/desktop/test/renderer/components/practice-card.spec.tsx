@@ -2,7 +2,8 @@ import ExerciseCard, {
   type ExerciseCardProps,
 } from '@/components/ExerciseCard';
 import { renderPage } from '@test/support/utils';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { Exercise } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -44,7 +45,8 @@ function renderCard(overrides: Partial<ExerciseCardProps> = {}) {
 }
 
 describe('ExerciseCard', () => {
-  it('renders title, why, minutes, category name and idle timer button', () => {
+  it('renders title, why, minutes, category name and idle timer button', async () => {
+    const user = userEvent.setup();
     const onTimerToggle = vi.fn();
     renderCard({ minutes: 7, onTimerToggle });
 
@@ -55,23 +57,25 @@ describe('ExerciseCard', () => {
     expect(screen.getByRole('checkbox')).not.toBeChecked();
 
     const timer = screen.getByRole('button', { name: /计\s*时/ });
-    fireEvent.click(timer);
+    await user.click(timer);
     expect(onTimerToggle).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onDoneChange with the new checked state', () => {
+  it('calls onDoneChange with the new checked state', async () => {
+    const user = userEvent.setup();
     const onDoneChange = vi.fn();
     renderCard({ onDoneChange });
-    fireEvent.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('checkbox'));
     expect(onDoneChange).toHaveBeenCalledWith(true);
   });
 
-  it('calls onDoneChange(false) when unchecking a done card', () => {
+  it('calls onDoneChange(false) when unchecking a done card', async () => {
+    const user = userEvent.setup();
     const onDoneChange = vi.fn();
     renderCard({ done: true, onDoneChange });
     const box = screen.getByRole('checkbox');
     expect(box).toBeChecked();
-    fireEvent.click(box);
+    await user.click(box);
     expect(onDoneChange).toHaveBeenCalledWith(false);
   });
 
@@ -125,8 +129,9 @@ describe('ExerciseCard', () => {
   });
 
   it('expands Collapse to reveal steps, checkpoint and caution alert', async () => {
+    const user = userEvent.setup();
     renderCard();
-    fireEvent.click(screen.getByText('做法（2 步）'));
+    await user.click(screen.getByText('做法（2 步）'));
 
     expect(await screen.findByText('先吸气')).toBeInTheDocument();
     expect(screen.getByText('再呼气')).toBeInTheDocument();
@@ -135,11 +140,12 @@ describe('ExerciseCard', () => {
   });
 
   it('hides the caution alert when exercise has no caution', async () => {
+    const user = userEvent.setup();
     renderCard({ ex: NO_CAUTION });
     expect(screen.getByText('音高与音域')).toBeInTheDocument();
     expect(screen.getByText('音高滑音')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('做法（2 步）'));
+    await user.click(screen.getByText('做法（2 步）'));
     expect(await screen.findByText('第一步滑音')).toBeInTheDocument();
     expect(screen.getByText('检查点：音高平滑')).toBeInTheDocument();
     expect(screen.queryByText(/^注意：/)).not.toBeInTheDocument();

@@ -51,14 +51,11 @@ function stateWithPlanToday(): ReturnType<typeof stateWithPlan> {
   return stateWithPlan({ plan });
 }
 
-function statValue(title: string): string {
-  const nodes = Array.from(
-    document.querySelectorAll<HTMLElement>('.ant-statistic'),
+/** antd Statistic 没有把标题和值关联起来的语义，用应用自己的 testid 读整段可见文本 */
+function statText(title: string): string {
+  return (
+    screen.getByTestId('stat-' + title).textContent?.replace(/\s/g, '') ?? ''
   );
-  const hit = nodes.find((n) => n.textContent?.startsWith(title));
-  expect.assert(hit, 'missing statistic: ' + title);
-  const content = hit.querySelector('.ant-statistic-content');
-  return content?.textContent?.replace(/\s/g, '') ?? '';
 }
 
 describe('AppShell', () => {
@@ -80,25 +77,26 @@ describe('AppShell', () => {
       ? Math.round((stats.done / stats.total) * 100)
       : 0;
 
-    const { container } = renderPage(<AppShell />);
+    renderPage(<AppShell />);
 
     expect(initFromDisk).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
-    expect(document.querySelector('.ant-skeleton')).toBeNull();
+    expect(
+      screen.queryByRole('status', { name: '加载中' }),
+    ).not.toBeInTheDocument();
 
+    const links = screen.getAllByRole('link');
     for (const [label, href] of NAV) {
-      const links = Array.from(
-        container.querySelectorAll<HTMLAnchorElement>(`a[href="${href}"]`),
-      );
-      expect(links.length).toBeGreaterThan(0);
-      expect(links.some((a) => a.textContent?.includes(label))).toBe(true);
+      const link = links.find((a) => a.getAttribute('href') === href);
+      expect.assert(link, 'missing nav link: ' + href);
+      expect(link).toHaveTextContent(label);
     }
 
     expect(screen.getByText(plan.weeks[weekNo - 1].phase)).toBeInTheDocument();
-    expect(statValue('周次')).toBe('W' + weekNo);
-    expect(statValue('连续')).toBe(String(streak(state)));
-    expect(statValue('今日')).toBe('0/' + todayPlan.items.length);
-    expect(statValue('总进度')).toBe(totalPct + '%');
+    expect(statText('周次')).toBe('周次W' + weekNo);
+    expect(statText('连续')).toBe('连续' + streak(state));
+    expect(statText('今日')).toBe('今日0/' + todayPlan.items.length);
+    expect(statText('总进度')).toBe('总进度' + totalPct + '%');
     expect(screen.getByLabelText('切换主题')).toBeInTheDocument();
   });
 
@@ -109,7 +107,7 @@ describe('AppShell', () => {
     renderPage(<AppShell />);
 
     expect(initFromDisk).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('.ant-skeleton')).not.toBeNull();
+    expect(screen.getByRole('status', { name: '加载中' })).toBeInTheDocument();
     expect(screen.queryByTestId('outlet')).toBeNull();
   });
 
@@ -131,10 +129,12 @@ describe('AppShell', () => {
 
     renderPage(<AppShell />);
 
-    expect(statValue('今日')).toBe(done.length + '/' + todayPlan.items.length);
-    expect(statValue('连续')).toBe('1');
-    expect(statValue('连续')).toBe(String(streak(state)));
-    expect(statValue('总进度')).toBe(totalPct + '%');
+    expect(statText('今日')).toBe(
+      '今日' + done.length + '/' + todayPlan.items.length,
+    );
+    expect(statText('连续')).toBe('连续1');
+    expect(statText('连续')).toBe('连续' + streak(state));
+    expect(statText('总进度')).toBe('总进度' + totalPct + '%');
   });
 
   it('shows the no-plan fallbacks when there is no plan', () => {
@@ -143,9 +143,9 @@ describe('AppShell', () => {
     renderPage(<AppShell />);
 
     expect(screen.getByText('未开始')).toBeInTheDocument();
-    expect(statValue('周次')).toBe('W—');
-    expect(statValue('连续')).toBe('0');
-    expect(statValue('今日')).toBe('休息');
-    expect(statValue('总进度')).toBe('0%');
+    expect(statText('周次')).toBe('周次W—');
+    expect(statText('连续')).toBe('连续0');
+    expect(statText('今日')).toBe('今日休息');
+    expect(statText('总进度')).toBe('总进度0%');
   });
 });
