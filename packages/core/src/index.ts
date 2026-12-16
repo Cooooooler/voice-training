@@ -3,5 +3,6 @@
  * 三个模块之间没有同名导出，直接整体 re-export。
  */
 export * from './curriculum';
+export * from './harmonics';
 export * from './pitch';
 export * from './selectors';
