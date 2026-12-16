@@ -28,6 +28,12 @@ MSG
   esac
 done
 
+# 全量检查放在 pre-push：pre-commit 只查暂存文件（lint-staged），这里补项目级门禁。
+# 用 lint:ci 而非 lint：钩子里不 --fix 改写工作区。
+pnpm run lint:ci
+pnpm run typecheck
+pnpm run test
+
 # 测试巡检：挡住零断言 / .only / .skip / 碎片 / 影子 spec
 node scripts/audit-tests.mjs --fail
 exit 0

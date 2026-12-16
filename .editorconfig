@@ -1,0 +1,14 @@
+# 仓库存 LF（.gitattributes text=auto），Windows 工作区的 CRLF 由 git 的 autocrlf 处理
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+# Markdown 行尾两空格是硬换行，不能裁
+[*.md]
+trim_trailing_whitespace = false

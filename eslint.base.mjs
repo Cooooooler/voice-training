@@ -10,6 +10,11 @@ import tseslint from 'typescript-eslint';
 export const core = [
   js.configs.recommended,
   {
+    // 未使用的 eslint-disable 指令直接报错：ESLint 默认只给 warn，
+    // 本地 `pnpm lint` 不会红，只有 CI 的 --max-warnings 0 才拦。
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error',
+    },
     plugins: {
       '@typescript-eslint': tseslint.plugin,
     },

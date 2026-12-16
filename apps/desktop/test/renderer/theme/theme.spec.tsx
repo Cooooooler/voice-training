@@ -183,13 +183,13 @@ describe('ThemeProvider 集成', () => {
     { children: ReactNode },
     { message: string | null }
   > {
-    state = { message: null as string | null };
+    override state = { message: null as string | null };
 
     static getDerivedStateFromError(error: Error): { message: string } {
       return { message: error.message };
     }
 
-    render(): ReactNode {
+    override render(): ReactNode {
       if (this.state.message) {
         return <span data-testid="theme-error">{this.state.message}</span>;
       }

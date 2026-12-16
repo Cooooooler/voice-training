@@ -12,7 +12,7 @@
 | `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、自相关基频检测；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
 | `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
 
-仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/testing.md`（完整测试口径）、`data/` 与 `recordings/`（重构前的老数据根，不是源码；运行期数据在 Electron userData `%APPDATA%\voice-training`，启动时自动迁移）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角的使用说明）。
+仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/testing.md`（完整测试口径）、`data/` 与 `recordings/`（重构前的老数据根，不是源码；运行期数据在 Electron userData `%APPDATA%\voice-training`，启动时自动迁移）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角的使用说明）。
 
 ## 2 命令
 
@@ -26,6 +26,7 @@ pnpm typecheck               # turbo run typecheck（依赖 ^build）
 pnpm test                    # turbo run test（Vitest，逐包）
 pnpm test:audit              # 测试巡检（口径见 §5）
 pnpm test:cov                # 生成各包 coverage/lcov.info（CI 用，带阈值门禁）
+pnpm check                   # 本地聚合门禁 = lint:ci + format:check + typecheck + test:audit + test:cov
 pnpm test:projects           # 根 projects 一次性跑全仓（本地；按 --project 可筛选）
 pnpm test:watch              # 根 projects 监听模式
 pnpm lint                    # 根配置 + 各包 eslint --fix
@@ -44,7 +45,7 @@ pnpm --filter @vt/core build         # 运行 desktop 应用前需要 core 产�
 cd apps/desktop && npx electron .    # 启动已构建应用；根目录没有 main
 ```
 
-环境：Node `22.19.0`（`.nvmrc`）、pnpm `10.33.2`（`packageManager`）；共享依赖版本只走 `pnpm-workspace.yaml` 的 `catalog:`（React/antd/pro-components/Tailwind/Vite/Vitest 等），不要在单包另起版本。
+环境：Node `22.19.0`（根 `package.json` 的 `engines.node`，唯一源；CI 用 `node-version-file: package.json` 读取）、pnpm `10.33.2`（`packageManager`）；共享依赖版本只走 `pnpm-workspace.yaml` 的 `catalog:`（React/antd/pro-components/Tailwind/Vite/Vitest 等），不要在单包另起版本。
 
 ## 3 布局
 
@@ -64,7 +65,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 
 ## 4 约定
 
-- **类型/路径**：`tsconfig.base.json` 开启 `strict`、`noUnusedLocals/Parameters`。渲染进程别名 `@/*` → `apps/desktop/src/renderer/src/*`（Vite 用 `resolve.tsconfigPaths`，不要另写 alias）；跨包用 `@vt/core`、`@vt/shared`。
+- **类型/路径**：`tsconfig.base.json` 开启 `strict`、`noUnusedLocals/Parameters`、`noImplicitOverride`、`verbatimModuleSyntax`、`erasableSyntaxOnly`（类型导入必须 `import type`，不能用 enum/namespace/参数属性）。渲染进程别名 `@/*` → `apps/desktop/src/renderer/src/*`（Vite 用 `resolve.tsconfigPaths`，不要另写 alias）；跨包用 `@vt/core`、`@vt/shared`。
 - **样式**：只用 antd/ProComponents + Tailwind 4，不引入 styled-components。Tailwind 只管布局（flex/grid/gap/尺寸/间距/定位等）；颜色、字号、行高、阴影必须来自 `@/theme` 的 `catColor`/`HEAT`/antd token/`PAGE_VARS`，业务组件里不写十六进制、不用 Tailwind 调色板类、不用 `text-xs/sm`。antd 样式未分层，会压过 `@layer utilities`；要改 antd/Pro 组件盒模型就外包原生 `div` 或行内 `style`。
 - **页面/表格**：五个页面最外层用 `PageContainer`；Assess/Progress/Record 用 `ProTable`，只吃受控 `dataSource`，固定 `search={false}`、`options={false}`、稳定 `rowKey`、按数据量设 `pagination`；不要用 `request`。查组件 API 走 `antd` MCP（见 §7），CLI 作回退。
 - **状态/路由**：TanStack Store 是唯一状态源（`vtStore`/`vtMeta`，模块级动作）；写路径统一 `update()`（structuredClone → set → queue），备注等 400ms 防抖，破坏性动作 `saveNow: true`。selector 里不要 `slice()/reverse()` 造新引用。路由用 hash history；`routeTree.gen.ts` 必须提交但禁止手改（见 §8）。
@@ -72,7 +73,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 - **数据红线**：数据根是 `VT_DATA_ROOT`（仅显式设置时）否则 `app.getPath('userData')`；结构固定 `data/state.json`、`data/state.backup.json`、`recordings/Wxx/*.webm`，`VTState` 字段语义（`v/profile/plan/checkins/assessments/scores`）不可改。所有 state 写盘走 `writeState`（串行、校验 JSON 对象、备份旧文件、tmp+rename）；录音路径必须走 `recordingPath()` 的两段白名单校验。
 - **内容红线**：`packages/core/src/curriculum.ts` 的练习 `why/steps/check/caution`、`SAFETY`、`BASELINE_SCRIPT` 是专业内容，不要改写；改课程结构时与 `训练手册.md` 同步。安全提示必须可见（不要折叠或藏 tooltip），文案不得宣称医疗效果。
 - **测试**：见 §5；完整口径见 `docs/testing.md`。
-- **格式与提交**：Prettier 80 列、单引号、`trailingComma: all`、组织 import、排序 Tailwind 类；`eslint.base.mjs` 中 `core` 先展开、`prettier` 最后展开，未使用变量用 `_` 前缀忽略。Conventional Commits（小写 type，中文 subject 允许，header ≤120、subject ≤100）；用 `pnpm commit` 或手写。`pre-commit` 跑 lint-staged + lint + typecheck + test。
+- **格式与提交**：Prettier 80 列、单引号、`trailingComma: all`、组织 import、排序 Tailwind 类；`eslint.base.mjs` 中 `core` 先展开、`prettier` 最后展开，未使用变量用 `_` 前缀忽略。Conventional Commits（小写 type，中文 subject 允许，header ≤120、subject ≤100）；用 `pnpm commit` 或手写。`pre-commit` 只跑 lint-staged（暂存文件 eslint --fix + prettier）；`pre-push` 跑 lint:ci + typecheck + test + 巡检。提交规范只有一份来源 `scripts/commit-policy.cjs`：commitlint 管本地 commit-msg，CI 的 `PR title` job 管 squash 后真正进历史的 PR 标题（改标题会因 `pull_request.edited` 重跑）。
 - **PR 与合并**：见 §6。
 
 ## 5 测试
@@ -94,7 +95,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 `master` 只接受 PR，禁止直推（本地 `.husky/pre-push` 拦截，紧急才用 `VT_ALLOW_MASTER_PUSH=1` 放行）；本地与远端除特殊情况外只保留 `master` 分支。
 
 1. 从最新 `master` 切分支（一个分支只做一件事，前缀与 commit type 对齐），提交并 push。
-2. 推送前在本地跑完 CI 同款（每轮 push 都要付一次 CI，本地跑远比远端便宜）：`pnpm lint:ci`、`pnpm format:check`、`pnpm typecheck`、`pnpm test:audit`、`pnpm test:cov`（desktop/core 的覆盖率门禁；shared 的类型契约已由 `pnpm typecheck` 覆盖，无需再单跑）；动到构建相关时补 `pnpm build`。pre-push 只跑巡检，不含这些。
+2. 推送前在本地跑完 CI 同款（每轮 push 都要付一次 CI，本地跑远比远端便宜）：`pnpm check`（= `lint:ci` + `format:check` + `typecheck` + `test:audit` + `test:cov`；shared 的类型契约已由 `pnpm typecheck` 覆盖）；动到构建相关时补 `pnpm build`，动到 `.github/workflows` 时补 actionlint。pre-push 只跑 lint:ci + typecheck + test + 巡检，不含 format:check / test:cov / build。
 3. `gh pr create --base master`：正文至少三节——问题 / 改动 / 验证证据，验证写实际跑过的命令与结果，不写「应该没问题」；有契约变化显式标注并说明消费方是否同步；长文本用 `--body-file`（MSYS2 会改写 `/` 开头参数，是机器级硬规则，见 `~/.dsh/AGENTS.md`）。
 4. 监控 CI：`gh pr checks <n> --watch`，确认唯一必检聚合项 `CI success` 通过（构成见 §8）；有失败先修复并重新推送，不得带红合并。
 5. 合并前核对 head 与 checks：`gh pr view <n> --json headRefOid,mergeable,mergeStateStatus`（`CLEAN` 才合；`dirty` 先本地并入 master 解冲突再推）。用 `gh pr merge <n> --squash --delete-branch --match-head-commit <head>` 锁定 head。
@@ -118,10 +119,10 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 
 - **Electron 启动**：环境里有 `ELECTRON_RUN_AS_NODE=1` 时先 `unset ELECTRON_RUN_AS_NODE`（PowerShell：`Remove-Item Env:ELECTRON_RUN_AS_NODE`），否则报 `Cannot read properties of undefined (reading 'whenReady')`。
 - **core 先构建**：`@vt/desktop` 运行时从 `@vt/core` 的 `dist/` 导入；启动/构建 desktop 前需要 core 产物（turbo 的 `^build` 会自动做）。Vitest 通过别名直连 core 源码，本地跑 desktop 测试不需要先构建 core；typecheck 也读源码。
-- **锁文件/环境**：CI 用 `pnpm install --frozen-lockfile`；Node/pnpm 版本分别锁在 `.nvmrc` 与 `package.json` 的 `packageManager`/`engines`。共享依赖升级要看 React Compiler bailout 与 electron-vite 三份构建。
+- **锁文件/环境**：CI 用 `pnpm install --frozen-lockfile`；Node/pnpm 版本唯一源是根 `package.json` 的 `engines.node` 与 `packageManager`（不再维护 `.nvmrc`）。共享依赖升级要看 React Compiler bailout 与 electron-vite 三份构建。
 - **生成物**：`apps/desktop/src/renderer/src/routeTree.gen.ts` 由 `@tanstack/router-plugin` 生成，已提交（CI typecheck 在 build 前需要它），但被 ESLint/Prettier/Sonar 忽略，禁止手改。`dist/`、`out/`、`release/`、`coverage/`、`.turbo/`、`.tanstack/`、`*.tsbuildinfo` 不入库。
 - **数据迁移**：`migrateLegacyData()` 在 `whenReady` 中先于 `ensureDirs()`；只从含 `data/state.json` 的旧根拷贝（copy，不 move；不搬符号链接），目标已有 `state.json` 就跳过；`VT_DATA_ROOT` 生效时不迁移。旧 `data/`、`recordings/` 中的状态和录音被 `.gitignore` 忽略。
 - **关窗不丢数据**：渲染进程 `window.__vtFlush` 与 400ms 防抖、`saveNow: true` 必须保留；主进程 `close` 先 `executeJavaScript` 调 flush，1500ms 超时也放行关闭。
 - **主题与布局**：`localStorage['vt.theme']` 存裸值（兼容 v2.0，不要直接换回 ahooks 默认 JSON 序列化）。`AppShell` 用 `ProLayout layout="mix"`（关闭 `splitMenus`）是刻意的：当前 pro-components 版本在 `side` 下不渲染页头，页头统计与主题切换会消失。
 - **`pnpm clean` 很彻底**：会删各包 `node_modules`、`dist`、`out`、`coverage`、`tsbuildinfo`；跑完需重新 `pnpm install`。`.turbo/` 与 `data/` 不在清理范围。
-- **CI 门禁**：`lint`、`typecheck`、`workflows-lint`、`build`、`test`（desktop/core 覆盖率矩阵；shared 由 typecheck 覆盖）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork PR 拿不到 secret 会导致 SonarCloud 腿红，当前只接受同仓分支 PR。
+- **CI 门禁**：`lint`、`typecheck`、`pr-title`（仅 PR 事件校验标题，push/merge_group 跳过并算成功）、`workflows-lint`、`build`、`test`（desktop/core 覆盖率矩阵；shared 由 typecheck 覆盖）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork PR 拿不到 secret 会导致 SonarCloud 腿红，当前只接受同仓分支 PR。

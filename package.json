@@ -6,13 +6,14 @@
   "scripts": {
     "build": "turbo run build",
     "changelog": "conventional-changelog -p conventionalcommits -i CHANGELOG.md -s",
+    "check": "pnpm lint:ci && pnpm format:check && pnpm typecheck && pnpm test:audit && pnpm test:cov",
     "clean": "node scripts/clean.mjs",
     "commit": "cz",
     "dev": "turbo run dev",
     "format": "prettier --cache --write --ignore-unknown .",
     "format:check": "prettier --check --ignore-unknown .",
-    "lint": "eslint scripts commitlint.config.js .versionrc.js lint-staged.config.mjs vitest.config.mts vitest.shared.mts --fix && turbo run lint",
-    "lint:ci": "eslint scripts commitlint.config.js .versionrc.js lint-staged.config.mjs vitest.config.mts vitest.shared.mts --max-warnings 0 && turbo run lint:ci",
+    "lint": "eslint eslint.config.mjs eslint.base.mjs scripts commitlint.config.js .versionrc.js lint-staged.config.mjs vitest.config.mts vitest.shared.mts --fix && turbo run lint",
+    "lint:ci": "eslint eslint.config.mjs eslint.base.mjs scripts commitlint.config.js .versionrc.js lint-staged.config.mjs vitest.config.mts vitest.shared.mts --max-warnings 0 && turbo run lint:ci",
     "prepare": "husky",
     "preview": "turbo run preview",
     "test": "turbo run test",
@@ -53,7 +54,7 @@
   },
   "packageManager": "pnpm@10.33.2",
   "engines": {
-    "node": ">=22.19.0",
+    "node": "22.19.0",
     "pnpm": ">=10.0.0"
   }
 }
