@@ -8,10 +8,10 @@ import { SpectrogramView } from './SpectrogramView';
 const MONO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
 
 export interface AudioAnalysisDrawerProps {
-  open: boolean;
-  rel: string | null;
-  sourceUrl: string | null;
-  onClose: () => void;
+  readonly open: boolean;
+  readonly rel: string | null;
+  readonly sourceUrl: string | null;
+  readonly onClose: () => void;
 }
 
 type SettledState =
@@ -22,11 +22,11 @@ function MetricCard({
   label,
   value,
   hint,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   hint: string;
-}): ReactNode {
+}>): ReactNode {
   const { token } = theme.useToken();
   return (
     <div
@@ -57,9 +57,9 @@ function MetricCard({
 
 function SpectrumChart({
   series,
-}: {
+}: Readonly<{
   series: VoiceAnalysisResult['spectrum'];
-}): ReactNode {
+}>): ReactNode {
   const { token } = theme.useToken();
   if (series.freqsHz.length === 0) {
     return (
@@ -108,10 +108,10 @@ function SpectrumChart({
 function AnalysisReport({
   result,
   sourceUrl,
-}: {
+}: Readonly<{
   result: VoiceAnalysisResult;
   sourceUrl: string | null;
-}): ReactNode {
+}>): ReactNode {
   const { pitch, volume, spectralShape, spectrum } = result;
   const pitchHint = pitch
     ? 'P10 ' +
@@ -201,7 +201,7 @@ export function AudioAnalysisDrawer({
   rel,
   sourceUrl,
   onClose,
-}: AudioAnalysisDrawerProps): ReactNode {
+}: Readonly<AudioAnalysisDrawerProps>): ReactNode {
   const [settled, setSettled] = useState<SettledState | null>(null);
 
   useEffect(() => {
@@ -228,6 +228,27 @@ export function AudioAnalysisDrawer({
 
   const current = settled !== null && settled.rel === rel ? settled : null;
 
+  let content: ReactNode;
+  if (current === null) {
+    content = (
+      <div className="flex flex-col items-center gap-3 py-10">
+        <Spin />
+        <Typography.Text type="secondary">正在分析录音…</Typography.Text>
+      </div>
+    );
+  } else if (current.status === 'error') {
+    content = (
+      <Alert
+        type="error"
+        title="分析失败"
+        description={current.error}
+        showIcon
+      />
+    );
+  } else {
+    content = <AnalysisReport result={current.result} sourceUrl={sourceUrl} />;
+  }
+
   return (
     <Drawer
       open={open}
@@ -235,21 +256,7 @@ export function AudioAnalysisDrawer({
       title={rel ? '声音分析 · ' + rel : '声音分析'}
       size={760}
     >
-      {current === null ? (
-        <div className="flex flex-col items-center gap-3 py-10">
-          <Spin />
-          <Typography.Text type="secondary">正在分析录音…</Typography.Text>
-        </div>
-      ) : current.status === 'error' ? (
-        <Alert
-          type="error"
-          title="分析失败"
-          description={current.error}
-          showIcon
-        />
-      ) : (
-        <AnalysisReport result={current.result} sourceUrl={sourceUrl} />
-      )}
+      {content}
     </Drawer>
   );
 }

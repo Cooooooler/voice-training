@@ -5,11 +5,13 @@ import WaveSurfer from 'wavesurfer.js';
 import SpectrogramPlugin from 'wavesurfer.js/plugins/spectrogram';
 
 export interface SpectrogramViewProps {
-  url: string | null;
+  readonly url: string | null;
 }
 
 /** 波形 + 声谱图：渲染交给 wavesurfer.js 的 Spectrogram 插件 */
-export function SpectrogramView({ url }: SpectrogramViewProps): ReactNode {
+export function SpectrogramView({
+  url,
+}: Readonly<SpectrogramViewProps>): ReactNode {
   const { token } = theme.useToken();
   const waveRef = useRef<HTMLDivElement | null>(null);
   const specRef = useRef<HTMLDivElement | null>(null);

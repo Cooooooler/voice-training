@@ -48,10 +48,12 @@ function detailCards(summary: HarmonicsSummary): {
 }
 
 export interface HarmonicsReportProps {
-  summary: HarmonicsSummary | null;
+  readonly summary: HarmonicsSummary | null;
 }
 
-export function HarmonicsReport({ summary }: HarmonicsReportProps): ReactNode {
+export function HarmonicsReport({
+  summary,
+}: Readonly<HarmonicsReportProps>): ReactNode {
   const { token } = theme.useToken();
   const { resolvedTheme: mode } = useTheme();
 

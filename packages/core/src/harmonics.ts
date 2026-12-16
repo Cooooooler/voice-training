@@ -215,6 +215,41 @@ export function classifyVoiceQuadrant(
   return { quality, brightness, label };
 }
 
+interface HarmonicAccumulator {
+  perHarmonic: number[][];
+  diffs12: number[];
+  diffs15: number[];
+  tilts: number[];
+  balances: number[];
+}
+
+function createAccumulator(): HarmonicAccumulator {
+  return {
+    perHarmonic: Array.from({ length: HARMONIC_COUNT }, () => []),
+    diffs12: [],
+    diffs15: [],
+    tilts: [],
+    balances: [],
+  };
+}
+
+function accumulateFrame(acc: HarmonicAccumulator, frame: HarmonicFrame): void {
+  for (let k = 0; k < HARMONIC_COUNT; k++) {
+    const value = frame.harmonicsDb[k];
+    if (isFiniteNumber(value)) acc.perHarmonic[k].push(value);
+  }
+  const diffs = harmonicDifferences(frame.harmonicsDb);
+  if (diffs.h1h2 !== null) acc.diffs12.push(diffs.h1h2);
+  if (diffs.h1h5 !== null) acc.diffs15.push(diffs.h1h5);
+  const tilt = harmonicTilt(frame.harmonicsDb);
+  if (tilt !== null) acc.tilts.push(tilt);
+  if (isFiniteNumber(frame.balanceDb)) acc.balances.push(frame.balanceDb);
+}
+
+function medianOrNull(values: number[]): number | null {
+  return values.length ? median(values) : null;
+}
+
 /**
  * 汇总浊音帧：柱值取“各帧电平的中位数”，差值/斜率/平衡取“各帧指标的中位数”。
  * 两层聚合不满足线性，所以摘要差值不必等于柱值之差。
@@ -222,33 +257,15 @@ export function classifyVoiceQuadrant(
 export function summarizeHarmonics(
   frames: readonly HarmonicFrame[],
 ): HarmonicsSummary {
-  const perHarmonic: number[][] = Array.from(
-    { length: HARMONIC_COUNT },
-    () => [],
-  );
-  const diffs12: number[] = [];
-  const diffs15: number[] = [];
-  const tilts: number[] = [];
-  const balances: number[] = [];
-  for (const frame of frames) {
-    for (let k = 0; k < HARMONIC_COUNT; k++) {
-      const value = frame.harmonicsDb[k];
-      if (isFiniteNumber(value)) perHarmonic[k].push(value);
-    }
-    const diffs = harmonicDifferences(frame.harmonicsDb);
-    if (diffs.h1h2 !== null) diffs12.push(diffs.h1h2);
-    if (diffs.h1h5 !== null) diffs15.push(diffs.h1h5);
-    const tilt = harmonicTilt(frame.harmonicsDb);
-    if (tilt !== null) tilts.push(tilt);
-    if (isFiniteNumber(frame.balanceDb)) balances.push(frame.balanceDb);
-  }
-  const harmonicsDb = perHarmonic.map((values) =>
+  const acc = createAccumulator();
+  for (const frame of frames) accumulateFrame(acc, frame);
+  const harmonicsDb = acc.perHarmonic.map((values) =>
     values.length ? median(values) : null,
   );
-  const h1h2 = diffs12.length ? median(diffs12) : null;
-  const h1h5 = diffs15.length ? median(diffs15) : null;
-  const tilt = tilts.length ? median(tilts) : null;
-  const balance = balances.length ? median(balances) : null;
+  const h1h2 = medianOrNull(acc.diffs12);
+  const h1h5 = medianOrNull(acc.diffs15);
+  const tilt = medianOrNull(acc.tilts);
+  const balance = medianOrNull(acc.balances);
   return {
     count: frames.length,
     harmonicsDb,
