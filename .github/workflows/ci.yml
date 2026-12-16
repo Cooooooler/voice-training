@@ -37,6 +37,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           cache_suffix: lint
@@ -55,6 +57,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           cache_suffix: typecheck
@@ -72,6 +76,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # actionlint 查表达式拼错、needs 指向不存在的 job、shellcheck。
       # 注意它只认 workflow 文件：.github/actions/*/action.yml 既不在扫描范围内，
       # 传进去也会按 workflow schema 报错，所以 composite action 的 inputs/脚本仍需人看。
@@ -86,6 +92,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           cache_suffix: build
@@ -123,11 +131,24 @@ jobs:
             path: packages/core/coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           cache_suffix: ${{ matrix.label }}
       - name: Test with coverage
-        run: pnpm exec turbo run test:cov --filter=${{ matrix.pkg }}
+        run: |
+          mkdir -p ${{ matrix.path }}
+          pnpm exec turbo run test:cov --filter=${{ matrix.pkg }} -- --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.label }}-test-report
+          path: ${{ matrix.path }}/junit.xml
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Upload coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -163,6 +184,8 @@ jobs:
             artifact: core-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Download coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -190,6 +213,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0 # SonarCloud 需要完整历史算新代码与 blame
       - name: Download desktop coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

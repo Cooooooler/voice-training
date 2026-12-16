@@ -22,15 +22,6 @@ describe('store 持久化与动作', () => {
   const save = vi.fn<(snapshot: VTState) => Promise<SaveResult>>(async () => ({
     ok: true,
   }));
-  vi.stubGlobal('window', {
-    addEventListener: vi.fn(),
-    vt: {
-      state: {
-        save,
-        load: vi.fn(async () => ({ ok: true as const, state: null })),
-      },
-    },
-  });
 
   const DAY = '2026-01-05';
 
@@ -40,6 +31,15 @@ describe('store 持久化与动作', () => {
   }
 
   beforeEach(() => {
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(),
+      vt: {
+        state: {
+          save,
+          load: vi.fn(async () => ({ ok: true as const, state: null })),
+        },
+      },
+    });
     vi.useFakeTimers();
     save.mockReset();
     save.mockResolvedValue({ ok: true });
@@ -312,7 +312,6 @@ describe('initFromDisk 启动（模块重置）', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
