@@ -89,7 +89,9 @@ export default function TodayPage(): ReactNode {
       <PageContainer title="今日">
         <div className="flex flex-col gap-3">
           {errorBar}
-          <Skeleton active paragraph={{ rows: 6 }} />
+          <div role="status" aria-label="加载中">
+            <Skeleton active paragraph={{ rows: 6 }} />
+          </div>
         </div>
       </PageContainer>
     );

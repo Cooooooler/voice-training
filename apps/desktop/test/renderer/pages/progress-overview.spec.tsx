@@ -29,13 +29,11 @@ describe('ProgressPage', () => {
     navigate.mockReset();
   });
 
-  /** 读 antd Statistic 的可访问文本值。 */
-  function statValue(label: string): string {
-    const title = screen.getByText(label);
-    const content = title
-      .closest('.ant-statistic')
-      ?.querySelector('.ant-statistic-content');
-    return content?.textContent ?? '';
+  /** antd Statistic 没有把标题和值关联起来的语义，用应用自己的 testid 读整段可见文本 */
+  function statText(label: string): string {
+    return (
+      screen.getByTestId('stat-' + label).textContent?.replace(/\s/g, '') ?? ''
+    );
   }
 
   /** 以今天为第一个训练日建计划（buildPlan 会按 trainingDays[0] 对齐起始日）。 */
@@ -102,10 +100,10 @@ describe('ProgressPage', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     });
 
-    expect(statValue('完整打卡天数')).toBe('0/' + totalDays);
-    expect(statValue('练习项完成')).toBe('0/' + totalItems);
-    expect(statValue('累计训练分钟')).toBe('0');
-    expect(statValue('当前连续天数')).toBe('0');
+    expect(statText('完整打卡天数')).toBe('完整打卡天数0/' + totalDays);
+    expect(statText('练习项完成')).toBe('练习项完成0/' + totalItems);
+    expect(statText('累计训练分钟')).toBe('累计训练分钟0');
+    expect(statText('当前连续天数')).toBe('当前连续天数0');
     expect(screen.getByText('还没有评估记录。')).toBeInTheDocument();
 
     expect(screen.getByText('逐日明细')).toBeInTheDocument();
@@ -158,25 +156,27 @@ describe('ProgressPage', () => {
     const minutes = day.items.reduce((a, b) => a + b.min, 0);
     const n = day.items.length;
 
-    expect(statValue('完整打卡天数')).toBe('0/' + totalDays);
-    expect(statValue('练习项完成')).toBe('0/' + totalItems);
-    expect(statValue('累计训练分钟')).toBe('0');
-    expect(statValue('当前连续天数')).toBe('0');
-    expect(document.querySelector(`[title="${today} 0/${n}"]`)).not.toBeNull();
+    expect(statText('完整打卡天数')).toBe('完整打卡天数0/' + totalDays);
+    expect(statText('练习项完成')).toBe('练习项完成0/' + totalItems);
+    expect(statText('累计训练分钟')).toBe('累计训练分钟0');
+    expect(statText('当前连续天数')).toBe('当前连续天数0');
+    expect(
+      screen.getByRole('img', { name: `${today} 0/${n}` }),
+    ).toBeInTheDocument();
 
     act(() => {
       markAll(day);
     });
 
     await waitFor(() =>
-      expect(statValue('完整打卡天数')).toBe('1/' + totalDays),
+      expect(statText('完整打卡天数')).toBe('完整打卡天数1/' + totalDays),
     );
-    expect(statValue('练习项完成')).toBe(`${n}/${totalItems}`);
-    expect(statValue('累计训练分钟')).toBe(String(minutes));
-    expect(statValue('当前连续天数')).toBe('1');
+    expect(statText('练习项完成')).toBe('练习项完成' + n + '/' + totalItems);
+    expect(statText('累计训练分钟')).toBe('累计训练分钟' + minutes);
+    expect(statText('当前连续天数')).toBe('当前连续天数1');
     expect(
-      document.querySelector(`[title="${today} ${n}/${n}"]`),
-    ).not.toBeNull();
+      screen.getByRole('img', { name: `${today} ${n}/${n}` }),
+    ).toBeInTheDocument();
     await waitFor(() => expect(vt.state.save).toHaveBeenCalled());
 
     const row = screen.getByText(`${today} · 今天`).closest('tr');

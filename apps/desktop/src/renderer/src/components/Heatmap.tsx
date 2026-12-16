@@ -93,7 +93,12 @@ export default function Heatmap({
         }}
       >
         {columns.map((col) => (
-          <div key={col.week} className="flex min-w-0 flex-col gap-[5px]">
+          <div
+            key={col.week}
+            className="flex min-w-0 flex-col gap-[5px]"
+            role="group"
+            aria-label={'第 ' + col.week + ' 周'}
+          >
             <div
               className="text-center"
               style={{
@@ -104,18 +109,22 @@ export default function Heatmap({
             >
               W{col.week}
             </div>
-            {col.cells.map((cell) => (
-              <div
-                key={cell.id}
-                className="w-full"
-                style={cellStyle(cell)}
-                title={
-                  cell.date
-                    ? cell.date + ' ' + cell.done + '/' + cell.total
-                    : undefined
-                }
-              />
-            ))}
+            {col.cells.map((cell) => {
+              // 格子是纯视觉元素：把日期与完成度做成可访问名称，读屏与测试都不必依赖样式类
+              const label = cell.date
+                ? cell.date + ' ' + cell.done + '/' + cell.total
+                : '非训练日';
+              return (
+                <div
+                  key={cell.id}
+                  className="w-full"
+                  style={cellStyle(cell)}
+                  role="img"
+                  aria-label={label}
+                  title={cell.date ? label : undefined}
+                />
+              );
+            })}
           </div>
         ))}
       </div>
