@@ -39,7 +39,7 @@ function normalize(raw: VTState | null): VTState {
   return {
     ...base,
     ...raw,
-    profile: { ...base.profile, ...(raw.profile ?? {}) },
+    profile: { ...base.profile, ...raw.profile },
     checkins: raw.checkins ?? {},
     assessments: raw.assessments ?? [],
   };

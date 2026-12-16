@@ -19,11 +19,11 @@ export default function DimBars({
   scores,
   prev,
   mode,
-}: {
+}: Readonly<{
   scores: Partial<Scores>;
   prev: Partial<Scores> | null;
   mode: ColorMode;
-}): ReactNode {
+}>): ReactNode {
   return (
     <div className="flex flex-col gap-[10px]">
       {DIMS.map((d) => {

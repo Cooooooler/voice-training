@@ -26,6 +26,16 @@ export interface ExerciseCardProps {
   onTimerFinish: () => void;
 }
 
+function timerLabel(
+  finished: boolean,
+  timing: boolean,
+  display: string,
+): string {
+  if (finished) return '完成';
+  if (timing) return display;
+  return '计时';
+}
+
 export default function ExerciseCard({
   ex,
   minutes,
@@ -34,7 +44,7 @@ export default function ExerciseCard({
   onDoneChange,
   onTimerToggle,
   onTimerFinish,
-}: ExerciseCardProps): ReactNode {
+}: Readonly<ExerciseCardProps>): ReactNode {
   const { token } = theme.useToken();
   const { resolvedTheme: mode } = useTheme();
   const dot = catColor(ex.cat, mode);
@@ -43,7 +53,7 @@ export default function ExerciseCard({
     active: timing,
     onFinish: onTimerFinish,
   });
-  const timerLabel = finished ? '完成' : timing ? display : '计时';
+  const label = timerLabel(finished, timing, display);
 
   return (
     <Card
@@ -140,7 +150,7 @@ export default function ExerciseCard({
           onClick={onTimerToggle}
           style={{ minWidth: 62, fontVariantNumeric: 'tabular-nums' }}
         >
-          {timerLabel}
+          {label}
         </Button>
       </div>
     </Card>

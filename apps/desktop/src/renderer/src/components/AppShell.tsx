@@ -115,6 +115,14 @@ function HeaderContent(): ReactNode {
   );
 }
 
+function renderHeaderContent(): ReactNode {
+  return <HeaderContent />;
+}
+
+function renderActions(): ReactNode[] {
+  return [<ThemeSwitcher key="theme" />];
+}
+
 export default function AppShell(): ReactNode {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const loading = useStore(vtMeta, (m) => m.loading);
@@ -141,14 +149,14 @@ export default function AppShell(): ReactNode {
         location={{ pathname }}
         route={MENU}
         menuItemRender={renderMenuItem}
-        headerContentRender={() => <HeaderContent />}
-        actionsRender={() => [<ThemeSwitcher key="theme" />]}
+        headerContentRender={renderHeaderContent}
+        actionsRender={renderActions}
       >
         <div className="mx-auto w-full max-w-[960px]">
           {loading ? (
-            <div role="status" aria-label="加载中">
+            <output className="block" aria-label="加载中">
               <Skeleton active paragraph={{ rows: 8 }} />
-            </div>
+            </output>
           ) : (
             <Outlet />
           )}

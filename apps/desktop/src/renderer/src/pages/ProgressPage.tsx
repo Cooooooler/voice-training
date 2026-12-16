@@ -13,6 +13,7 @@ import {
   streak,
   todayISO,
 } from '@vt/core';
+import type { Scores, VTState } from '@vt/shared';
 import { Button, Card, Progress, Statistic, theme, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import DimBars from '../components/DimBars';
@@ -29,6 +30,13 @@ interface DayRow {
   ratio: number;
   minutes: number;
   note: string;
+}
+
+function previousScores(state: VTState): Scores | null {
+  if (state.assessments.length < 2) return null;
+  const prev = state.assessments.at(-2) ?? null;
+  if (!prev) return null;
+  return deriveScores(prev.self, prev.f0 ? { f0Median: prev.f0 } : null);
 }
 
 export default function ProgressPage(): ReactNode {
@@ -91,14 +99,7 @@ export default function ProgressPage(): ReactNode {
     return { week: w.index, cells };
   });
 
-  const prevAssess =
-    state.assessments.length >= 2 ? (state.assessments.at(-2) ?? null) : null;
-  const prevScores = prevAssess
-    ? deriveScores(
-        prevAssess.self,
-        prevAssess.f0 ? { f0Median: prevAssess.f0 } : null,
-      )
-    : null;
+  const prevScores = previousScores(state);
 
   const stats = globalStats(state);
   let doneDays = 0;

@@ -809,9 +809,9 @@ export const PHASES: Phase[] = [
 ];
 
 export function phaseOf(week: number): Phase {
-  for (let i = 0; i < PHASES.length; i++) {
-    const w = PHASES[i].weeks;
-    if (week >= w[0] && week <= w[1]) return PHASES[i];
+  for (const phase of PHASES) {
+    const w = phase.weeks;
+    if (week >= w[0] && week <= w[1]) return phase;
   }
   return PHASES.at(-1)!;
 }
@@ -898,6 +898,93 @@ function levelCap(week: number): number {
   return 3;
 }
 
+function pushItem(
+  items: DayItem[],
+  used: Record<string, boolean>,
+  e: Exercise | undefined,
+): boolean {
+  if (!e || used[e.id]) return false;
+  used[e.id] = true;
+  items.push({ id: e.id, min: e.min });
+  return true;
+}
+
+function totalMinutes(items: DayItem[]): number {
+  return items.reduce((a, b) => a + b.min, 0);
+}
+
+function pickWarmups(
+  cap: number,
+  sessionIndex: number,
+  target: number,
+  items: DayItem[],
+  used: Record<string, boolean>,
+): void {
+  const warmPool = pool('relax', cap);
+  if (warmPool.length) {
+    pushItem(items, used, warmPool[sessionIndex % warmPool.length]);
+  }
+  if (
+    warmPool.length > 2 &&
+    totalMinutes(items) + warmPool[0].min + 2 <= target
+  ) {
+    pushItem(items, used, warmPool[(sessionIndex * 3 + 1) % warmPool.length]);
+  }
+}
+
+function pickBestCat(
+  cats: CatKey[],
+  weights: Record<CatKey, number>,
+  catPools: Record<CatKey, Exercise[]>,
+  usedCount: Record<CatKey, number>,
+): CatKey | null {
+  let best: CatKey | null = null;
+  let bestScore = -1;
+  for (const c of cats) {
+    if (!catPools[c].length) continue;
+    const u = usedCount[c] || 0;
+    const sc = weights[c] / (1 + u * 1.4);
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = c;
+    }
+  }
+  return best;
+}
+
+function pickFromCat(
+  cat: CatKey,
+  catPools: Record<CatKey, Exercise[]>,
+  cursor: Record<CatKey, number>,
+  used: Record<string, boolean>,
+): Exercise | null {
+  const p = catPools[cat];
+  for (let i = 0; i < p.length; i++) {
+    const cand = p[(cursor[cat] + i) % p.length];
+    if (!used[cand.id]) {
+      cursor[cat] = (cursor[cat] + i + 1) % p.length;
+      return cand;
+    }
+  }
+  return null;
+}
+
+function pickBonus(
+  week: number,
+  cap: number,
+  sessionIndex: number,
+  target: number,
+  items: DayItem[],
+  used: Record<string, boolean>,
+): void {
+  const cat: CatKey = week >= 3 ? 'carry' : 'nonverb';
+  const cp = pool(cat, cap);
+  const cand = cp[sessionIndex % Math.max(1, cp.length)];
+  if (cand && totalMinutes(items) + cand.min <= target + 3) {
+    pushItem(items, used, cand);
+  }
+}
+
 function buildDay(
   sessionIndex: number,
   week: number,
@@ -911,19 +998,7 @@ function buildDay(
   const items: DayItem[] = [];
   const used: Record<string, boolean> = {};
 
-  const push = (e: Exercise): boolean => {
-    if (!e || used[e.id]) return false;
-    used[e.id] = true;
-    items.push({ id: e.id, min: e.min });
-    return true;
-  };
-  const total = (): number => items.reduce((a, b) => a + b.min, 0);
-
-  const warmPool = pool('relax', cap);
-  if (warmPool.length) push(warmPool[sessionIndex % warmPool.length]);
-  if (warmPool.length > 2 && total() + warmPool[0].min + 2 <= target) {
-    push(warmPool[(sessionIndex * 3 + 1) % warmPool.length]);
-  }
+  pickWarmups(cap, sessionIndex, target, items, used);
 
   const cats = Object.keys(weights).filter(
     (c) => c !== 'carry' && c !== 'nonverb',
@@ -936,57 +1011,25 @@ function buildDay(
   });
 
   const usedCount = {} as Record<CatKey, number>;
-  const pickCat = (): CatKey | null => {
-    let best: CatKey | null = null;
-    let bestScore = -1;
-    cats.forEach((c) => {
-      if (!catPools[c].length) return;
-      const u = usedCount[c] || 0;
-      const sc = weights[c] / (1 + u * 1.4);
-      if (sc > bestScore) {
-        bestScore = sc;
-        best = c;
-      }
-    });
-    return best;
-  };
   let guard = 0;
   const budget = target - (week >= 3 ? 5 : 2);
-  while (total() < budget && guard++ < 40) {
-    const bestCat = pickCat();
+  while (totalMinutes(items) < budget && guard++ < 40) {
+    const bestCat = pickBestCat(cats, weights, catPools, usedCount);
     if (!bestCat) break;
-    const p = catPools[bestCat];
-    let picked: Exercise | null = null;
-    for (let i = 0; i < p.length; i++) {
-      const cand = p[(cursor[bestCat] + i) % p.length];
-      if (!used[cand.id]) {
-        picked = cand;
-        cursor[bestCat] = (cursor[bestCat] + i + 1) % p.length;
-        break;
-      }
-    }
+    const picked = pickFromCat(bestCat, catPools, cursor, used);
     if (!picked) {
       weights[bestCat] = 0.01;
       continue;
     }
-    if (total() + picked.min > target) {
+    if (totalMinutes(items) + picked.min > target) {
       weights[bestCat] = 0.01;
       continue;
     }
-    push(picked);
+    pushItem(items, used, picked);
     usedCount[bestCat] = (usedCount[bestCat] || 0) + 1;
   }
 
-  if (week >= 3) {
-    const cp = pool('carry', cap);
-    const cand = cp[sessionIndex % Math.max(1, cp.length)];
-    if (cand && total() + cand.min <= target + 3) push(cand);
-  } else {
-    const np = pool('nonverb', cap);
-    const n2 = np[sessionIndex % Math.max(1, np.length)];
-    if (n2 && total() + n2.min <= target + 3) push(n2);
-  }
-
+  pickBonus(week, cap, sessionIndex, target, items, used);
   return items;
 }
 
