@@ -11,7 +11,7 @@ import {
   weekIndexForDate,
 } from '@vt/core';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/store')>();
@@ -62,6 +62,12 @@ function statText(title: string): string {
 describe('AppShell', () => {
   beforeEach(() => {
     vi.mocked(initFromDisk).mockClear();
+  });
+
+  // ProComponents 的 MenuItemTooltip 挂载 400ms 后会 setState 且不清理定时器；
+  // 等它触发完再结束 jsdom 环境，避免 teardown 后报 window is not defined。
+  afterAll(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 450));
   });
 
   it('loads from disk, renders nav links, outlet, header stats and theme switch', () => {
