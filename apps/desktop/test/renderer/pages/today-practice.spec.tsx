@@ -61,7 +61,9 @@ describe('TodayPage', () => {
     vtMeta.setState(() => ({ loading: true, error: null }));
     renderPage(<TodayPage />);
 
-    expect(screen.getByRole('status', { name: '加载中' })).toBeInTheDocument();
+    const status = screen.getByRole('status', { name: '加载中' });
+    expect(status).toBeInTheDocument();
+    expect(status).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByText('先花 10 分钟做基线')).not.toBeInTheDocument();
   });
 

@@ -84,15 +84,32 @@ describe('RealtimePage', () => {
       '声谱图',
     ]);
     expect(screen.getByText('198 Hz')).toBeInTheDocument();
+    const pitchMeter = screen.getByRole('meter', { name: '实时基频' });
+    expect(pitchMeter).toHaveAttribute('aria-valuenow', '51');
+    expect(pitchMeter).toHaveAttribute('aria-valuetext', '198 Hz');
 
     await user.click(screen.getByRole('tab', { name: '谐波' }));
     expect(screen.getByText('H1')).toBeInTheDocument();
     expect(screen.getByText('-12.5 dB')).toBeInTheDocument();
     expect(screen.getByText('-50.5 dB')).toBeInTheDocument();
+    const h1Meter = screen.getByRole('meter', { name: 'H1 谐波电平' });
+    expect(h1Meter).toHaveAttribute('aria-valuenow', '97');
+    expect(h1Meter).toHaveAttribute('aria-valuetext', '-12.5 dB');
+    const h5Meter = screen.getByRole('meter', { name: 'H5 谐波电平' });
+    expect(h5Meter).toHaveAttribute('aria-valuenow', '49');
+    expect(h5Meter).toHaveAttribute('aria-valuetext', '-50.5 dB');
 
     await user.click(screen.getByRole('tab', { name: '音量' }));
     expect(screen.getByText('-18.2 dBFS')).toBeInTheDocument();
     expect(screen.getByText('-6.4 dBFS')).toBeInTheDocument();
+    const volumeMeter = screen.getByRole('meter', { name: 'RMS 音量' });
+    expect(volumeMeter).toHaveAttribute('aria-valuenow', '70');
+    expect(volumeMeter).toHaveAttribute('aria-valuetext', '-18.2 dBFS');
+    expect(
+      volumeMeter.previousElementSibling?.querySelector(
+        '[data-slot="meter-marker"]',
+      ),
+    ).not.toBeNull();
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getByRole('img', { name: '实时频谱图' })).toBeInTheDocument();
@@ -134,17 +151,72 @@ describe('RealtimePage', () => {
     const user = userEvent.setup();
     renderPage(<RealtimePage />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    const emptyPitch = screen.getByRole('meter', { name: '实时基频' });
+    expect(emptyPitch).toHaveAttribute('aria-valuenow', '0');
+    expect(emptyPitch).toHaveAttribute('aria-valuetext', '暂无读数');
 
     await user.click(screen.getByRole('tab', { name: '谐波' }));
     expect(screen.getAllByText('—').length).toBeGreaterThan(4);
+    const emptyHarmonic = screen.getByRole('meter', { name: 'H1 谐波电平' });
+    expect(emptyHarmonic).toHaveAttribute('aria-valuenow', '0');
+    expect(emptyHarmonic).toHaveAttribute('aria-valuetext', '暂无读数');
 
     await user.click(screen.getByRole('tab', { name: '音量' }));
     expect(screen.getAllByText('—').length).toBeGreaterThan(1);
+    const emptyVolume = screen.getByRole('meter', { name: 'RMS 音量' });
+    expect(emptyVolume).toHaveAttribute('aria-valuenow', '0');
+    expect(emptyVolume).toHaveAttribute('aria-valuetext', '暂无读数');
+    expect(
+      emptyVolume.previousElementSibling?.querySelector(
+        '[data-slot="meter-marker"]',
+      ),
+    ).toBeNull();
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('tab', { name: '声谱图' }));
     expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);
+  });
+
+  it('treats a short harmonics array as missing readings', async () => {
+    const user = userEvent.setup();
+    resetAudio({ harmonicsDb: [-12.5] });
+    renderPage(<RealtimePage />);
+    await user.click(screen.getByRole('tab', { name: '谐波' }));
+    const h1Meter = screen.getByRole('meter', { name: 'H1 谐波电平' });
+    expect(h1Meter).toHaveAttribute('aria-valuenow', '97');
+    const h2Meter = screen.getByRole('meter', { name: 'H2 谐波电平' });
+    expect(h2Meter).toHaveAttribute('aria-valuenow', '0');
+    expect(h2Meter).toHaveAttribute('aria-valuetext', '暂无读数');
+  });
+
+  it('keeps the spectrogram canvas inert without a 2d context', async () => {
+    const user = userEvent.setup();
+    resetAudio({ history: [populatedRow()] });
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(null);
+    try {
+      renderPage(<RealtimePage />);
+      await user.click(screen.getByRole('tab', { name: '声谱图' }));
+      const canvas = screen
+        .getByRole('figure', { name: '实时声谱图' })
+        .querySelector('canvas');
+      expect(canvas).toBeInstanceOf(HTMLCanvasElement);
+      expect(canvas?.getAttribute('width')).toBe('900');
+      expect(canvas?.getAttribute('height')).toBe('260');
+    } finally {
+      getContext.mockRestore();
+    }
+  });
+
+  it('waits for a non-empty spectrogram row before painting', async () => {
+    const user = userEvent.setup();
+    resetAudio({ history: [[]] });
+    renderPage(<RealtimePage />);
+    await user.click(screen.getByRole('tab', { name: '声谱图' }));
+    const figure = screen.getByRole('figure', { name: '实时声谱图' });
+    expect(figure.querySelector('canvas')).toBeInstanceOf(HTMLCanvasElement);
   });
 });

@@ -72,6 +72,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 - **进程/IPC 安全**：渲染进程只认 `window.vt`；保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。新通道必须同步改 `ipc.ts`、`preload/index.ts`、`packages/shared` 的 `VTApi`；所有 handler 返回统一的 `Res<T>`（`{ ok: true, ... } | { ok: false, error }`），不能跨 IPC 抛异常。窗口打开、导航、权限请求都已在 `main/index.ts` 收紧（只放行 `media` 和 http(s) 外链）。
 - **数据红线**：数据根是 `VT_DATA_ROOT`（仅显式设置时）否则 `app.getPath('userData')`；结构固定 `data/state.json`、`data/state.backup.json`、`recordings/Wxx/*.webm`，`VTState` 字段语义（`v/profile/plan/checkins/assessments/scores`）不可改。所有 state 写盘走 `writeState`（串行、校验 JSON 对象、备份旧文件、tmp+rename）；录音路径必须走 `recordingPath()` 的两段白名单校验。
 - **内容红线**：`packages/core/src/curriculum.ts` 的练习 `why/steps/check/caution`、`SAFETY`、`BASELINE_SCRIPT` 是专业内容，不要改写；改课程结构时与 `训练手册.md` 同步。安全提示必须可见（不要折叠或藏 tooltip），文案不得宣称医疗效果。
+- **组件层**：共享原语（Metric/Section/Meter/LoadingState）、cn、data-state 与页面局部拆分约定见 `docs/components.md`。
 - **测试**：见 §5；完整口径见 `docs/testing.md`。
 - **格式与提交**：Prettier 80 列、单引号、`trailingComma: all`、组织 import、排序 Tailwind 类；`eslint.base.mjs` 中 `core` 先展开、`prettier` 最后展开，未使用变量用 `_` 前缀忽略。Conventional Commits（小写 type，中文 subject 允许，header ≤120、subject ≤100）；用 `pnpm commit` 或手写。`pre-commit` 只跑 lint-staged（暂存文件 eslint --fix + prettier）；`pre-push` 跑 lint:ci + typecheck + test + 巡检。提交规范只有一份来源 `scripts/commit-policy.cjs`：commitlint 管本地 commit-msg，CI 的 `PR title` job 管 squash 后真正进历史的 PR 标题（改标题会因 `pull_request.edited` 重跑）。
 - **PR 与合并**：见 §6。

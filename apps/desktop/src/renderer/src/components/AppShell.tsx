@@ -1,3 +1,4 @@
+import { LoadingState } from '@/components/ui/LoadingState';
 import { initFromDisk, vtMeta, vtStore } from '@/lib/store';
 import { ThemeSwitcher } from '@/theme';
 import {
@@ -18,7 +19,7 @@ import {
   todayISO,
   weekIndexForDate,
 } from '@vt/core';
-import { Skeleton, Statistic, theme, Typography } from 'antd';
+import { Statistic, theme, Typography } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 /** 六个页面 + 顺序的唯一来源：菜单渲染与路径校验都读这一份字面量 */
@@ -181,13 +182,7 @@ export default function AppShell(): ReactNode {
         }}
       >
         <div ref={contentRef} className="mx-auto w-full max-w-[960px] shrink-0">
-          {loading ? (
-            <output className="block" aria-label="加载中">
-              <Skeleton active paragraph={{ rows: 8 }} />
-            </output>
-          ) : (
-            <Outlet />
-          )}
+          {loading ? <LoadingState rows={8} /> : <Outlet />}
         </div>
       </ProLayout>
     </div>

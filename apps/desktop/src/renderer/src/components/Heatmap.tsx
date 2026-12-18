@@ -2,7 +2,10 @@ import { G2Chart } from '@/components/charts/G2Chart';
 import { buildG2Theme, HEAT, type ColorMode, type G2Palette } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import { theme } from 'antd';
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { cellLabel } from './heatmap/cellLabel';
+import { HeatmapLegend } from './heatmap/HeatmapLegend';
+import { HeatmapScreenReader } from './heatmap/HeatmapScreenReader';
 
 /** 一格：date 为 null 表示非训练日（缺格） */
 export interface HeatCell {
@@ -38,12 +41,6 @@ function fillOf(heat: (typeof HEAT)[ColorMode], ratio: number): string {
   if (ratio >= 1) return heat.full;
   if (ratio > 0) return heat.partial;
   return heat.empty;
-}
-
-function cellLabel(cell: HeatCell): string {
-  return cell.date
-    ? cell.date + ' ' + cell.done + '/' + cell.total
-    : '非训练日';
 }
 
 export function buildHeatmapSpec(
@@ -126,15 +123,16 @@ export function buildHeatmapSpec(
   };
 }
 
+export interface HeatmapProps {
+  columns: HeatColumn[];
+  mode: ColorMode;
+}
+
 export default function Heatmap({
   columns,
   mode,
-}: Readonly<{
-  columns: HeatColumn[];
-  mode: ColorMode;
-}>): ReactNode {
+}: Readonly<HeatmapProps>): ReactNode {
   const { token } = theme.useToken();
-  const heat = HEAT[mode];
   const spec = useMemo(
     () => buildHeatmapSpec(columns, mode, token),
     [columns, mode, token],
@@ -148,31 +146,6 @@ export default function Heatmap({
   // 顶部周标签与底部留白占高度，多留半行让 12×7 的格子仍接近方形
   const aspectRatio = cols + ' / ' + (rows + 0.55);
 
-  const legend: { label: string; swatch: CSSProperties }[] = [
-    {
-      label: '未做',
-      swatch: {
-        background: heat.empty,
-        border: '1px solid ' + token.colorBorderSecondary,
-      },
-    },
-    {
-      label: '部分',
-      swatch: { background: heat.partial, border: '1px solid ' + heat.partial },
-    },
-    {
-      label: '完成',
-      swatch: { background: heat.full, border: '1px solid ' + heat.full },
-    },
-    {
-      label: '非训练日',
-      swatch: {
-        background: heat.off,
-        border: '1px dashed ' + token.colorBorderSecondary,
-      },
-    },
-  ];
-
   return (
     <div>
       <G2Chart
@@ -180,38 +153,8 @@ export default function Heatmap({
         ariaLabel="12 周打卡热力图"
         style={{ aspectRatio }}
       />
-      <div className="sr-only">
-        {columns.map((col) => (
-          <div
-            key={col.week}
-            role="group"
-            aria-label={'第 ' + col.week + ' 周'}
-          >
-            <span>W{col.week}</span>
-            {col.cells.map((cell) => (
-              <span key={cell.id}>{cellLabel(cell)}</span>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div
-        className="mt-3 flex flex-wrap items-center gap-[14px]"
-        style={{ fontSize: 11, color: token.colorTextTertiary }}
-      >
-        {legend.map((item) => (
-          <div key={item.label} className="flex items-center gap-[5px]">
-            <span
-              className="inline-block h-[11px] w-[11px]"
-              style={{
-                borderRadius: 3,
-                boxSizing: 'border-box',
-                ...item.swatch,
-              }}
-            />
-            <span>{item.label}</span>
-          </div>
-        ))}
-      </div>
+      <HeatmapScreenReader columns={columns} />
+      <HeatmapLegend mode={mode} />
     </div>
   );
 }
