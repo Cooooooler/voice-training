@@ -1,16 +1,129 @@
-import { catColor, useTheme } from '@/theme';
+import { G2Chart } from '@/components/charts/G2Chart';
+import {
+  buildG2Theme,
+  catColor,
+  useTheme,
+  type ColorMode,
+  type G2Palette,
+} from '@/theme';
+import type { G2Spec } from '@antv/g2';
 import type { HarmonicsSummary } from '@vt/core';
 import { theme, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 const MONO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
 const BAR_CATS = ['size', 'pitch', 'carry', 'relax', 'artic'] as const;
 const HARMONIC_LABELS = ['H1', 'H2', 'H3', 'H4', 'H5'] as const;
+const CHART_HEIGHT = 196;
+const BAR_MIN = 18;
+const BAR_MAX = 128;
+
+export interface HarmonicsPalette extends G2Palette {
+  fontSize: number;
+  fontSizeSM: number;
+  borderRadiusLG: number;
+}
 
 export function formatSignedDb(value: number | null, unit = 'dB'): string {
   if (value === null) return '—';
   const sign = value > 0 ? '+' : '';
   return sign + value.toFixed(1) + ' ' + unit;
+}
+
+export function buildHarmonicsSpec(
+  summary: HarmonicsSummary,
+  mode: ColorMode,
+  token: HarmonicsPalette,
+): G2Spec {
+  const entries = HARMONIC_LABELS.map((label, index) => ({
+    label,
+    value: summary.harmonicsDb[index] ?? null,
+    color: catColor(BAR_CATS[index], mode),
+  }));
+  const finite = entries
+    .map((entry) => entry.value)
+    .filter((value): value is number => value !== null);
+  const min = Math.min(...finite);
+  const max = Math.max(...finite);
+  const span = Math.max(max - min, 1);
+  const bars = entries.map(({ label, value, color }) => {
+    const height =
+      value === null
+        ? 0
+        : BAR_MIN + Math.round(((value - min) / span) * (BAR_MAX - BAR_MIN));
+    return {
+      label,
+      value,
+      color,
+      height,
+      valueText: value === null ? '—' : value.toFixed(1),
+      valueY: height + 6,
+      categoryY: -6,
+    };
+  });
+  return {
+    type: 'view',
+    theme: buildG2Theme(mode, token),
+    legend: false,
+    axis: { x: false, y: false },
+    scale: {
+      x: {
+        type: 'band',
+        domain: [...HARMONIC_LABELS],
+        paddingInner: 0.4,
+        paddingOuter: 0.2,
+      },
+      y: { type: 'linear', domain: [-20, 150], nice: false },
+    },
+    children: [
+      {
+        type: 'interval',
+        animate: false,
+        data: bars.filter((bar) => bar.value !== null),
+        encode: { x: 'label', y: 'height', color: 'color' },
+        scale: { color: { type: 'identity' } },
+        style: {
+          fillOpacity: 1,
+          maxWidth: 44,
+          radiusTopLeft: token.borderRadiusLG,
+          radiusTopRight: token.borderRadiusLG,
+        },
+        tooltip: {
+          title: { field: 'label' },
+          items: [{ field: 'value', name: '电平 (dB)' }],
+        },
+      },
+      {
+        type: 'text',
+        animate: false,
+        clip: false,
+        data: bars,
+        encode: { x: 'label', y: 'valueY', text: 'valueText' },
+        style: {
+          fontFamily: MONO,
+          fontSize: token.fontSizeSM,
+          fill: token.colorTextSecondary,
+          textAlign: 'center',
+          textBaseline: 'bottom',
+        },
+      },
+      {
+        type: 'text',
+        animate: false,
+        clip: false,
+        data: bars,
+        encode: { x: 'label', y: 'categoryY', text: 'label' },
+        style: {
+          fontFamily: MONO,
+          fontSize: token.fontSize,
+          fontWeight: 600,
+          fill: token.colorText,
+          textAlign: 'center',
+          textBaseline: 'top',
+        },
+      },
+    ],
+  };
 }
 
 function detailCards(summary: HarmonicsSummary): {
@@ -56,27 +169,21 @@ export function HarmonicsReport({
 }: Readonly<HarmonicsReportProps>): ReactNode {
   const { token } = theme.useToken();
   const { resolvedTheme: mode } = useTheme();
-
-  if (!summary) {
-    return (
-      <Typography.Text type="secondary">
-        没有检测到稳定的浊音谐波（需要持续发声的片段）。
-      </Typography.Text>
-    );
-  }
-  const finite = summary.harmonicsDb.filter(
-    (value): value is number => value !== null,
+  const spec = useMemo(
+    () =>
+      summary && summary.harmonicsDb.some((value) => value !== null)
+        ? buildHarmonicsSpec(summary, mode, token)
+        : null,
+    [summary, mode, token],
   );
-  if (finite.length === 0) {
+
+  if (!summary || !spec) {
     return (
       <Typography.Text type="secondary">
         没有检测到稳定的浊音谐波（需要持续发声的片段）。
       </Typography.Text>
     );
   }
-  const max = Math.max(...finite);
-  const min = Math.min(...finite);
-  const span = Math.max(max - min, 1);
   const quadrant = summary.quadrant;
   const dot =
     quadrant && summary.tilt !== null
@@ -88,53 +195,11 @@ export function HarmonicsReport({
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        className="flex items-end gap-3"
-        style={{ height: 196 }}
-        role="img"
-        aria-label="H1 到 H5 谐波电平柱状图"
-      >
-        {HARMONIC_LABELS.map((label, index) => {
-          const value = summary.harmonicsDb[index];
-          const height =
-            value === null ? 0 : 18 + Math.round(((value - min) / span) * 110);
-          return (
-            <div
-              key={label}
-              className="flex flex-1 flex-col items-center justify-end gap-1"
-            >
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: token.fontSizeSM,
-                  color: token.colorTextSecondary,
-                }}
-              >
-                {value === null ? '—' : value.toFixed(1)}
-              </span>
-              <div
-                style={{
-                  width: '100%',
-                  maxWidth: 44,
-                  height,
-                  borderRadius: token.borderRadiusLG,
-                  background: catColor(BAR_CATS[index], mode),
-                  opacity: value === null ? 0.25 : 1,
-                }}
-              />
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: token.fontSize,
-                  fontWeight: 600,
-                }}
-              >
-                {label}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      <G2Chart
+        spec={spec}
+        ariaLabel="H1 到 H5 谐波电平柱状图"
+        height={CHART_HEIGHT}
+      />
 
       <div className="flex flex-col gap-2">
         {detailCards(summary).map((card) => (

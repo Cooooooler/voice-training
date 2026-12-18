@@ -1,7 +1,13 @@
-import Heatmap, { type HeatColumn } from '@/components/Heatmap';
-import { HEAT } from '@/theme';
+import Heatmap, {
+  buildHeatmapSpec,
+  type HeatColumn,
+  type HeatmapDatum,
+} from '@/components/Heatmap';
+import { buildAntdTheme, HEAT, ThemeProvider, type ColorMode } from '@/theme';
+import type { G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import { theme } from 'antd';
 import { describe, expect, it } from 'vitest';
 
 const COLUMNS: HeatColumn[] = [
@@ -57,6 +63,34 @@ const COLUMNS: HeatColumn[] = [
   },
 ];
 
+interface SpecMark {
+  type: string;
+  animate: boolean;
+  encode: Record<string, string>;
+  scale: Record<string, { type: string; domain: unknown[]; padding: number }>;
+  style: Record<string, unknown>;
+  axis: { x: Record<string, unknown>; y: false };
+  tooltip: {
+    title: { field: string };
+    items: Array<(d: HeatmapDatum) => { name: string; value: string }>;
+  };
+}
+
+interface SpecView {
+  type: string;
+  theme: Record<string, unknown>;
+  data: HeatmapDatum[];
+  children: SpecMark[];
+}
+
+function viewOf(spec: G2Spec): SpecView {
+  return spec as unknown as SpecView;
+}
+
+function paletteOf(mode: ColorMode): ReturnType<typeof theme.getDesignToken> {
+  return theme.getDesignToken(buildAntdTheme(mode));
+}
+
 function normColor(value: string): string {
   const probe = document.createElement('span');
   probe.style.color = value;
@@ -64,68 +98,227 @@ function normColor(value: string): string {
   return normalized === 'transparent' ? 'rgba(0, 0, 0, 0)' : normalized;
 }
 
-function cell(label: string): HTMLElement {
-  return screen.getByRole('img', { name: label });
+function host(): HTMLElement {
+  return screen.getByRole('img', { name: '12 周打卡热力图' });
 }
 
-describe('Heatmap', () => {
-  it('renders week labels, cells and title date done/total', () => {
-    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
+function cellPaths(chart: HTMLElement): SVGPathElement[] {
+  return Array.from(chart.querySelectorAll<SVGPathElement>('path.element'));
+}
 
-    expect(screen.getByText('W1')).toBeInTheDocument();
-    expect(screen.getByText('W2')).toBeInTheDocument();
+function hasFill(chart: HTMLElement, color: string): boolean {
+  return cellPaths(chart).some(
+    (path) => normColor(path.getAttribute('fill') ?? '') === normColor(color),
+  );
+}
 
-    const partial = cell('2026-01-05 1/2');
-    const fullToday = cell('2026-01-06 2/2');
-    const empty = cell('2026-01-07 0/2');
-    expect(partial).toHaveAttribute('title', '2026-01-05 1/2');
-    expect(fullToday).toHaveAttribute('title', '2026-01-06 2/2');
-    expect(empty).toHaveAttribute('title', '2026-01-07 0/2');
-
-    const week1 = screen.getByRole('group', { name: '第 1 周' });
-    const cells = within(week1).getAllByRole('img');
-    expect(cells).toHaveLength(4);
-    const off = cells[3];
-    expect(off).toHaveAccessibleName('非训练日');
-    expect(off).not.toHaveAttribute('title');
-  });
-
-  it('distinguishes today/partial/full/empty/off styles', () => {
-    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
+describe('buildHeatmapSpec', () => {
+  it('maps columns to week/row cell data with status colors and tooltip', () => {
+    const token = paletteOf('light');
+    const view = viewOf(buildHeatmapSpec(COLUMNS, 'light', token));
     const heat = HEAT.light;
 
-    const partial = cell('2026-01-05 1/2');
-    const partialStyle = getComputedStyle(partial);
-    expect(normColor(partialStyle.backgroundColor)).toBe(
-      normColor(heat.partial),
+    expect(view.type).toBe('view');
+    expect(view.theme).toMatchObject({
+      type: 'classic',
+      axis: { labelFill: token.colorTextTertiary },
+    });
+    expect(view.data.map((d) => [d.weekLabel, d.row, d.date, d.label])).toEqual(
+      [
+        ['W1', 0, '2026-01-05', '2026-01-05 1/2'],
+        ['W1', 1, '2026-01-06', '2026-01-06 2/2'],
+        ['W1', 2, '2026-01-07', '2026-01-07 0/2'],
+        ['W1', 3, null, '非训练日'],
+        ['W2', 0, '2026-01-12', '2026-01-12 0/3'],
+      ],
     );
-    expect(partialStyle.outlineStyle).toBe('none');
 
-    const fullToday = cell('2026-01-06 2/2');
-    const fullStyle = getComputedStyle(fullToday);
-    expect(normColor(fullStyle.backgroundColor)).toBe(normColor(heat.full));
-    expect(fullStyle.outlineStyle).toBe('solid');
-    expect(fullStyle.outlineWidth).toBe('2px');
-    expect(fullStyle.outlineOffset).toBe('1px');
-    expect(normColor(fullStyle.outlineColor)).toBe(normColor(heat.today));
+    const [partial, fullToday, empty, off, week2Empty] = view.data;
+    expect(partial).toMatchObject({
+      fill: heat.partial,
+      stroke: heat.partial,
+      lineWidth: 1,
+      lineDash: [],
+    });
+    expect(fullToday).toMatchObject({
+      fill: heat.full,
+      stroke: heat.today,
+      lineWidth: 2,
+      lineDash: [],
+    });
+    expect(empty).toMatchObject({
+      fill: heat.empty,
+      stroke: token.colorBorderSecondary,
+      lineWidth: 1,
+      lineDash: [],
+    });
+    expect(off).toMatchObject({
+      fill: heat.off,
+      stroke: token.colorBorderSecondary,
+      lineWidth: 1,
+      lineDash: [4, 4],
+    });
+    expect(week2Empty).toMatchObject({
+      fill: heat.empty,
+      stroke: token.colorBorderSecondary,
+      lineWidth: 1,
+      lineDash: [],
+    });
 
-    const empty = cell('2026-01-07 0/2');
-    const emptyStyle = getComputedStyle(empty);
-    expect(normColor(emptyStyle.backgroundColor)).toBe(normColor(heat.empty));
-    expect(emptyStyle.borderStyle).toBe('solid');
-    expect(emptyStyle.outlineStyle).toBe('none');
+    const mark = view.children[0];
+    expect(mark.type).toBe('cell');
+    expect(mark.animate).toBe(false);
+    expect(mark.encode).toEqual({ x: 'weekLabel', y: 'row' });
+    expect(mark.scale.x).toMatchObject({
+      type: 'band',
+      domain: ['W1', 'W2'],
+      padding: 0,
+    });
+    expect(mark.scale.y).toMatchObject({
+      type: 'band',
+      domain: [0, 1, 2, 3],
+      padding: 0,
+    });
+    expect(mark.style.radius).toBe(5);
+    expect(mark.style.inset).toBe(2.5);
+    expect(mark.axis.x).toMatchObject({
+      position: 'top',
+      title: null,
+      line: false,
+      tick: false,
+      grid: false,
+    });
+    expect(mark.axis.y).toBe(false);
+    expect(mark.tooltip.title).toEqual({ field: 'label' });
+    // 必须是函数项：G2 的 cell tooltip 仅在存在自定义项时跳过 encode 的 x/y 回落
+    expect(mark.tooltip.items).toHaveLength(1);
+    const tooltipItem = mark.tooltip.items[0];
+    expect(typeof tooltipItem).toBe('function');
+    expect(tooltipItem(view.data[0])).toEqual({
+      name: '周次',
+      value: 'W1',
+    });
+    expect(tooltipItem(view.data[4])).toEqual({
+      name: '周次',
+      value: 'W2',
+    });
+  });
+
+  it('uses the dark palette and classicDark theme in dark mode', () => {
+    const token = paletteOf('dark');
+    const view = viewOf(buildHeatmapSpec(COLUMNS, 'dark', token));
+    const [partial, fullToday] = view.data;
+
+    expect(view.theme).toMatchObject({
+      type: 'classicDark',
+      label: { fill: token.colorTextSecondary },
+    });
+    expect(partial).toMatchObject({
+      fill: HEAT.dark.partial,
+      stroke: HEAT.dark.partial,
+    });
+    expect(fullToday).toMatchObject({
+      fill: HEAT.dark.full,
+      stroke: HEAT.dark.today,
+    });
+  });
+
+  it('produces empty scales and data for empty columns or empty cell lists', () => {
+    const token = paletteOf('light');
+    const empty = viewOf(buildHeatmapSpec([], 'light', token));
+    expect(empty.data).toEqual([]);
+    expect(empty.children[0].scale.x.domain).toEqual([]);
+    expect(empty.children[0].scale.y.domain).toEqual([]);
+
+    const noCells = viewOf(
+      buildHeatmapSpec([{ week: 3, cells: [] }], 'light', token),
+    );
+    expect(noCells.data).toEqual([]);
+    expect(noCells.children[0].scale.x.domain).toEqual(['W3']);
+    expect(noCells.children[0].scale.y.domain).toEqual([]);
+  });
+});
+
+describe('Heatmap', () => {
+  it('renders G2 week labels and keeps per-cell accessible names', async () => {
+    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
+    const chart = host();
+
+    expect(chart).toHaveStyle({ width: '100%', aspectRatio: '2 / 4.55' });
+    expect(chart.style.height).toBe('');
+    // progress 页会在 G2 异步渲染完成前同步读取 W 标签，sr-only 列表先兜底
+    expect(screen.getAllByText('W1').length).toBeGreaterThanOrEqual(1);
+
+    await waitFor(() => {
+      expect(within(chart).getByText('W1')).toBeInTheDocument();
+      expect(within(chart).getByText('W2')).toBeInTheDocument();
+    });
 
     const week1 = screen.getByRole('group', { name: '第 1 周' });
-    const off = within(week1).getByRole('img', { name: '非训练日' });
-    const offStyle = getComputedStyle(off);
-    expect(offStyle.borderStyle).toBe('dashed');
-    expect(normColor(offStyle.backgroundColor)).toBe(normColor(heat.off));
-    expect(offStyle.outlineStyle).toBe('none');
+    expect(
+      within(week1)
+        .getAllByRole('img')
+        .map((cell) => cell.getAttribute('aria-label')),
+    ).toEqual([
+      '2026-01-05 1/2',
+      '2026-01-06 2/2',
+      '2026-01-07 0/2',
+      '非训练日',
+    ]);
+    const week2 = screen.getByRole('group', { name: '第 2 周' });
+    expect(
+      within(week2).getByRole('img', { name: '2026-01-12 0/3' }),
+    ).toBeInTheDocument();
+  });
 
-    const colors = [partial, fullToday, empty].map(
-      (el) => getComputedStyle(el).backgroundColor,
+  it('paints partial, full/today, empty and off cells in the rendered SVG', async () => {
+    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
+    const chart = host();
+    const token = paletteOf('light');
+    const heat = HEAT.light;
+
+    await waitFor(() => expect(cellPaths(chart)).toHaveLength(5));
+
+    const paths = cellPaths(chart);
+    const withFill = (color: string) =>
+      paths.filter(
+        (path) =>
+          normColor(path.getAttribute('fill') ?? '') === normColor(color),
+      );
+
+    const partial = withFill(heat.partial);
+    expect(partial).toHaveLength(1);
+    expect(normColor(partial[0].getAttribute('stroke') ?? '')).toBe(
+      normColor(heat.partial),
     );
-    expect(new Set(colors).size).toBe(3);
+    expect(partial[0].getAttribute('stroke-width')).toBe('1');
+    expect(partial[0].getAttribute('stroke-dasharray')).toBe('');
+
+    const fullToday = withFill(heat.full);
+    expect(fullToday).toHaveLength(1);
+    expect(normColor(fullToday[0].getAttribute('stroke') ?? '')).toBe(
+      normColor(heat.today),
+    );
+    expect(fullToday[0].getAttribute('stroke-width')).toBe('2');
+    expect(fullToday[0].getAttribute('stroke-dasharray')).toBe('');
+
+    const empty = withFill(heat.empty);
+    expect(empty).toHaveLength(2);
+    for (const path of empty) {
+      expect(normColor(path.getAttribute('stroke') ?? '')).toBe(
+        normColor(token.colorBorderSecondary),
+      );
+      expect(path.getAttribute('stroke-width')).toBe('1');
+      expect(path.getAttribute('stroke-dasharray')).toBe('');
+    }
+
+    const off = withFill(heat.off);
+    expect(off).toHaveLength(1);
+    expect(normColor(off[0].getAttribute('stroke') ?? '')).toBe(
+      normColor(token.colorBorderSecondary),
+    );
+    expect(off[0].getAttribute('stroke-width')).toBe('1');
+    expect(off[0].getAttribute('stroke-dasharray')).toBe('4,4');
   });
 
   it('renders the four legend items with matching swatches', () => {
@@ -140,8 +333,8 @@ describe('Heatmap', () => {
     ];
     for (const [label, color] of expected) {
       const text = screen.getByText(label);
-      const item = text.parentElement;
-      const swatch = item?.firstElementChild as HTMLElement | null;
+      const swatch = text.parentElement
+        ?.firstElementChild as HTMLElement | null;
       expect(swatch).not.toBeNull();
       expect(
         normColor(getComputedStyle(swatch as HTMLElement).backgroundColor),
@@ -153,13 +346,60 @@ describe('Heatmap', () => {
     expect(getComputedStyle(offSwatch).borderStyle).toBe('dashed');
   });
 
-  it('does not crash with empty columns and keeps the legend', () => {
+  it('does not crash with empty columns and keeps the legend', async () => {
     renderPage(<Heatmap columns={[]} mode="light" />);
-    expect(screen.queryByText(/^W\d+$/)).toBeNull();
-    expect(screen.queryAllByRole('img')).toHaveLength(0);
+    const chart = host();
+
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(chart.style.aspectRatio).toBe('1 / 1.55');
     expect(screen.getByText('未做')).toBeInTheDocument();
     expect(screen.getByText('部分')).toBeInTheDocument();
     expect(screen.getByText('完成')).toBeInTheDocument();
     expect(screen.getByText('非训练日')).toBeInTheDocument();
+
+    await waitFor(() => expect(chart.querySelector('svg')).not.toBeNull());
+    expect(cellPaths(chart)).toHaveLength(0);
+    expect(within(chart).queryByText(/^W\d+$/)).toBeNull();
+  });
+
+  it('rebuilds colors and cells when columns or mode change', async () => {
+    const view = renderPage(<Heatmap columns={COLUMNS} mode="light" />);
+    const chart = host();
+    await waitFor(() => expect(cellPaths(chart)).toHaveLength(5));
+    await waitFor(() => expect(hasFill(chart, HEAT.light.full)).toBe(true));
+
+    const next: HeatColumn[] = [
+      {
+        week: 3,
+        cells: [
+          {
+            id: '3-0',
+            date: '2026-01-19',
+            done: 2,
+            total: 2,
+            ratio: 1,
+            today: false,
+          },
+        ],
+      },
+    ];
+    view.rerender(
+      <ThemeProvider>
+        <Heatmap columns={next} mode="dark" />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(within(chart).getByText('W3')).toBeInTheDocument();
+      expect(within(chart).queryByText('W1')).toBeNull();
+    });
+    await waitFor(() => expect(cellPaths(chart)).toHaveLength(1));
+    await waitFor(() => expect(hasFill(chart, HEAT.dark.full)).toBe(true));
+    expect(hasFill(chart, HEAT.light.full)).toBe(false);
+    expect(
+      screen.getByRole('img', { name: '2026-01-19 2/2' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '第 1 周' })).toBeNull();
   });
 });

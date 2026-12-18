@@ -1,6 +1,8 @@
+import { G2Chart } from '@/components/charts/G2Chart';
+import { buildG2Theme, HEAT, type ColorMode, type G2Palette } from '@/theme';
+import type { G2Spec } from '@antv/g2';
 import { theme } from 'antd';
-import type { CSSProperties, ReactNode } from 'react';
-import { HEAT, type ColorMode } from '../theme';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 
 /** 一格：date 为 null 表示非训练日（缺格） */
 export interface HeatCell {
@@ -18,12 +20,111 @@ export interface HeatColumn {
   cells: HeatCell[];
 }
 
+/** G2 数据行：颜色与描边在构建 spec 时算好，style 回调只取字段 */
+export interface HeatmapDatum {
+  weekLabel: string;
+  row: number;
+  date: string | null;
+  label: string;
+  fill: string;
+  stroke: string;
+  lineWidth: number;
+  lineDash: number[];
+}
+
 const R = 5;
 
 function fillOf(heat: (typeof HEAT)[ColorMode], ratio: number): string {
   if (ratio >= 1) return heat.full;
   if (ratio > 0) return heat.partial;
   return heat.empty;
+}
+
+function cellLabel(cell: HeatCell): string {
+  return cell.date
+    ? cell.date + ' ' + cell.done + '/' + cell.total
+    : '非训练日';
+}
+
+export function buildHeatmapSpec(
+  columns: HeatColumn[],
+  mode: ColorMode,
+  palette: G2Palette,
+): G2Spec {
+  const heat = HEAT[mode];
+  const rowCount = columns.reduce(
+    (max, col) => Math.max(max, col.cells.length),
+    0,
+  );
+  const data: HeatmapDatum[] = columns.flatMap((col) =>
+    col.cells.map((cell, row) => {
+      const fill = cell.date ? fillOf(heat, cell.ratio) : heat.off;
+      const stroke = !cell.date
+        ? palette.colorBorderSecondary
+        : cell.today
+          ? heat.today
+          : cell.ratio > 0
+            ? fill
+            : palette.colorBorderSecondary;
+      return {
+        weekLabel: 'W' + col.week,
+        row,
+        date: cell.date,
+        label: cellLabel(cell),
+        fill,
+        stroke,
+        lineWidth: cell.date && cell.today ? 2 : 1,
+        lineDash: cell.date ? [] : [4, 4],
+      };
+    }),
+  );
+  return {
+    type: 'view',
+    theme: buildG2Theme(mode, palette),
+    data,
+    children: [
+      {
+        type: 'cell',
+        animate: false,
+        encode: { x: 'weekLabel', y: 'row' },
+        scale: {
+          x: {
+            type: 'band',
+            domain: columns.map((col) => 'W' + col.week),
+            padding: 0,
+          },
+          y: {
+            type: 'band',
+            domain: Array.from({ length: rowCount }, (_, row) => row),
+            padding: 0,
+          },
+        },
+        style: {
+          fill: (d: HeatmapDatum) => d.fill,
+          stroke: (d: HeatmapDatum) => d.stroke,
+          lineWidth: (d: HeatmapDatum) => d.lineWidth,
+          lineDash: (d: HeatmapDatum) => d.lineDash,
+          radius: R,
+          inset: 2.5,
+        },
+        axis: {
+          x: {
+            position: 'top',
+            title: null,
+            line: false,
+            tick: false,
+            grid: false,
+          },
+          y: false,
+        },
+        tooltip: {
+          title: { field: 'label' },
+          // cell mark 的默认 tooltip 会回落到 encode 的 x/y 字段，必须用函数项走自定义分支
+          items: [(d: HeatmapDatum) => ({ name: '周次', value: d.weekLabel })],
+        },
+      },
+    ],
+  };
 }
 
 export default function Heatmap({
@@ -35,33 +136,18 @@ export default function Heatmap({
 }>): ReactNode {
   const { token } = theme.useToken();
   const heat = HEAT[mode];
+  const spec = useMemo(
+    () => buildHeatmapSpec(columns, mode, token),
+    [columns, mode, token],
+  );
 
-  const cellStyle = (cell: HeatCell): CSSProperties => {
-    const base: CSSProperties = {
-      aspectRatio: '1 / 1',
-      borderRadius: R,
-      boxSizing: 'border-box',
-    };
-    if (!cell.date) {
-      return {
-        ...base,
-        background: heat.off,
-        border: '1px dashed ' + token.colorBorderSecondary,
-      };
-    }
-    const fill = fillOf(heat, cell.ratio);
-    const style: CSSProperties = {
-      ...base,
-      background: fill,
-      border:
-        '1px solid ' + (cell.ratio > 0 ? fill : token.colorBorderSecondary),
-    };
-    if (cell.today) {
-      style.outline = '2px solid ' + heat.today;
-      style.outlineOffset = 1;
-    }
-    return style;
-  };
+  const cols = Math.max(1, columns.length);
+  const rows = Math.max(
+    1,
+    columns.reduce((max, col) => Math.max(max, col.cells.length), 0),
+  );
+  // 顶部周标签与底部留白占高度，多留半行让 12×7 的格子仍接近方形
+  const aspectRatio = cols + ' / ' + (rows + 0.55);
 
   const legend: { label: string; swatch: CSSProperties }[] = [
     {
@@ -90,46 +176,22 @@ export default function Heatmap({
 
   return (
     <div>
-      <div
-        className="grid gap-[5px]"
-        style={{
-          gridTemplateColumns:
-            'repeat(' + Math.max(1, columns.length) + ', minmax(0, 1fr))',
-        }}
-      >
+      <G2Chart
+        spec={spec}
+        ariaLabel="12 周打卡热力图"
+        style={{ aspectRatio }}
+      />
+      <div className="sr-only">
         {columns.map((col) => (
           <div
             key={col.week}
-            className="flex min-w-0 flex-col gap-[5px]"
             role="group"
             aria-label={'第 ' + col.week + ' 周'}
           >
-            <div
-              className="text-center"
-              style={{
-                fontSize: 10,
-                lineHeight: '14px',
-                color: token.colorTextTertiary,
-              }}
-            >
-              W{col.week}
-            </div>
-            {col.cells.map((cell) => {
-              // 格子是纯视觉元素：把日期与完成度做成可访问名称，读屏与测试都不必依赖样式类
-              const label = cell.date
-                ? cell.date + ' ' + cell.done + '/' + cell.total
-                : '非训练日';
-              return (
-                <div
-                  key={cell.id}
-                  className="w-full"
-                  style={cellStyle(cell)}
-                  role="img"
-                  aria-label={label}
-                  title={cell.date ? label : undefined}
-                />
-              );
-            })}
+            <span>W{col.week}</span>
+            {col.cells.map((cell) => (
+              <span key={cell.id} role="img" aria-label={cellLabel(cell)} />
+            ))}
           </div>
         ))}
       </div>

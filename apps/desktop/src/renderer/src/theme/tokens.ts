@@ -26,12 +26,16 @@ export const PAGE_VARS: Record<ColorMode, Record<string, string>> = {
     '--vt-accent': '#5b5bd6',
     '--vt-accent-soft': '#ececfb',
     '--vt-page-bg': '#f6f5f7',
+    '--vt-scrollbar-thumb': '#d3cfdc',
+    '--vt-scrollbar-thumb-hover': '#b5b0c3',
   },
   dark: {
     '--vt-line': '#2c2a35',
     '--vt-accent': '#8f8ff0',
     '--vt-accent-soft': '#2a2840',
     '--vt-page-bg': '#141319',
+    '--vt-scrollbar-thumb': '#3a3747',
+    '--vt-scrollbar-thumb-hover': '#55516b',
   },
 };
 

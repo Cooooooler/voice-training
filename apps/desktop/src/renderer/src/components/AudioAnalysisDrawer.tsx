@@ -1,7 +1,10 @@
 import { analyzeRecording } from '@/lib/audio-analysis';
+import { buildG2Theme, useTheme, type G2Palette } from '@/theme';
+import type { G2Spec } from '@antv/g2';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { Alert, Drawer, Spin, theme, Typography } from 'antd';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { G2Chart } from './charts/G2Chart';
 import { HarmonicsReport } from './HarmonicsReport';
 import { SpectrogramView } from './SpectrogramView';
 
@@ -61,48 +64,74 @@ function SpectrumChart({
   series: VoiceAnalysisResult['spectrum'];
 }>): ReactNode {
   const { token } = theme.useToken();
-  if (series.freqsHz.length === 0) {
+  const { resolvedTheme } = useTheme();
+  const spec = useMemo(
+    () =>
+      series.freqsHz.length === 0
+        ? null
+        : buildSpectrumSpec(series, resolvedTheme, token),
+    [series, resolvedTheme, token],
+  );
+  if (spec === null) {
     return (
       <Typography.Text type="secondary">
         没有可用的频谱数据（需要浊音片段）。
       </Typography.Text>
     );
   }
-  const width = 600;
-  const height = 140;
-  const values = series.magnitudeDb;
-  const max = Math.max(...values);
-  const min = max - 80;
-  const span = max - min || 1;
-  const path = values
-    .map((db, index) => {
-      const x = (index / Math.max(values.length - 1, 1)) * width;
-      const clamped = Math.min(max, Math.max(min, db));
-      const y = height - ((clamped - min) / span) * height;
-      return (index === 0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1);
-    })
-    .join(' ');
   const lastHz = series.freqsHz[series.freqsHz.length - 1];
   return (
     <div className="flex flex-col gap-1">
-      <svg
-        viewBox={'0 0 ' + width + ' ' + height}
-        className="w-full"
-        role="img"
-        aria-label="平均频谱图"
-      >
-        <path
-          d={path}
-          fill="none"
-          stroke={token.colorPrimary}
-          strokeWidth={1.5}
-        />
-      </svg>
+      <G2Chart spec={spec} ariaLabel="平均频谱图" height={140} />
       <Typography.Text type="secondary">
         浊音帧平均幅度谱 · 0–{Math.round(lastHz)} Hz
       </Typography.Text>
     </div>
   );
+}
+
+type SpectrumSeries = VoiceAnalysisResult['spectrum'];
+type SpectrumPalette = G2Palette & { colorPrimary: string };
+
+export function buildSpectrumSpec(
+  series: SpectrumSeries,
+  mode: Parameters<typeof buildG2Theme>[0],
+  token: SpectrumPalette,
+): G2Spec {
+  const max = Math.max(...series.magnitudeDb);
+  const min = max - 80;
+  const data = series.freqsHz.map((freq, index) => ({
+    freq,
+    db: Math.min(max, Math.max(min, series.magnitudeDb[index])),
+  }));
+  const mark =
+    data.length === 1
+      ? {
+          type: 'point' as const,
+          data,
+          encode: {
+            x: 'freq',
+            y: 'db',
+            shape: { type: 'constant' as const, value: 'point' },
+          },
+          style: { fill: token.colorPrimary, stroke: token.colorPrimary },
+        }
+      : {
+          type: 'line' as const,
+          data,
+          encode: { x: 'freq', y: 'db' },
+          style: { stroke: token.colorPrimary, lineWidth: 1.5 },
+        };
+  return {
+    type: 'view',
+    theme: buildG2Theme(mode, token),
+    padding: 2,
+    axis: false,
+    legend: false,
+    tooltip: false,
+    scale: { y: { domain: [min, max] } },
+    children: [mark],
+  };
 }
 
 function AnalysisReport({

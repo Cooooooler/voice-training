@@ -1,7 +1,10 @@
-import { AudioAnalysisDrawer } from '@/components/AudioAnalysisDrawer';
-import { ThemeProvider } from '@/theme';
+import {
+  AudioAnalysisDrawer,
+  buildSpectrumSpec,
+} from '@/components/AudioAnalysisDrawer';
+import { buildG2Theme, ThemeProvider, type G2Palette } from '@/theme';
 import { renderPage } from '@test/support/utils';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -119,7 +122,13 @@ describe('AudioAnalysisDrawer', () => {
     expect(screen.getByTestId('spectrogram-view')).toHaveTextContent(
       'blob:audio',
     );
-    expect(screen.getByRole('img', { name: '平均频谱图' })).toBeInTheDocument();
+    const spectrumChart = await screen.findByRole('img', {
+      name: '平均频谱图',
+    });
+    await waitFor(() => {
+      expect(spectrumChart.querySelector('svg')).not.toBeNull();
+    });
+    expect(spectrumChart.querySelector('polyline')).toBeNull();
     expect(screen.getByText(/0–219 Hz/)).toBeInTheDocument();
   });
 
@@ -198,6 +207,13 @@ describe('AudioAnalysisDrawer', () => {
     expect(
       await screen.findByRole('img', { name: '平均频谱图' }),
     ).toBeInTheDocument();
+    const spectrumChart = screen.getByRole('img', { name: '平均频谱图' });
+    await waitFor(() => {
+      expect(spectrumChart.querySelector('svg')).not.toBeNull();
+    });
+    expect(
+      spectrumChart.querySelectorAll('path, circle').length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText(/0–100 Hz/)).toBeInTheDocument();
   });
 
@@ -243,5 +259,80 @@ describe('AudioAnalysisDrawer', () => {
       await second.promise;
     });
     expect(await screen.findByText('246 Hz')).toBeInTheDocument();
+  });
+});
+
+const palette: G2Palette & { colorPrimary: string } = {
+  colorPrimary: 'var(--color-primary)',
+  fontFamily: 'sans-serif',
+  colorText: 'var(--color-text)',
+  colorTextSecondary: 'var(--color-text-secondary)',
+  colorTextTertiary: 'var(--color-text-tertiary)',
+  colorBorder: 'var(--color-border)',
+  colorBorderSecondary: 'var(--color-border-secondary)',
+};
+
+describe('buildSpectrumSpec', () => {
+  it('把幅度夹到 max−80..max 的窗口并隐藏坐标轴、图例与提示', () => {
+    const spec = buildSpectrumSpec(
+      {
+        freqsHz: [100, 200, 300, 400],
+        magnitudeDb: [-200, -30, -60, -10],
+      },
+      'light',
+      palette,
+    );
+    expect(spec).toMatchObject({
+      type: 'view',
+      theme: buildG2Theme('light', palette),
+      axis: false,
+      legend: false,
+      tooltip: false,
+      scale: { y: { domain: [-90, -10] } },
+      children: [
+        {
+          type: 'line',
+          data: [
+            { freq: 100, db: -90 },
+            { freq: 200, db: -30 },
+            { freq: 300, db: -60 },
+            { freq: 400, db: -10 },
+          ],
+          encode: { x: 'freq', y: 'db' },
+          style: { stroke: palette.colorPrimary, lineWidth: 1.5 },
+        },
+      ],
+    });
+  });
+
+  it('单点数据改用实心 point mark，并沿用深色主题', () => {
+    const spec = buildSpectrumSpec(
+      { freqsHz: [100], magnitudeDb: [-30] },
+      'dark',
+      palette,
+    );
+    expect(spec).toMatchObject({
+      type: 'view',
+      theme: buildG2Theme('dark', palette),
+      axis: false,
+      legend: false,
+      tooltip: false,
+      scale: { y: { domain: [-110, -30] } },
+      children: [
+        {
+          type: 'point',
+          data: [{ freq: 100, db: -30 }],
+          encode: {
+            x: 'freq',
+            y: 'db',
+            shape: { type: 'constant', value: 'point' },
+          },
+          style: {
+            fill: palette.colorPrimary,
+            stroke: palette.colorPrimary,
+          },
+        },
+      ],
+    });
   });
 });
