@@ -7,9 +7,21 @@ export type { ThemeContextValue, ThemeMode } from './ThemeProvider';
 export {
   CAT_DARK,
   FONT_MONO,
+  HARMONICS_PALETTE,
   HEAT,
   PAGE_VARS,
+  PITCH_PALETTE,
+  SPECTROGRAM_PALETTE,
+  SPECTRUM_PALETTE,
+  VOLUME_PALETTE,
   buildAntdTheme,
   catColor,
 } from './tokens';
-export type { ColorMode } from './tokens';
+export type {
+  ColorMode,
+  HarmonicsPalette,
+  PitchPalette,
+  SpectrogramPalette,
+  SpectrumPalette,
+  VolumePalette,
+} from './tokens';

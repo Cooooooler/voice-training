@@ -15,7 +15,7 @@
 | 共享原语 | `components/ui/` | 无业务语义的组合积木：`Metric`、`Section`、`Meter`、`LoadingState` |
 | 图表挂载点 | `components/charts/G2Chart.tsx` | 唯一 AntV G2 挂载点；`figure` + `aria-label`，props 透传原生 figure 属性 |
 | 工具 | `lib/cn.ts` | `cn(...inputs)` = clsx + tailwind-merge，合并条件类名并解析 Tailwind 冲突 |
-| 字体/颜色 token | `theme/` | `FONT_MONO`、`catColor`、`HEAT`、`PAGE_VARS`、antd token；业务组件不写十六进制 |
+| 字体/颜色 token | `theme/` | `FONT_MONO`、`catColor`、`HEAT`、`PITCH_PALETTE`、`HARMONICS_PALETTE`、`VOLUME_PALETTE`、`SPECTRUM_PALETTE`、`PAGE_VARS`、antd token；业务组件不写十六进制 |
 | 业务组件 | `components/*.tsx` + 同名子目录 | 组合原语；子目录放仅该组件使用的部件（如 `exercise/`、`heatmap/`、`harmonics/`、`analysis/`） |
 | 页面局部组件 | `pages/today/`、`pages/realtime/`、`pages/record/` | 只服务单个页面；页面文件只保留订阅、状态与组装 |
 
@@ -107,7 +107,7 @@
 - `value: number | null`：0–100 百分比，越界自动钳制；`orientation: 'horizontal' | 'vertical'`（默认横向；纵向柱形用于谐波）；`fill` 默认 `colorPrimary`；`track` 不传则不画轨道。
 - `radius` 默认 6（纵向谐波传入 8 保持原有圆角）；`live` 开启 120ms 尺寸过渡（遵守全局 reduced-motion 降级）。
 - `marker`（0–100）在横向轨道上画 2px 峰值参考线，颜色由 `markerColor` 指定（默认 `colorTextSecondary`）。
-- 使用位置：实时页音高/谐波/音量、录音页实时音高条。
+  - 使用位置：录音页实时音高条。
 
 ### LoadingState
 
@@ -133,7 +133,7 @@
 | `SpectrogramView.tsx` | 波形/声谱图容器改为 `<figure className="m-0" aria-label>`；wavesurfer 生命周期与 props 不变 |
 | `HarmonicsReport.tsx` | 拆为 `harmonics/spec.ts`、`HarmonicsChart`、`HarmonicDetailCards`、`HarmonicsQuadrant`；原导出（`buildHarmonicsSpec`、`formatSignedDb`、类型与组件）重导出；象限图 `<title>/<desc>/aria-describedby` |
 | `AudioAnalysisDrawer.tsx` | 拆为 `analysis/spectrum.ts`（`buildSpectrumSpec`）、`SpectrumChart`、`AnalysisReport`；`Metric`/`Section` 接入；加载态 `role=status` + `aria-live=polite` |
-| `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；接入 `Metric`/`Meter`/`FONT_MONO` |
+| `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；接入 `Metric`/`FONT_MONO`；音高面板为 50–450 Hz 音区色带 + 约 10 秒滚动轨迹图（`PITCH_PALETTE`）；谐波面板为 H1–H5 电平柱图 + 发声象限 + 结论横幅 + 摘要（保留最近一次浊音帧结果到下次检测，`HARMONICS_PALETTE`）；音量面板为 10–100 dB 相对刻度 + 最近约 10 秒滚动 RMS 轨迹图（`VOLUME_PALETTE`），保留当前 RMS/峰值读数；频谱面板为 0–4 kHz ERB 感知频率轴 + 0–100 dB 相对刻度（幅度 dB + 100），浅蓝填充为逐频点峰值保持包络（每帧衰减 0.5 dB，频带膨胀 + 滑动平均平滑），红线为当前帧频谱，红点与「Hz」标签标记当前基频（`SPECTRUM_PALETTE`）；声谱面板为 100–3000 Hz ERB 纵轴 + 右侧频率刻度，Canvas 热图以 plasma 色带显示最近约 7 秒的能量（时间横向滚动、最新帧靠右），SVG 叠加红色基频折线与蓝色采样点（`SPECTROGRAM_PALETTE`） |
 | `pages/TodayPage.tsx` | 11 个局部组件与 `findNextAfter`/`daySubTitle` 拆到 `pages/today/`；`LoadingView` 接入 `LoadingState` |
 | `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |
 
