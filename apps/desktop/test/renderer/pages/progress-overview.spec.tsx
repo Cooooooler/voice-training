@@ -160,9 +160,7 @@ describe('ProgressPage', () => {
     expect(statText('练习项完成')).toBe('练习项完成0/' + totalItems);
     expect(statText('累计训练分钟')).toBe('累计训练分钟0');
     expect(statText('当前连续天数')).toBe('当前连续天数0');
-    expect(
-      screen.getByRole('img', { name: `${today} 0/${n}` }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(`${today} 0/${n}`)).toBeInTheDocument();
 
     act(() => {
       markAll(day);
@@ -174,9 +172,7 @@ describe('ProgressPage', () => {
     expect(statText('练习项完成')).toBe('练习项完成' + n + '/' + totalItems);
     expect(statText('累计训练分钟')).toBe('累计训练分钟' + minutes);
     expect(statText('当前连续天数')).toBe('当前连续天数1');
-    expect(
-      screen.getByRole('img', { name: `${today} ${n}/${n}` }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(`${today} ${n}/${n}`)).toBeInTheDocument();
     await waitFor(() => expect(vt.state.save).toHaveBeenCalled());
 
     const row = screen.getByText(`${today} · 今天`).closest('tr');

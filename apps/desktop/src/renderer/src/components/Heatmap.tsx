@@ -59,13 +59,12 @@ export function buildHeatmapSpec(
   const data: HeatmapDatum[] = columns.flatMap((col) =>
     col.cells.map((cell, row) => {
       const fill = cell.date ? fillOf(heat, cell.ratio) : heat.off;
-      const stroke = !cell.date
-        ? palette.colorBorderSecondary
-        : cell.today
-          ? heat.today
-          : cell.ratio > 0
-            ? fill
-            : palette.colorBorderSecondary;
+      let stroke = palette.colorBorderSecondary;
+      if (cell.date && cell.today) {
+        stroke = heat.today;
+      } else if (cell.date && cell.ratio > 0) {
+        stroke = fill;
+      }
       return {
         weekLabel: 'W' + col.week,
         row,
@@ -190,7 +189,7 @@ export default function Heatmap({
           >
             <span>W{col.week}</span>
             {col.cells.map((cell) => (
-              <span key={cell.id} role="img" aria-label={cellLabel(cell)} />
+              <span key={cell.id}>{cellLabel(cell)}</span>
             ))}
           </div>
         ))}

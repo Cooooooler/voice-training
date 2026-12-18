@@ -70,6 +70,13 @@ describe('realtime-analysis', () => {
       null,
       null,
     ]);
+    expect(harmonicsFromSpectrum(spectrum, 48000, 2048, Number.NaN)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(harmonicsFromSpectrum([], 48000, 2048, 200)).toEqual([
       null,
       null,

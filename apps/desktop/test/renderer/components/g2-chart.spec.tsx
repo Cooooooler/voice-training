@@ -23,7 +23,7 @@ describe('G2Chart', () => {
     const { container } = renderPage(
       <G2Chart spec={barSpec('H1', -14.3)} ariaLabel="谐波柱图" height={160} />,
     );
-    const host = screen.getByRole('img', { name: '谐波柱图' });
+    const host = screen.getByRole('figure', { name: '谐波柱图' });
     expect(host).toHaveStyle({ height: '160px' });
     await waitFor(() => {
       expect(host.querySelector('svg')).not.toBeNull();
@@ -41,7 +41,7 @@ describe('G2Chart', () => {
       <G2Chart spec={barSpec('H2', -9)} ariaLabel="柱图" height={120} />,
     );
     expect(await screen.findByText('H2')).toBeInTheDocument();
-    const host = screen.getByRole('img', { name: '柱图' });
+    const host = screen.getByRole('figure', { name: '柱图' });
     await waitFor(() => {
       expect(host.querySelector('svg')).not.toBeNull();
     });
@@ -57,7 +57,7 @@ describe('G2Chart', () => {
         style={{ aspectRatio: '12 / 7' }}
       />,
     );
-    const host = screen.getByRole('img', { name: '比例图' });
+    const host = screen.getByRole('figure', { name: '比例图' });
     expect(host.style.aspectRatio).toBe('12 / 7');
     expect(host.style.height).toBe('');
     expect(container).toBeTruthy();

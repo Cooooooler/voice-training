@@ -171,7 +171,7 @@ export function HarmonicsReport({
   const { resolvedTheme: mode } = useTheme();
   const spec = useMemo(
     () =>
-      summary && summary.harmonicsDb.some((value) => value !== null)
+      summary?.harmonicsDb.some((value) => value !== null)
         ? buildHarmonicsSpec(summary, mode, token)
         : null,
     [summary, mode, token],

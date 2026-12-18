@@ -99,7 +99,7 @@ function normColor(value: string): string {
 }
 
 function host(): HTMLElement {
-  return screen.getByRole('img', { name: '12 周打卡热力图' });
+  return screen.getByRole('figure', { name: '12 周打卡热力图' });
 }
 
 function cellPaths(chart: HTMLElement): SVGPathElement[] {
@@ -256,9 +256,9 @@ describe('Heatmap', () => {
 
     const week1 = screen.getByRole('group', { name: '第 1 周' });
     expect(
-      within(week1)
-        .getAllByRole('img')
-        .map((cell) => cell.getAttribute('aria-label')),
+      Array.from(week1.querySelectorAll('span'))
+        .slice(1)
+        .map((cell) => cell.textContent),
     ).toEqual([
       '2026-01-05 1/2',
       '2026-01-06 2/2',
@@ -266,9 +266,7 @@ describe('Heatmap', () => {
       '非训练日',
     ]);
     const week2 = screen.getByRole('group', { name: '第 2 周' });
-    expect(
-      within(week2).getByRole('img', { name: '2026-01-12 0/3' }),
-    ).toBeInTheDocument();
+    expect(within(week2).getByText('2026-01-12 0/3')).toBeInTheDocument();
   });
 
   it('paints partial, full/today, empty and off cells in the rendered SVG', async () => {
@@ -332,7 +330,8 @@ describe('Heatmap', () => {
       ['非训练日', heat.off],
     ];
     for (const [label, color] of expected) {
-      const text = screen.getByText(label);
+      const matches = screen.getAllByText(label);
+      const text = matches[matches.length - 1];
       const swatch = text.parentElement
         ?.firstElementChild as HTMLElement | null;
       expect(swatch).not.toBeNull();
@@ -341,7 +340,8 @@ describe('Heatmap', () => {
       ).toBe(normColor(color));
     }
 
-    const offText = screen.getByText('非训练日');
+    const offMatches = screen.getAllByText('非训练日');
+    const offText = offMatches[offMatches.length - 1];
     const offSwatch = offText.previousElementSibling as HTMLElement;
     expect(getComputedStyle(offSwatch).borderStyle).toBe('dashed');
   });
@@ -351,7 +351,7 @@ describe('Heatmap', () => {
     const chart = host();
 
     expect(screen.queryByRole('group')).toBeNull();
-    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(screen.getAllByRole('figure')).toHaveLength(1);
     expect(chart.style.aspectRatio).toBe('1 / 1.55');
     expect(screen.getByText('未做')).toBeInTheDocument();
     expect(screen.getByText('部分')).toBeInTheDocument();
@@ -397,9 +397,7 @@ describe('Heatmap', () => {
     await waitFor(() => expect(cellPaths(chart)).toHaveLength(1));
     await waitFor(() => expect(hasFill(chart, HEAT.dark.full)).toBe(true));
     expect(hasFill(chart, HEAT.light.full)).toBe(false);
-    expect(
-      screen.getByRole('img', { name: '2026-01-19 2/2' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('2026-01-19 2/2')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '第 1 周' })).toBeNull();
   });
 });

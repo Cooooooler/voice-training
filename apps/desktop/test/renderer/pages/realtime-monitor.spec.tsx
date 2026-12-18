@@ -98,7 +98,9 @@ describe('RealtimePage', () => {
     expect(screen.getByRole('img', { name: '实时频谱图' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: '声谱图' }));
-    expect(screen.getByRole('img', { name: '实时声谱图' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('figure', { name: '实时声谱图' }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/最近约 7 秒/)).toBeInTheDocument();
   });
 

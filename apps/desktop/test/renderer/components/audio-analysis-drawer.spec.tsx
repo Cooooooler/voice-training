@@ -122,7 +122,7 @@ describe('AudioAnalysisDrawer', () => {
     expect(screen.getByTestId('spectrogram-view')).toHaveTextContent(
       'blob:audio',
     );
-    const spectrumChart = await screen.findByRole('img', {
+    const spectrumChart = await screen.findByRole('figure', {
       name: '平均频谱图',
     });
     await waitFor(() => {
@@ -205,9 +205,9 @@ describe('AudioAnalysisDrawer', () => {
       />,
     );
     expect(
-      await screen.findByRole('img', { name: '平均频谱图' }),
+      await screen.findByRole('figure', { name: '平均频谱图' }),
     ).toBeInTheDocument();
-    const spectrumChart = screen.getByRole('img', { name: '平均频谱图' });
+    const spectrumChart = screen.getByRole('figure', { name: '平均频谱图' });
     await waitFor(() => {
       expect(spectrumChart.querySelector('svg')).not.toBeNull();
     });
