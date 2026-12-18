@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssessRouteImport } from './routes/assess'
 import { Route as ProgressRouteImport } from './routes/progress'
+import { Route as RealtimeRouteImport } from './routes/realtime'
 import { Route as RecordRouteImport } from './routes/record'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TodayRouteImport } from './routes/today'
@@ -29,6 +30,11 @@ const AssessRoute = AssessRouteImport.update({
 const ProgressRoute = ProgressRouteImport.update({
   id: '/progress',
   path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RealtimeRoute = RealtimeRouteImport.update({
+  id: '/realtime',
+  path: '/realtime',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecordRoute = RecordRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/assess': typeof AssessRoute
   '/progress': typeof ProgressRoute
+  '/realtime': typeof RealtimeRoute
   '/record': typeof RecordRoute
   '/settings': typeof SettingsRoute
   '/today': typeof TodayRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/assess': typeof AssessRoute
   '/progress': typeof ProgressRoute
+  '/realtime': typeof RealtimeRoute
   '/record': typeof RecordRoute
   '/settings': typeof SettingsRoute
   '/today': typeof TodayRoute
@@ -68,20 +76,36 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/assess': typeof AssessRoute
   '/progress': typeof ProgressRoute
+  '/realtime': typeof RealtimeRoute
   '/record': typeof RecordRoute
   '/settings': typeof SettingsRoute
   '/today': typeof TodayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/assess' | '/progress' | '/record' | '/settings' | '/today'
+  fullPaths:
+    | '/'
+    | '/assess'
+    | '/progress'
+    | '/realtime'
+    | '/record'
+    | '/settings'
+    | '/today'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/assess' | '/progress' | '/record' | '/settings' | '/today'
+  to:
+    | '/'
+    | '/assess'
+    | '/progress'
+    | '/realtime'
+    | '/record'
+    | '/settings'
+    | '/today'
   id:
     | '__root__'
     | '/'
     | '/assess'
     | '/progress'
+    | '/realtime'
     | '/record'
     | '/settings'
     | '/today'
@@ -91,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AssessRoute: typeof AssessRoute
   ProgressRoute: typeof ProgressRoute
+  RealtimeRoute: typeof RealtimeRoute
   RecordRoute: typeof RecordRoute
   SettingsRoute: typeof SettingsRoute
   TodayRoute: typeof TodayRoute
@@ -117,6 +142,13 @@ declare module '@tanstack/react-router' {
       path: '/progress'
       fullPath: '/progress'
       preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/realtime': {
+      id: '/realtime'
+      path: '/realtime'
+      fullPath: '/realtime'
+      preLoaderRoute: typeof RealtimeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/record': {
@@ -147,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AssessRoute: AssessRoute,
   ProgressRoute: ProgressRoute,
+  RealtimeRoute: RealtimeRoute,
   RecordRoute: RecordRoute,
   SettingsRoute: SettingsRoute,
   TodayRoute: TodayRoute,

@@ -119,7 +119,8 @@ export function usePitchMeter(): PitchMeter {
       analyser.getFloatTimeDomainData(raw);
       const dec = (decRef.current ??= new Float32Array(raw.length / 2));
       for (let i = 0; i < dec.length; i++) dec[i] = raw[i * 2];
-      const detected = autoCorrelate(dec, ctx.sampleRate);
+      // dec 每两个采样取一个，实际采样率减半，否则基频会被算成两倍。
+      const detected = autoCorrelate(dec, ctx.sampleRate / 2);
       if (detected > 0) {
         framesRef.current.push(detected);
         setHz(detected);

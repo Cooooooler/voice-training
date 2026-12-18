@@ -35,6 +35,7 @@ vi.mock('@tanstack/react-router', async () => {
 
 const NAV: Array<[string, string]> = [
   ['今日', '/today'],
+  ['实时', '/realtime'],
   ['进度', '/progress'],
   ['复评', '/assess'],
   ['录音', '/record'],
