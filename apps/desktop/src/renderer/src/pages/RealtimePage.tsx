@@ -363,20 +363,20 @@ function SpectrogramPanel({
       {history.length === 0 ? (
         <Typography.Text type="secondary">等待音频输入…</Typography.Text>
       ) : (
-        <canvas
-          ref={canvasRef}
-          width={SPECTROGRAM_WIDTH}
-          height={SPECTROGRAM_HEIGHT}
-          role="img"
-          aria-label="实时声谱图"
-          className="w-full"
-          style={{
-            height: 260,
-            display: 'block',
-            background: token.colorFillQuaternary,
-            borderRadius: token.borderRadiusLG,
-          }}
-        />
+        <figure aria-label="实时声谱图" style={{ margin: 0 }}>
+          <canvas
+            ref={canvasRef}
+            width={SPECTROGRAM_WIDTH}
+            height={SPECTROGRAM_HEIGHT}
+            className="w-full"
+            style={{
+              height: 260,
+              display: 'block',
+              background: token.colorFillQuaternary,
+              borderRadius: token.borderRadiusLG,
+            }}
+          />
+        </figure>
       )}
       <Typography.Text type="secondary">
         滚动显示最近约 7 秒的频谱能量（0–8 kHz）。

@@ -24,12 +24,12 @@ export function G2Chart({
   height,
   style,
   className,
-}: G2ChartProps): ReactNode {
-  const hostRef = useRef<HTMLDivElement | null>(null);
+}: Readonly<G2ChartProps>): ReactNode {
+  const hostRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // 组件总是渲染带 ref 的容器，effect 运行时它一定已挂载
-    const host = hostRef.current as HTMLDivElement;
+    const host = hostRef.current as HTMLElement;
     const chart = new Chart({
       container: host,
       renderer: new Renderer(),
@@ -44,12 +44,12 @@ export function G2Chart({
   }, [spec, height]);
 
   return (
-    <div
+    <figure
       ref={hostRef}
-      role="img"
       aria-label={ariaLabel}
       className={className}
       style={{
+        margin: 0,
         width: '100%',
         ...style,
         ...(height === undefined ? {} : { height }),

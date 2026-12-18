@@ -239,7 +239,7 @@ describe('HarmonicsReport', () => {
     const { unmount } = renderPage(<HarmonicsReport summary={null} />);
     expect(screen.getByText(EMPTY_HINT)).toBeInTheDocument();
     expect(
-      screen.queryByRole('img', { name: CHART_NAME }),
+      screen.queryByRole('figure', { name: CHART_NAME }),
     ).not.toBeInTheDocument();
     unmount();
 
@@ -253,13 +253,13 @@ describe('HarmonicsReport', () => {
     );
     expect(screen.getByText(EMPTY_HINT)).toBeInTheDocument();
     expect(
-      screen.queryByRole('img', { name: CHART_NAME }),
+      screen.queryByRole('figure', { name: CHART_NAME }),
     ).not.toBeInTheDocument();
   });
 
   it('完整 summary 渲染 G2 柱图、四项摘要与象限点', async () => {
     const { container } = renderPage(<HarmonicsReport summary={summary()} />);
-    const host = screen.getByRole('img', { name: CHART_NAME });
+    const host = screen.getByRole('figure', { name: CHART_NAME });
     expect(host).toHaveStyle({ height: '196px' });
     expect(await screen.findByText('-14.3')).toBeInTheDocument();
     await waitFor(() => {
@@ -329,7 +329,7 @@ describe('HarmonicsReport', () => {
         })}
       />,
     );
-    const host = screen.getByRole('img', { name: CHART_NAME });
+    const host = screen.getByRole('figure', { name: CHART_NAME });
     expect(await screen.findByText('-10.0')).toBeInTheDocument();
     await waitFor(() => {
       expect(host.querySelectorAll('path.element')).toHaveLength(1);
@@ -406,7 +406,7 @@ describe('HarmonicsReport', () => {
         <DarkToggle />
       </>,
     );
-    const host = screen.getByRole('img', { name: CHART_NAME });
+    const host = screen.getByRole('figure', { name: CHART_NAME });
     const lightFill = hexToRgba(catColor('size', 'light'));
     const darkFill = hexToRgba(catColor('size', 'dark'));
     expect(lightFill).not.toBe(darkFill);

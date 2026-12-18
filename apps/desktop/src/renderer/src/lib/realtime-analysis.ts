@@ -22,11 +22,10 @@ export interface TimeDomainStats {
 }
 
 /** 时域帧的 RMS 与峰值；静音时 dB 返回 null，避免把 -200 dB 当成有效读数。 */
-export function measureTimeDomain(samples: ArrayLike<number>): TimeDomainStats {
+export function measureTimeDomain(samples: Float32Array): TimeDomainStats {
   let sumSq = 0;
   let peak = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const value = samples[i];
+  for (const value of samples) {
     sumSq += value * value;
     const abs = Math.abs(value);
     if (abs > peak) peak = abs;
@@ -90,9 +89,12 @@ export function harmonicsFromSpectrum(
     () => null,
   );
   if (
-    !(pitchHz > 0) ||
-    !(sampleRate > 0) ||
-    !(fftSize > 0) ||
+    Number.isNaN(pitchHz) ||
+    pitchHz <= 0 ||
+    Number.isNaN(sampleRate) ||
+    sampleRate <= 0 ||
+    Number.isNaN(fftSize) ||
+    fftSize <= 0 ||
     spectrumDb.length === 0
   ) {
     return result;
