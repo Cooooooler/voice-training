@@ -13,12 +13,16 @@ export function HeatmapScreenReader({
   return (
     <div className="sr-only">
       {columns.map((col) => (
-        <div key={col.week} role="group" aria-label={'第 ' + col.week + ' 周'}>
+        <fieldset
+          key={col.week}
+          aria-label={'第 ' + col.week + ' 周'}
+          className="m-0 min-w-0 border-0 p-0"
+        >
           <span>W{col.week}</span>
           {col.cells.map((cell) => (
             <span key={cell.id}>{cellLabel(cell)}</span>
           ))}
-        </div>
+        </fieldset>
       ))}
     </div>
   );

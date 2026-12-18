@@ -13,15 +13,15 @@ export function SpectrogramView({
   url,
 }: Readonly<SpectrogramViewProps>): ReactNode {
   const { token } = theme.useToken();
-  const waveRef = useRef<HTMLDivElement | null>(null);
-  const specRef = useRef<HTMLDivElement | null>(null);
+  const waveRef = useRef<HTMLElement | null>(null);
+  const specRef = useRef<HTMLElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     if (!url) return;
-    const waveEl = waveRef.current as HTMLDivElement;
-    const specEl = specRef.current as HTMLDivElement;
+    const waveEl = waveRef.current as HTMLElement;
+    const specEl = specRef.current as HTMLElement;
     const ws = WaveSurfer.create({
       container: waveEl,
       url,
@@ -62,8 +62,8 @@ export function SpectrogramView({
 
   return (
     <div className="flex flex-col gap-2">
-      <div ref={waveRef} role="img" aria-label="音频波形" />
-      <div ref={specRef} role="img" aria-label="声谱图" />
+      <figure ref={waveRef} className="m-0" aria-label="音频波形" />
+      <figure ref={specRef} className="m-0" aria-label="声谱图" />
       <div className="flex items-center gap-2">
         <Button
           size="small"

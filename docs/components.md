@@ -45,10 +45,10 @@
 
 ### 3.4 无障碍基线
 
-- 语义 HTML 优先：`section` + `aria-labelledby`（`Section` 自动接线）、`figure`、`output`（隐式 `role=status`）、`ol/ul` 列表。
-- 读数条/柱用 `Meter`（`role=meter` + `aria-valuemin/max/now/valuetext`），进度条给 `Progress` 传 `aria-label`。
+- 语义 HTML 优先：`section` + `aria-labelledby`（`Section` 自动接线）、`figure`、`output`（隐式 `role=status`）、`ol/ul` 列表、`fieldset` 分组（隐式 `role=group`）。
+- 读数条/柱用 `Meter`：视觉轨 `aria-hidden`，语义由原生 `<meter>`（隐式 `role=meter`、`aria-valuemin/max/now/valuetext`）提供；进度条给 `Progress` 传 `aria-label`。
 - 图标按钮必须有可访问名称；纯装饰色点/色块加 `aria-hidden="true"`。
-- 图表（G2 / SVG）提供 `role="img"` / `<figure aria-label>`；复杂图形（声谱图、热力图、象限图）另配读屏文本（`sr-only` 列表、`<title>/<desc>` + `aria-describedby`）。
+- 图表（G2 / SVG）提供 `role="img"` 或 `<figure aria-label>`；声谱图/波形容器用 `<figure aria-label>`，热力图另配 `sr-only` 分组文本，象限图用 `<title>/<desc>` + `aria-describedby`。禁止在通用 `div` 上使用可对应的原生角色（如 `role="list"`/`role="meter"`），改用原生标签。
 - 加载态统一用 `LoadingState`（`<output aria-label="加载中" aria-busy>`）；异步分析等过程用 `role="status"`。
 - 过渡/动画尊重 `prefers-reduced-motion`（`styles.css` 的全局降级规则）；`Meter` 的实时过渡可用 `live` 显式开启。
 - 键盘与焦点：交互控件全部交给 antd 原生组件（Button/Checkbox/Tabs/Collapse/Drawer/Dropdown），不自造可点击 `div`。
@@ -103,7 +103,7 @@
 />
 ```
 
-- 根元素 `role="meter"`、`aria-label`（必填）、`aria-valuemin=0`、`aria-valuemax=100`、`aria-valuenow`、`aria-valuetext`（缺省为百分比，`value=null` 时为「暂无读数」）。
+- 渲染两个兄弟节点：视觉轨 `div[data-slot="meter-visual"][aria-hidden="true"]`（含 fill/marker，承接 `className`/`style`），以及原生 `<meter data-slot="meter" class="sr-only" min=0 max=100 value=…>`；可访问名称用 `aria-label`（必填），数值用 `aria-valuemin/max/now/valuetext`（缺省为百分比，`value=null` 时为「暂无读数」）。测试用 `getByRole('meter')` 查原生 `<meter>`，视觉样式查其前一个兄弟节点。
 - `value: number | null`：0–100 百分比，越界自动钳制；`orientation: 'horizontal' | 'vertical'`（默认横向；纵向柱形用于谐波）；`fill` 默认 `colorPrimary`；`track` 不传则不画轨道。
 - `radius` 默认 6（纵向谐波传入 8 保持原有圆角）；`live` 开启 120ms 尺寸过渡（遵守全局 reduced-motion 降级）。
 - `marker`（0–100）在横向轨道上画 2px 峰值参考线，颜色由 `markerColor` 指定（默认 `colorTextSecondary`）。
@@ -128,9 +128,9 @@
 | 模块 | 现状 |
 | --- | --- |
 | `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state` |
-| `Heatmap.tsx` | 组合 `HeatmapLegend`、`HeatmapScreenReader`，`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变 |
+| `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变 |
 | `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 `role=progressbar` 节点） |
-| `SpectrogramView.tsx` | 波形/声谱图容器加 `role="img"` + `aria-label`；wavesurfer 生命周期与 props 不变 |
+| `SpectrogramView.tsx` | 波形/声谱图容器改为 `<figure className="m-0" aria-label>`；wavesurfer 生命周期与 props 不变 |
 | `HarmonicsReport.tsx` | 拆为 `harmonics/spec.ts`、`HarmonicsChart`、`HarmonicDetailCards`、`HarmonicsQuadrant`；原导出（`buildHarmonicsSpec`、`formatSignedDb`、类型与组件）重导出；象限图 `<title>/<desc>/aria-describedby` |
 | `AudioAnalysisDrawer.tsx` | 拆为 `analysis/spectrum.ts`（`buildSpectrumSpec`）、`SpectrumChart`、`AnalysisReport`；`Metric`/`Section` 接入；加载态 `role=status` + `aria-live=polite` |
 | `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；接入 `Metric`/`Meter`/`FONT_MONO` |

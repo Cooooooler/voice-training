@@ -70,18 +70,17 @@ beforeEach(() => {
 
 describe('RecordPage 实时音高读数与无障碍', () => {
   it('无读数时音高条具备 meter 语义、占位与刻度', () => {
-    const { container } = renderPage(<RecordPage />);
+    renderPage(<RecordPage />);
     const meter = screen.getByRole('meter', { name: '录音实时音高' });
     expect(meter).toHaveAttribute('aria-valuemin', '0');
     expect(meter).toHaveAttribute('aria-valuemax', '100');
     expect(meter).toHaveAttribute('aria-valuenow', '0');
     expect(meter).toHaveAttribute('aria-valuetext', '暂无读数');
-    expect(meter.className).toContain('h-[10px]');
-    expect(meter.style.borderRadius).toBe('6px');
+    const visual = meter.previousElementSibling as HTMLElement;
+    expect(visual.className).toContain('h-[10px]');
+    expect(visual.style.borderRadius).toBe('6px');
     expect(screen.getByText('—')).toBeInTheDocument();
-    const fill = container.querySelector<HTMLElement>(
-      '[data-slot="meter-fill"]',
-    );
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
     expect(fill?.style.width).toBe('0%');
     expect(fill?.style.transition).toContain('width 120ms linear');
     for (const tick of ['100', '165', '220']) {
@@ -95,10 +94,11 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     const meter = screen.getByRole('meter', { name: '录音实时音高' });
     expect(meter).toHaveAttribute('aria-valuenow', '50');
     expect(meter).toHaveAttribute('aria-valuetext', '195 Hz');
-    const fill = meter.querySelector<HTMLElement>('[data-slot="meter-fill"]');
+    const visual = meter.previousElementSibling as HTMLElement;
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
     expect(fill?.style.width).toBe('50%');
     expect(fill?.style.background).toBe('rgb(91, 91, 214)');
-    expect(meter.style.background).toBe('rgb(238, 236, 242)');
+    expect(visual.style.background).toBe('rgb(238, 236, 242)');
     expect(screen.getByText('195 Hz')).toBeInTheDocument();
   });
 
@@ -109,7 +109,8 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     expect(meter).toHaveAttribute('aria-valuenow', '0');
     expect(meter).toHaveAttribute('aria-valuetext', '暂无读数');
     expect(screen.getByText('—')).toBeInTheDocument();
-    const fill = meter.querySelector<HTMLElement>('[data-slot="meter-fill"]');
+    const visual = meter.previousElementSibling as HTMLElement;
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
     expect(fill?.style.width).toBe('0%');
   });
 

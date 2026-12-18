@@ -79,21 +79,10 @@ export function MetricValue({
   );
 }
 
-export type MetricHintProps = ComponentProps<typeof Typography.Text>;
+export type MetricHintProps = MetricLabelProps;
 
-export function MetricHint({
-  type = 'secondary',
-  style,
-  ...props
-}: MetricHintProps): ReactNode {
-  const { token } = theme.useToken();
-  return (
-    <Typography.Text
-      {...props}
-      type={type}
-      style={{ fontSize: token.fontSizeSM, ...style }}
-    />
-  );
+export function MetricHint(props: MetricHintProps): ReactNode {
+  return <MetricLabel {...props} />;
 }
 
 /** 指标展示的组合原语：Root 定表面与字号档位，Label / Value / Hint 各包一个元素 */

@@ -33,7 +33,7 @@ function transitionOf(live: boolean, vertical: boolean): string | undefined {
 }
 
 /**
- * 可访问的读数条/柱：role=meter + aria-valuenow/valuetext。
+ * 可访问的读数条/柱：视觉轨用 aria-hidden，语义交给原生 <meter>（role=meter）。
  * 只负责填充与轨道，刻度与数值文本由调用方布局。
  */
 export function Meter({
@@ -56,48 +56,59 @@ export function Meter({
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
   const transition = transitionOf(live, vertical);
   const position = marker === null ? null : Math.max(0, Math.min(100, marker));
+  const readableValue =
+    valueText ?? (value === null ? '暂无读数' : Math.round(pct) + '%');
   return (
-    <div
-      {...props}
-      role="meter"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
-      aria-valuetext={
-        valueText ?? (value === null ? '暂无读数' : Math.round(pct) + '%')
-      }
-      data-orientation={orientation}
-      className={cn(
-        'relative w-full overflow-hidden',
-        vertical ? 'flex items-end' : 'block',
-        className,
-      )}
-      style={{ background: track, borderRadius: radius, ...style }}
-    >
+    <>
       <div
-        data-slot="meter-fill"
-        style={{
-          width: vertical ? '100%' : pct + '%',
-          height: vertical ? pct + '%' : '100%',
-          background: fill ?? token.colorPrimary,
-          borderRadius: vertical ? undefined : radius,
-          transition,
-        }}
-      />
-      {position === null ? null : (
+        {...props}
+        aria-hidden="true"
+        data-slot="meter-visual"
+        data-orientation={orientation}
+        className={cn(
+          'relative w-full overflow-hidden',
+          vertical ? 'flex items-end' : 'block',
+          className,
+        )}
+        style={{ background: track, borderRadius: radius, ...style }}
+      >
         <div
-          data-slot="meter-marker"
+          data-slot="meter-fill"
           style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            left: 'calc(' + position + '% - 1px)',
-            width: 2,
-            background: markerColor ?? token.colorTextSecondary,
+            width: vertical ? '100%' : pct + '%',
+            height: vertical ? pct + '%' : '100%',
+            background: fill ?? token.colorPrimary,
+            borderRadius: vertical ? undefined : radius,
+            transition,
           }}
         />
-      )}
-    </div>
+        {position === null ? null : (
+          <div
+            data-slot="meter-marker"
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: 'calc(' + position + '% - 1px)',
+              width: 2,
+              background: markerColor ?? token.colorTextSecondary,
+            }}
+          />
+        )}
+      </div>
+      <meter
+        data-slot="meter"
+        data-orientation={orientation}
+        className="sr-only"
+        min={0}
+        max={100}
+        value={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
+        aria-valuetext={readableValue}
+        aria-label={label}
+      />
+    </>
   );
 }

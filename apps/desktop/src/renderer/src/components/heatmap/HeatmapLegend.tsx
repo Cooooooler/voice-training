@@ -43,18 +43,13 @@ export function HeatmapLegend({
   ];
 
   return (
-    <div
-      role="list"
+    <ul
       aria-label="图例"
-      className="mt-3 flex flex-wrap items-center gap-[14px]"
+      className="m-0 mt-3 flex list-none flex-wrap items-center gap-[14px] p-0"
       style={{ fontSize: 11, color: token.colorTextTertiary }}
     >
       {items.map((item) => (
-        <div
-          key={item.label}
-          role="listitem"
-          className="flex items-center gap-[5px]"
-        >
+        <li key={item.label} className="flex items-center gap-[5px]">
           <span
             aria-hidden="true"
             className="inline-block h-[11px] w-[11px]"
@@ -65,8 +60,8 @@ export function HeatmapLegend({
             }}
           />
           <span>{item.label}</span>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

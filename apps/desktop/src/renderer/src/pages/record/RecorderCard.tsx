@@ -68,7 +68,7 @@ export function RecorderCard({
               停止并保存
             </Button>
           ) : (
-            <Button type="primary" onClick={() => void onStart()}>
+            <Button type="primary" onClick={onStart}>
               开始录音
             </Button>
           )}

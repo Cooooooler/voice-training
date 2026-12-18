@@ -109,13 +109,17 @@ describe('ui primitives', () => {
     expect(meter).toHaveAttribute('aria-valuenow', '50');
     expect(meter).toHaveAttribute('aria-valuetext', '198 Hz');
     expect(meter).toHaveAttribute('data-orientation', 'horizontal');
-    expect(meter.style.background).not.toBe('');
-    expect(meter.style.borderRadius).toBe('6px');
-    const fill = meter.querySelector<HTMLElement>('[data-slot="meter-fill"]');
+    expect(meter.tagName).toBe('METER');
+    const visual = meter.previousElementSibling as HTMLElement;
+    expect(visual).toHaveAttribute('data-slot', 'meter-visual');
+    expect(visual).toHaveAttribute('aria-hidden', 'true');
+    expect(visual.style.background).not.toBe('');
+    expect(visual.style.borderRadius).toBe('6px');
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
     expect(fill?.style.width).toBe('50%');
     expect(fill?.style.height).toBe('100%');
     expect(fill?.style.borderRadius).toBe('6px');
-    const marker = meter.querySelector<HTMLElement>(
+    const marker = visual.querySelector<HTMLElement>(
       '[data-slot="meter-marker"]',
     );
     expect(marker?.style.left).toContain('80%');
@@ -127,10 +131,11 @@ describe('ui primitives', () => {
     const meter = screen.getByRole('meter', { name: '峰值' });
     expect(meter).toHaveAttribute('aria-valuenow', '0');
     expect(meter).toHaveAttribute('aria-valuetext', '暂无读数');
-    const fill = meter.querySelector<HTMLElement>('[data-slot="meter-fill"]');
+    const visual = meter.previousElementSibling as HTMLElement;
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
     expect(fill?.style.width).toBe('0%');
     expect(fill?.style.transition).toContain('width 120ms linear');
-    expect(meter.querySelector('[data-slot="meter-marker"]')).toBeNull();
+    expect(visual.querySelector('[data-slot="meter-marker"]')).toBeNull();
   });
 
   it('Meter 数值钳制、百分比缺省文本与纵向柱形', () => {
@@ -161,15 +166,14 @@ describe('ui primitives', () => {
     );
     const vertical = screen.getByRole('meter', { name: 'H1 谐波' });
     expect(vertical).toHaveAttribute('data-orientation', 'vertical');
-    expect(vertical.style.borderRadius).toBe('8px');
-    const fill = vertical.querySelector<HTMLElement>(
-      '[data-slot="meter-fill"]',
-    );
+    const visual = vertical.previousElementSibling as HTMLElement;
+    expect(visual.style.borderRadius).toBe('8px');
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
     expect(fill?.style.width).toBe('100%');
     expect(fill?.style.height).toBe('40%');
     expect(fill?.style.borderRadius).toBe('');
     expect(fill?.style.transition).toContain('height 120ms linear');
-    const marker = vertical.querySelector<HTMLElement>(
+    const marker = visual.querySelector<HTMLElement>(
       '[data-slot="meter-marker"]',
     );
     expect(marker?.style.background).toBe('rgb(34, 34, 34)');

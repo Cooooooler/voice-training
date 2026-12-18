@@ -106,7 +106,9 @@ describe('RealtimePage', () => {
     expect(volumeMeter).toHaveAttribute('aria-valuenow', '70');
     expect(volumeMeter).toHaveAttribute('aria-valuetext', '-18.2 dBFS');
     expect(
-      volumeMeter.querySelector('[data-slot="meter-marker"]'),
+      volumeMeter.previousElementSibling?.querySelector(
+        '[data-slot="meter-marker"]',
+      ),
     ).not.toBeNull();
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
@@ -164,7 +166,11 @@ describe('RealtimePage', () => {
     const emptyVolume = screen.getByRole('meter', { name: 'RMS 音量' });
     expect(emptyVolume).toHaveAttribute('aria-valuenow', '0');
     expect(emptyVolume).toHaveAttribute('aria-valuetext', '暂无读数');
-    expect(emptyVolume.querySelector('[data-slot="meter-marker"]')).toBeNull();
+    expect(
+      emptyVolume.previousElementSibling?.querySelector(
+        '[data-slot="meter-marker"]',
+      ),
+    ).toBeNull();
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);
