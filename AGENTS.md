@@ -97,8 +97,8 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 1. 从最新 `master` 切分支（一个分支只做一件事，前缀与 commit type 对齐），提交并 push。
 2. 推送前在本地跑完 CI 同款（每轮 push 都要付一次 CI，本地跑远比远端便宜）：`pnpm check`（= `lint:ci` + `format:check` + `typecheck` + `test:audit` + `test:cov`；shared 的类型契约已由 `pnpm typecheck` 覆盖）；动到构建相关时补 `pnpm build`，动到 `.github/workflows` 时补 actionlint。pre-push 只跑 lint:ci + typecheck + test + 巡检，不含 format:check / test:cov / build。
 3. `gh pr create --base master`：正文至少三节——问题 / 改动 / 验证证据，验证写实际跑过的命令与结果，不写「应该没问题」；有契约变化显式标注并说明消费方是否同步；长文本用 `--body-file`（MSYS2 会改写 `/` 开头参数，是机器级硬规则，见 `~/.dsh/AGENTS.md`）。
-4. 监控 CI：`gh pr checks <n> --watch`，确认唯一必检聚合项 `CI success` 通过（构成见 §8）；有失败先修复并重新推送，不得带红合并。
-5. 合并前核对 head 与 checks：`gh pr view <n> --json headRefOid,mergeable,mergeStateStatus`（`CLEAN` 才合；`dirty` 先本地并入 master 解冲突再推）。用 `gh pr merge <n> --squash --delete-branch --match-head-commit <head>` 锁定 head。
+4. 监控 CI：`gh pr checks <n> --watch`，确认唯一必检聚合项 `CI success` 通过（构成见 §8）。**同时必须处理 SonarCloud Code Analysis 在本 PR 上提出的全部问题**：逐条修复并在新 commit 的检查结果中确认已关闭；确属误报的必须在 PR 中给出理由并显式确认。仍有未解决 SonarCloud Code 问题时不得合并；有失败或未解决问题先修复并重新推送。
+5. 合并前核对 head、checks 与 SonarCloud：`gh pr view <n> --json headRefOid,mergeable,mergeStateStatus`（`CLEAN` 才合；`dirty` 先本地并入 master 解冲突再推），并确认 PR 上 SonarCloud Code Analysis 无未解决问题；用 `gh pr merge <n> --squash --delete-branch --match-head-commit <head>` 锁定 head。
 6. 合并后确认 master 上该 commit 的 CI 变绿，删分支，回到 `master` 并 `git pull --ff-only`。
 
 ## 7 MCP 工具
@@ -111,7 +111,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 
 - **codegraph（代码理解，最高优先）**：仓库根有本机 `.codegraph/` 索引（数据库与日志不入库；重建 `codegraph index .`，增量 `codegraph sync .`，状态 `codegraph status .`）。默认先 `codegraph_explore`（自然语言问题或符号/文件名，一次返回相关符号源码、调用路径与影响面），返回的源码等价于已读过，不要再复核；优先于 grep + 读文件。回退到 `read`/`grep`/`glob`：索引过期、目标不是代码（配置/非代码文本/生成文件）、调用失败超时、需要确切字节。
 - **antd（官方 API 查询）**：组件 API/示例/样式/升级排查走 `antd` MCP（`antd_info`/`antd_doc`/`antd_demo`/`antd_token`/`antd_semantic`/`antd_changelog`）；`npx -y @ant-design/cli info <Comp> --format json` 同源，作回退。
-- **SonarQube（质量分析）**：项目 key `Cooooooler_voice-training`（org `cooooooler`，见 `sonar-project.properties`）。改代码后、提交/合并前查质量门禁与新增 issue；`branch` 与 `pullRequest` 二选一，都不传查默认分支（master）；PR 查询的 key 取自 `list_pull_requests`，绝不传 git 分支名。
+- **SonarQube（质量分析）**：项目 key `Cooooooler_voice-training`（org `cooooooler`，见 `sonar-project.properties`）。改代码后、提交/合并前查质量门禁与新增 issue；PR 上 SonarCloud Code Analysis 提出的问题必须全部解决后才可合并（见 §6）；`branch` 与 `pullRequest` 二选一，都不传查默认分支（master）；PR 查询的 key 取自 `list_pull_requests`，绝不传 git 分支名。
 - **GitHub**：PR/issue/评审/检查默认 `gh` CLI（流程见 §6）；需要结构化数据、行内 review 线程或 Copilot review 时走 `github` MCP（`mcp__github__*`）；长文本用 `--body-file`。
 - **WebStorm / 浏览器**：IDE 能力优先走 `webstorm`（不可用回退本机命令），页面/调试走 `browser`/`chrome-devtools`；构建产物、`dist/` 仍以真实命令验证。
 
