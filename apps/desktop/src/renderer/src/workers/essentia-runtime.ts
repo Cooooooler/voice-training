@@ -26,11 +26,9 @@ async function loadEssentia(): Promise<EssentiaInstance> {
 }
 
 export function getEssentiaEngine(): Promise<EssentiaInstance> {
-  if (enginePromise === null) {
-    enginePromise = loadEssentia().catch((error: unknown) => {
-      enginePromise = null;
-      throw error;
-    });
-  }
+  enginePromise ??= loadEssentia().catch((error: unknown) => {
+    enginePromise = null;
+    throw error;
+  });
   return enginePromise;
 }

@@ -110,6 +110,8 @@ function barCenter(index: number): number {
 function smoothPath(points: readonly SvgPoint[]): string {
   if (points.length < 2) return '';
   const first = points[0];
+  const last = points.at(-1);
+  if (!last) return '';
   let d = 'M ' + first.x.toFixed(1) + ' ' + first.y.toFixed(1);
   for (let i = 1; i < points.length - 1; i++) {
     const current = points[i];
@@ -126,7 +128,6 @@ function smoothPath(points: readonly SvgPoint[]): string {
       ' ' +
       midY.toFixed(1);
   }
-  const last = points[points.length - 1];
   d += ' L ' + last.x.toFixed(1) + ' ' + last.y.toFixed(1);
   return d;
 }
@@ -231,22 +232,20 @@ export function HarmonicsPanel({
   if (dot) curvePoints.push(dot);
   const curve = smoothPath(curvePoints);
   const bannerText = bannerLabel(quadrant);
-  const bannerBg = quadrant
-    ? quadrant.quality === 'soft'
-      ? palette.bannerSoft
-      : palette.bannerPressed
-    : token.colorFillSecondary;
+  let bannerBg: string = token.colorFillSecondary;
+  if (quadrant) {
+    bannerBg =
+      quadrant.quality === 'soft' ? palette.bannerSoft : palette.bannerPressed;
+  }
   const bannerColor = quadrant ? palette.bannerText : token.colorTextSecondary;
   const cards = insightCards(summary);
   const measured = bars.flatMap((bar) =>
     bar.db === null ? [] : [bar.label + ' ' + bar.db.toFixed(1) + ' dB'],
   );
+  const voiceNote = quadrant ? '发声参考：' + quadrant.label + '。' : '';
   const desc =
     measured.length > 0
-      ? '当前谐波电平：' +
-        measured.join('，') +
-        '。' +
-        (quadrant ? '发声参考：' + quadrant.label + '。' : '')
+      ? '当前谐波电平：' + measured.join('，') + '。' + voiceNote
       : '等待音频输入。';
   const viewBox = '0 0 ' + CHART_WIDTH + ' ' + CHART_HEIGHT;
 

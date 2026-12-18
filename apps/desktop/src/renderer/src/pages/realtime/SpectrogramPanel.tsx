@@ -146,6 +146,7 @@ export function SpectrogramPanel({
       <figure aria-label="实时声谱图" style={{ margin: 0 }}>
         <div
           className="relative aspect-[12/5] w-full overflow-hidden"
+          aria-hidden="true"
           style={{
             background: SPECTROGRAM_PALETTE.plot,
             borderRadius: token.borderRadiusLG,
@@ -155,7 +156,6 @@ export function SpectrogramPanel({
             ref={canvasRef}
             width={PLOT_WIDTH}
             height={PLOT_HEIGHT}
-            aria-hidden="true"
             style={CANVAS_STYLE}
           />
           <svg

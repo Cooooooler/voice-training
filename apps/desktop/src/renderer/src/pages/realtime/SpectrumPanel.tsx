@@ -28,6 +28,12 @@ function formatFreqTick(hz: number): string {
   return hz >= 1000 ? hz / 1000 + 'k' : String(hz);
 }
 
+function tickTextAnchor(tick: number): 'start' | 'middle' | 'end' {
+  if (tick === 0) return 'start';
+  if (tick === SPECTRUM_CHART_MAX_HZ) return 'end';
+  return 'middle';
+}
+
 function pointX(point: SpectrumPoint): number {
   return PLOT_LEFT + point.x * PLOT_WIDTH;
 }
@@ -42,7 +48,8 @@ function pointCoord(point: SpectrumPoint): string {
 
 function envelopeArea(points: readonly SpectrumPoint[]): string {
   const first = points[0];
-  const last = points[points.length - 1];
+  const last = points.at(-1);
+  if (!last) return '';
   const line = 'M' + points.map(pointCoord).join(' L');
   return (
     line +
@@ -90,13 +97,14 @@ export function SpectrumPanel({
   const areaPath = hasData ? envelopeArea(curves.envelope) : '';
   const markerLabel =
     marker !== null && hz !== null ? Math.round(hz) + ' Hz' : '';
+  const markerNote = markerLabel ? '当前基频标记 ' + markerLabel + '。' : '';
   const desc = hasData
     ? '当前帧实时频谱与峰值保持包络，横轴 0–' +
       SPECTRUM_CHART_MAX_HZ / 1000 +
       ' kHz ERB 感知频率刻度，纵轴 0–' +
       SPECTRUM_CHART_MAX_DB +
       ' dB 相对刻度。' +
-      (markerLabel ? '当前基频标记 ' + markerLabel + '。' : '')
+      markerNote
     : '等待音频输入。';
   const viewBox = '0 0 ' + CHART_WIDTH + ' ' + CHART_HEIGHT;
   return (
@@ -148,12 +156,7 @@ export function SpectrumPanel({
         })}
         {SPECTRUM_FREQ_TICKS.map((tick) => {
           const x = PLOT_LEFT + spectrumFrequencyRatio(tick) * PLOT_WIDTH;
-          const anchor =
-            tick === 0
-              ? 'start'
-              : tick === SPECTRUM_CHART_MAX_HZ
-                ? 'end'
-                : 'middle';
+          const anchor = tickTextAnchor(tick);
           return (
             <g key={tick}>
               <line

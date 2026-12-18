@@ -65,7 +65,7 @@ export function VolumePanel({
   const palette = VOLUME_PALETTE[mode];
   const samples = volumeHistory.slice(-VOLUME_HISTORY_POINTS);
   const segments = volumeSegments(samples);
-  const latestDb = samples[samples.length - 1] ?? null;
+  const latestDb = samples.at(-1) ?? null;
   const latestLevel =
     latestDb === null || !Number.isFinite(latestDb)
       ? null

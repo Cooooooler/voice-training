@@ -1,8 +1,9 @@
 import { TILT_BRIGHT_MIN_DB_PER_OCT, type VoiceQuadrant } from '@vt/core';
-import { REALTIME_FRAME_SIZE } from './audio-analysis-config';
 
-export { BALANCE_SPLIT_HZ } from './audio-analysis-config';
-export const REALTIME_FFT_SIZE = REALTIME_FRAME_SIZE;
+export {
+  BALANCE_SPLIT_HZ,
+  REALTIME_FRAME_SIZE as REALTIME_FFT_SIZE,
+} from './audio-analysis-config';
 export const REALTIME_MAX_HZ = 8000;
 export const SPECTROGRAM_ROWS = 96;
 export const SPECTROGRAM_BINS = 72;
@@ -335,9 +336,9 @@ export function alignPitchHistory(
 function parseHexColor(hex: string): [number, number, number] {
   const value = hex.slice(1);
   return [
-    parseInt(value.slice(0, 2), 16),
-    parseInt(value.slice(2, 4), 16),
-    parseInt(value.slice(4, 6), 16),
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
   ];
 }
 
