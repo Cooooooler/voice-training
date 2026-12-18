@@ -18,7 +18,7 @@ import {
   weekIndexForDate,
 } from '@vt/core';
 import { Skeleton, Statistic, theme, Typography } from 'antd';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 /** 五个页面 + 顺序的唯一来源：菜单渲染与路径校验都读这一份字面量 */
 const NAV = [
@@ -123,17 +123,37 @@ function renderActions(): ReactNode[] {
   return [<ThemeSwitcher key="theme" />];
 }
 
+/** ProLayout 固定页头占位的高度（layoutToken.layout.header.heightLayoutHeader 默认值） */
+const PRO_HEADER_HEIGHT = 56;
+
+/** ProLayout 内容区默认的上下留白（layoutToken.pageContainer.paddingBlockPageContainerContent 默认值） */
+const CONTENT_PADDING_BLOCK = 32;
+
 export default function AppShell(): ReactNode {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const loading = useStore(vtMeta, (m) => m.loading);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   // 挂载即从磁盘读一次状态；写入仍由 lib/store 的动作函数负责
   useEffect(() => {
     void initFromDisk();
   }, []);
 
+  /*
+   * 壳层不滚整页：文档不出现滚动条，顶部固定栏才能铺满窗口（否则 Windows 的经典滚动条
+   * 会把 position:fixed 的页头挤短一截）。滚动放在内容区 main 里；main 上移一个页头高度，
+   * 让滚动区从窗口顶端开始 —— 内容往上滚时会钻到固定页头后面，页头始终盖在内容前面。
+   * 切路由时回到内容顶部。
+   */
+  useEffect(() => {
+    const scroller = contentRef.current?.closest('main');
+    if (scroller) {
+      scroller.scrollTop = 0;
+    }
+  }, [pathname]);
+
   return (
-    <div className="min-h-screen bg-[var(--vt-page-bg)]">
+    <div className="h-screen overflow-hidden bg-[var(--vt-page-bg)]">
       <ProLayout
         /*
          * layout 用 mix 而不是 side：pro-components 3.1.14-6 的 DefaultHeader 在
@@ -151,8 +171,14 @@ export default function AppShell(): ReactNode {
         menuItemRender={renderMenuItem}
         headerContentRender={renderHeaderContent}
         actionsRender={renderActions}
+        style={{ height: '100vh', overflow: 'hidden' }}
+        contentStyle={{
+          overflowY: 'auto',
+          marginTop: -PRO_HEADER_HEIGHT,
+          paddingTop: PRO_HEADER_HEIGHT + CONTENT_PADDING_BLOCK,
+        }}
       >
-        <div className="mx-auto w-full max-w-[960px]">
+        <div ref={contentRef} className="mx-auto w-full max-w-[960px] shrink-0">
           {loading ? (
             <output className="block" aria-label="加载中">
               <Skeleton active paragraph={{ rows: 8 }} />

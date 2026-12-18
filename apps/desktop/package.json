@@ -18,6 +18,8 @@
   "dependencies": {
     "@ant-design/icons": "catalog:",
     "@ant-design/pro-components": "catalog:",
+    "@antv/g-svg": "catalog:",
+    "@antv/g2": "catalog:",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-store": "^0.11.4",
     "@tanstack/store": "^0.11.3",

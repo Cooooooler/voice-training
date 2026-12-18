@@ -33,15 +33,42 @@
     list-style: revert;
   }
 
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+  /* 明暗由 <html> 的 .dark 决定；color-scheme 让原生控件（含系统绘制的滚动条）跟着切 */
+  :root {
+    color-scheme: light;
   }
-  ::-webkit-scrollbar-thumb {
-    background: rgba(128, 128, 140, 0.35);
-    border-radius: 99px;
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  /*
+   * 全局滚动条：细、无轨道、滑块低对比，悬停提亮。
+   * 标准属性在 Chromium 121+ 生效时会忽略下面的 ::-webkit-scrollbar（那套只作兜底）。
+   */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--vt-scrollbar-thumb) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
   }
   ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--vt-scrollbar-thumb);
+    border: 2px solid transparent;
+    border-radius: 99px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--vt-scrollbar-thumb-hover);
+  }
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 }

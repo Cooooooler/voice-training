@@ -52,6 +52,29 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   });
 }
 
+// AntV G2（SVG 渲染）仍要用离屏 canvas 量文字宽度；jsdom 没有 2D 上下文。
+// 只提供量字/取像素所需的最小替身，真实渲染仍走 g-svg。
+HTMLCanvasElement.prototype.getContext = function getContextStub(
+  this: HTMLCanvasElement,
+  contextId: string,
+) {
+  if (contextId !== '2d') {
+    return null;
+  }
+  const noop = (): undefined => undefined;
+  const values: Record<string, unknown> = {
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    measureText: (text: string) => ({ width: text.length * 7 }),
+    getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+  };
+  return new Proxy(values, {
+    get: (target, key) => (key in target ? target[key as string] : noop),
+  });
+} as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
 // jsdom 的滚动 API 只报 not implemented；测试里统一替换成空实现。
 Object.defineProperty(window, 'scrollTo', {
   writable: true,

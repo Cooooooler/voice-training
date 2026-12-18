@@ -96,6 +96,8 @@ describe('HEAT 与 PAGE_VARS', () => {
         '--vt-accent-soft',
         '--vt-line',
         '--vt-page-bg',
+        '--vt-scrollbar-thumb',
+        '--vt-scrollbar-thumb-hover',
       ]);
       for (const value of Object.values(PAGE_VARS[mode])) {
         expect(value).toMatch(/^#[0-9a-f]{6}$/i);

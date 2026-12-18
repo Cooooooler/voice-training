@@ -11,6 +11,8 @@ onlyBuiltDependencies:
 catalog:
   '@ant-design/icons': ^6.3.4
   '@ant-design/pro-components': 3.1.14-6
+  '@antv/g2': ^5.4.9
+  '@antv/g-svg': ^2.1.4
   '@tailwindcss/vite': ^4.3.5
   '@tanstack/router-plugin': ^1.170.1
   '@testing-library/dom': ^10.4.2
