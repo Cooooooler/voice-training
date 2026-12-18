@@ -48,15 +48,22 @@ describe('ExerciseCard', () => {
   it('renders title, why, minutes, category name and idle timer button', async () => {
     const user = userEvent.setup();
     const onTimerToggle = vi.fn();
-    renderCard({ minutes: 7, onTimerToggle });
+    const { container } = renderCard({ minutes: 7, onTimerToggle });
 
     expect(screen.getByText('颈肩释放')).toBeInTheDocument();
     expect(screen.getByText('紧张会压回胸腔位。')).toBeInTheDocument();
     expect(screen.getByText('7′')).toBeInTheDocument();
     expect(screen.getByText('放松与热身')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: '完成：颈肩释放' }),
+    ).not.toBeChecked();
+    expect(container.querySelector('[data-state]')).toHaveAttribute(
+      'data-state',
+      'idle',
+    );
 
     const timer = screen.getByRole('button', { name: /计\s*时/ });
+    expect(timer).toHaveAttribute('aria-pressed', 'false');
     await user.click(timer);
     expect(onTimerToggle).toHaveBeenCalledTimes(1);
   });
@@ -72,9 +79,13 @@ describe('ExerciseCard', () => {
   it('calls onDoneChange(false) when unchecking a done card', async () => {
     const user = userEvent.setup();
     const onDoneChange = vi.fn();
-    renderCard({ done: true, onDoneChange });
+    const { container } = renderCard({ done: true, onDoneChange });
     const box = screen.getByRole('checkbox');
     expect(box).toBeChecked();
+    expect(container.querySelector('[data-state]')).toHaveAttribute(
+      'data-state',
+      'done',
+    );
     await user.click(box);
     expect(onDoneChange).toHaveBeenCalledWith(false);
   });
@@ -89,9 +100,18 @@ describe('ExerciseCard', () => {
 
     it('shows countdown, finishes to 完成 and calls onTimerFinish once', () => {
       const onTimerFinish = vi.fn();
-      renderCard({ minutes: 1, timing: true, onTimerFinish });
+      const { container } = renderCard({
+        minutes: 1,
+        timing: true,
+        onTimerFinish,
+      });
 
-      expect(screen.getByRole('button', { name: '01:00' })).toBeInTheDocument();
+      const running = screen.getByRole('button', { name: '01:00' });
+      expect(running).toHaveAttribute('aria-pressed', 'true');
+      expect(container.querySelector('[data-state]')).toHaveAttribute(
+        'data-state',
+        'timing',
+      );
       act(() => {
         vi.advanceTimersByTime(1000);
       });

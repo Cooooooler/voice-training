@@ -44,6 +44,8 @@ describe('SpectrogramView', () => {
     renderPage(<SpectrogramView url={null} />);
     expect(mocks.create).not.toHaveBeenCalled();
     expect(screen.getByText('没有可读取的音频')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '音频波形' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '声谱图' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /播放/ }));
     expect(mocks.instance.playPause).not.toHaveBeenCalled();
   });
@@ -72,6 +74,10 @@ describe('SpectrogramView', () => {
     expect(specOptions.fftSamples).toBe(1024);
     expect(specOptions.frequencyMax).toBe(8000);
     expect(specOptions.scale).toBe('linear');
+    const wave = screen.getByRole('img', { name: '音频波形' });
+    const spec = screen.getByRole('img', { name: '声谱图' });
+    expect(options.container).toBe(wave);
+    expect(specOptions.container).toBe(spec);
     expect(screen.queryByText('没有可读取的音频')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /播放/ }));

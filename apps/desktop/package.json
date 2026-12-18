@@ -26,10 +26,12 @@
     "@vt/core": "workspace:*",
     "ahooks": "catalog:",
     "antd": "catalog:",
+    "clsx": "catalog:",
     "dayjs": "catalog:",
     "essentia.js": "0.1.3",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "tailwind-merge": "catalog:",
     "wavesurfer.js": "8.1.2"
   },
   "devDependencies": {

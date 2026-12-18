@@ -1,17 +1,22 @@
-import { CATS } from '@vt/core';
 import type { Exercise } from '@vt/shared';
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Collapse,
-  Typography,
-  theme,
-} from 'antd';
+import { Card, Checkbox, Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 import { useCountdown } from '../hooks/useCountdown';
-import { catColor, useTheme } from '../theme';
+import { ExerciseGuide } from './exercise/ExerciseGuide';
+import { ExerciseMeta } from './exercise/ExerciseMeta';
+import { ExerciseTimerButton } from './exercise/ExerciseTimerButton';
+
+export { ExerciseGuide } from './exercise/ExerciseGuide';
+export { ExerciseMeta } from './exercise/ExerciseMeta';
+export { ExerciseTimerButton } from './exercise/ExerciseTimerButton';
+
+type CardState = 'idle' | 'done' | 'timing';
+
+function cardState(timing: boolean, done: boolean): CardState {
+  if (timing) return 'timing';
+  if (done) return 'done';
+  return 'idle';
+}
 
 export interface ExerciseCardProps {
   ex: Exercise;
@@ -26,16 +31,6 @@ export interface ExerciseCardProps {
   onTimerFinish: () => void;
 }
 
-function timerLabel(
-  finished: boolean,
-  timing: boolean,
-  display: string,
-): string {
-  if (finished) return '完成';
-  if (timing) return display;
-  return '计时';
-}
-
 export default function ExerciseCard({
   ex,
   minutes,
@@ -46,14 +41,12 @@ export default function ExerciseCard({
   onTimerFinish,
 }: Readonly<ExerciseCardProps>): ReactNode {
   const { token } = theme.useToken();
-  const { resolvedTheme: mode } = useTheme();
-  const dot = catColor(ex.cat, mode);
   const { display, finished } = useCountdown({
     minutes,
     active: timing,
     onFinish: onTimerFinish,
   });
-  const label = timerLabel(finished, timing, display);
+  const state = cardState(timing, done);
 
   return (
     <Card
@@ -63,95 +56,29 @@ export default function ExerciseCard({
         background: done ? token.colorFillQuaternary : token.colorBgContainer,
       }}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3" data-state={state}>
         <Checkbox
           checked={done}
           onChange={(e) => onDoneChange(e.target.checked)}
+          aria-label={'完成：' + ex.title}
           style={{ marginTop: 3 }}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="h-2 w-2 flex-none"
-              style={{ borderRadius: '50%', background: dot }}
-            />
-            <Typography.Text
-              strong
-              style={{ color: done ? token.colorTextSecondary : undefined }}
-            >
-              {ex.title}
-            </Typography.Text>
-            <span
-              className="px-[6px]"
-              style={{
-                fontSize: 11,
-                lineHeight: '18px',
-                borderRadius: 999,
-                border: '1px solid ' + token.colorBorderSecondary,
-                color: token.colorTextSecondary,
-              }}
-            >
-              {minutes}′
-            </span>
-            <span style={{ fontSize: 12, color: dot }}>
-              {CATS[ex.cat].name}
-            </span>
-          </div>
+          <ExerciseMeta ex={ex} minutes={minutes} done={done} />
           <Typography.Paragraph
             type="secondary"
             style={{ margin: '4px 0 2px', fontSize: 13 }}
           >
             {ex.why}
           </Typography.Paragraph>
-          <Collapse
-            ghost
-            size="small"
-            items={[
-              {
-                key: 'how',
-                label: '做法（' + ex.steps.length + ' 步）',
-                children: (
-                  <div>
-                    <ol className="m-0 pl-5">
-                      {ex.steps.map((s) => (
-                        <li key={s} className="mb-[2px]">
-                          {s}
-                        </li>
-                      ))}
-                    </ol>
-                    <div
-                      className="mt-2 px-[10px] py-[6px]"
-                      style={{
-                        borderRadius: 8,
-                        background: token.colorFillQuaternary,
-                        color: token.colorTextSecondary,
-                        fontSize: 13,
-                      }}
-                    >
-                      检查点：{ex.check}
-                    </div>
-                    {ex.caution ? (
-                      <Alert
-                        type="warning"
-                        showIcon
-                        style={{ marginTop: 8 }}
-                        message={'注意：' + ex.caution}
-                      />
-                    ) : null}
-                  </div>
-                ),
-              },
-            ]}
-          />
+          <ExerciseGuide ex={ex} />
         </div>
-        <Button
-          size="small"
-          type={timing ? 'primary' : 'default'}
-          onClick={onTimerToggle}
-          style={{ minWidth: 62, fontVariantNumeric: 'tabular-nums' }}
-        >
-          {label}
-        </Button>
+        <ExerciseTimerButton
+          timing={timing}
+          finished={finished}
+          display={display}
+          onToggle={onTimerToggle}
+        />
       </div>
     </Card>
   );

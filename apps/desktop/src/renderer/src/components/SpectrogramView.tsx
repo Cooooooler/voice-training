@@ -62,8 +62,8 @@ export function SpectrogramView({
 
   return (
     <div className="flex flex-col gap-2">
-      <div ref={waveRef} />
-      <div ref={specRef} />
+      <div ref={waveRef} role="img" aria-label="音频波形" />
+      <div ref={specRef} role="img" aria-label="声谱图" />
       <div className="flex items-center gap-2">
         <Button
           size="small"

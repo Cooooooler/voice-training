@@ -76,6 +76,9 @@ export const HEAT: Record<
 const FONT =
   'system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif';
 
+/** 等宽字体栈：数值读数、图表刻度与谐波报告共用，不在各组件里重复声明 */
+export const FONT_MONO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
+
 export function buildAntdTheme(mode: ColorMode): ThemeConfig {
   const dark = mode === 'dark';
   return {

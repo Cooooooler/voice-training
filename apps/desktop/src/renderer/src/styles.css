@@ -71,4 +71,16 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+
+  /* 系统开启「减少动态效果」时关掉过渡与动画；其余用户视觉不变 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
