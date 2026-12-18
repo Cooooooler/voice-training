@@ -19,17 +19,23 @@ export default function RealtimePage(): ReactNode {
     {
       key: 'pitch',
       label: '音高',
-      children: <PitchPanel hz={audio.hz} />,
+      children: <PitchPanel hz={audio.hz} pitchHistory={audio.pitchHistory} />,
     },
     {
       key: 'harmonics',
       label: '谐波',
-      children: <HarmonicsPanel values={audio.harmonicsDb} />,
+      children: <HarmonicsPanel summary={audio.harmonicsSummary} />,
     },
     {
       key: 'volume',
       label: '音量',
-      children: <VolumePanel rmsDb={audio.rmsDb} peakDb={audio.peakDb} />,
+      children: (
+        <VolumePanel
+          rmsDb={audio.rmsDb}
+          peakDb={audio.peakDb}
+          volumeHistory={audio.volumeHistory}
+        />
+      ),
     },
     {
       key: 'spectrum',
@@ -37,15 +43,22 @@ export default function RealtimePage(): ReactNode {
       children: (
         <SpectrumPanel
           spectrumDb={audio.spectrumDb}
+          spectrumPeakDb={audio.spectrumPeakDb}
           sampleRate={audio.sampleRate}
           fftSize={audio.fftSize}
+          hz={audio.hz}
         />
       ),
     },
     {
       key: 'spectrogram',
       label: '声谱图',
-      children: <SpectrogramPanel history={audio.history} />,
+      children: (
+        <SpectrogramPanel
+          history={audio.history}
+          pitchHistory={audio.pitchHistory}
+        />
+      ),
     },
   ];
   return (

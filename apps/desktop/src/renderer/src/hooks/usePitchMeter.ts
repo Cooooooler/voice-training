@@ -1,4 +1,9 @@
-import { autoCorrelate, median, pct } from '@vt/core';
+import { REALTIME_FRAME_SIZE } from '@/lib/audio-analysis-config';
+import {
+  createRealtimeFrameAnalyzer,
+  type RealtimeFrameAnalyzer,
+} from '@/lib/realtime-frame-client';
+import { median, pct } from '@vt/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** 每 70ms 采一帧（旧版 app.js:198-226 的节流值） */
@@ -50,8 +55,8 @@ function sameStats(a: PitchStats | null, b: PitchStats | null): boolean {
 }
 
 /**
- * 麦克风 + AnalyserNode + requestAnimationFrame 实时音高。
- * 卸载时取消 RAF、停掉音轨、关闭 AudioContext。
+ * 麦克风 + AnalyserNode 采样，音高检测交给 essentia.js worker（YIN FFT）。
+ * 卸载时取消 RAF、停掉音轨、关闭 AudioContext 并释放分析 worker。
  */
 export function usePitchMeter(): PitchMeter {
   const [hz, setHz] = useState<number | null>(null);
@@ -61,13 +66,16 @@ export function usePitchMeter(): PitchMeter {
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const analyzerRef = useRef<RealtimeFrameAnalyzer | null>(null);
   const rafRef = useRef<number | null>(null);
   const framesRef = useRef<number[]>([]);
   const lastSampleRef = useRef(0);
   const lastStatsAtRef = useRef(0);
   const statsRef = useRef<PitchStats | null>(null);
   const rawRef = useRef<Float32Array<ArrayBuffer> | null>(null);
-  const decRef = useRef<Float32Array<ArrayBuffer> | null>(null);
+  const activeRef = useRef(false);
+  const runRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const ensureMic = useCallback(async (): Promise<MediaStream> => {
     if (streamRef.current && analyserRef.current) return streamRef.current;
@@ -85,7 +93,7 @@ export function usePitchMeter(): PitchMeter {
           .webkitAudioContext;
       const ctx = new Ctor();
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 2048;
+      analyser.fftSize = REALTIME_FRAME_SIZE;
       analyser.smoothingTimeConstant = 0;
       ctx.createMediaStreamSource(stream).connect(analyser);
       streamRef.current = stream;
@@ -106,37 +114,61 @@ export function usePitchMeter(): PitchMeter {
 
   const startMeter = useCallback((): void => {
     if (rafRef.current !== null) return;
+    activeRef.current = true;
+    runRef.current += 1;
     lastSampleRef.current = 0;
+    inFlightRef.current = false;
     const tick = (ts: number): void => {
+      if (!activeRef.current) return;
       rafRef.current = requestAnimationFrame(tick);
       const analyser = analyserRef.current;
       const ctx = ctxRef.current;
       if (!analyser || !ctx) return;
       if (ts - lastSampleRef.current < SAMPLE_INTERVAL_MS) return;
       lastSampleRef.current = ts;
-      // fftSize 在会话里是常量：缓冲区复用，免得每秒几十次分配交给 GC
+      if (inFlightRef.current) return;
       const raw = (rawRef.current ??= new Float32Array(analyser.fftSize));
       analyser.getFloatTimeDomainData(raw);
-      const dec = (decRef.current ??= new Float32Array(raw.length / 2));
-      for (let i = 0; i < dec.length; i++) dec[i] = raw[i * 2];
-      // dec 每两个采样取一个，实际采样率减半，否则基频会被算成两倍。
-      const detected = autoCorrelate(dec, ctx.sampleRate / 2);
-      if (detected > 0) {
-        framesRef.current.push(detected);
-        setHz(detected);
+      let analyzer = analyzerRef.current;
+      if (analyzer === null) {
+        try {
+          analyzer = createRealtimeFrameAnalyzer();
+          analyzerRef.current = analyzer;
+        } catch {
+          return;
+        }
       }
-      if (ts - lastStatsAtRef.current < STATS_INTERVAL_MS) return;
-      lastStatsAtRef.current = ts;
-      const next = summarize(framesRef.current);
-      if (!sameStats(next, statsRef.current)) {
-        statsRef.current = next;
-        setStats(next);
-      }
+      const run = runRef.current;
+      const sampledAt = ts;
+      inFlightRef.current = true;
+      analyzer.analyze(raw, ctx.sampleRate).then(
+        (result) => {
+          if (run !== runRef.current) return;
+          inFlightRef.current = false;
+          if (result.pitchHz !== null) {
+            framesRef.current.push(result.pitchHz);
+            setHz(result.pitchHz);
+          }
+          if (sampledAt - lastStatsAtRef.current < STATS_INTERVAL_MS) return;
+          lastStatsAtRef.current = sampledAt;
+          const next = summarize(framesRef.current);
+          if (!sameStats(next, statsRef.current)) {
+            statsRef.current = next;
+            setStats(next);
+          }
+        },
+        () => {
+          if (run === runRef.current) inFlightRef.current = false;
+        },
+      );
     };
     rafRef.current = requestAnimationFrame(tick);
   }, []);
 
   const stopMeter = useCallback((): void => {
+    activeRef.current = false;
+    runRef.current += 1;
+    inFlightRef.current = false;
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     setHz(null);
@@ -150,6 +182,8 @@ export function usePitchMeter(): PitchMeter {
 
   useEffect(() => {
     return () => {
+      activeRef.current = false;
+      runRef.current += 1;
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
       const stream = streamRef.current;
@@ -159,6 +193,8 @@ export function usePitchMeter(): PitchMeter {
       ctxRef.current = null;
       analyserRef.current = null;
       if (ctx) void ctx.close();
+      analyzerRef.current?.dispose();
+      analyzerRef.current = null;
     };
   }, []);
 

@@ -9,7 +9,7 @@
 | 包 | filter | 职责 |
 | --- | --- | --- |
 | `apps/desktop` | `@vt/desktop` | Electron 应用：`src/main`（窗口/生命周期/IPC/storage）、`src/preload`（唯一桥 `window.vt`）、`src/renderer/src`（React 页面、路由、主题、hooks、store）；测试在 `test/`（`test/main`、`test/renderer`、`test/support`） |
-| `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、自相关基频检测；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
+| `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
 | `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
 
 仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/testing.md`（完整测试口径）、`data/` 与 `recordings/`（重构前的老数据根，不是源码；运行期数据在 Electron userData `%APPDATA%\voice-training`，启动时自动迁移）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角的使用说明）。

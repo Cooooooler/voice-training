@@ -13,21 +13,23 @@ import {
   type VoiceAnalysisResult,
   type VolumeSummary,
 } from '@vt/core';
+import {
+  ANALYSIS_FRAME_SIZE,
+  ANALYSIS_HOP_SEC,
+  BALANCE_SPLIT_HZ,
+  HARMONIC_TOLERANCE,
+  MAX_F0_HZ,
+  MAX_PEAKS,
+  MAX_SPECTRUM_HZ,
+  MIN_F0_HZ,
+  MIN_PITCH_CONFIDENCE,
+  MIN_VOICED_RMS,
+  PEAK_MAGNITUDE_FLOOR,
+} from './audio-analysis-config';
 
-/** 约 85 ms @ 48 kHz：低频（60 Hz）也能把 H1/H2 的主瓣分开 */
-export const FRAME_SIZE = 4096;
-/** 帧移 20 ms：30 秒录音约 1500 帧，统计量足够、耗时也可接受 */
-const HOP_SEC = 0.02;
-const MIN_F0_HZ = 60;
-const MAX_F0_HZ = 500;
-const MIN_PITCH_CONFIDENCE = 0.5;
-const MIN_VOICED_RMS = 0.003;
-const MAX_SPECTRUM_HZ = 8000;
+export const FRAME_SIZE = ANALYSIS_FRAME_SIZE;
+const HOP_SEC = ANALYSIS_HOP_SEC;
 const SPECTRUM_POINTS = 128;
-const BALANCE_SPLIT_HZ = 1000;
-const PEAK_MAGNITUDE_FLOOR = 1e-6;
-const MAX_PEAKS = 100;
-const HARMONIC_TOLERANCE = 0.2;
 
 type EssentiaConstructor =
   typeof import('essentia.js/dist/essentia.js-core.es.js').default;
