@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 const PAGE_ROUTES = [
   '/assess',
   '/progress',
+  '/realtime',
   '/record',
   '/settings',
   '/today',
@@ -30,7 +31,7 @@ describe('路由装配', () => {
     expect(routeIds(router)).toContain('/today');
   });
 
-  it('五个页面路径各自匹配到预期的路由节点', async () => {
+  it('六个页面路径各自匹配到预期的路由节点', async () => {
     for (const path of PAGE_ROUTES) {
       const router = makeRouter(path);
       await router.load();

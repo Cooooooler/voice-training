@@ -162,6 +162,7 @@ describe('usePitchMeter', () => {
     const firstHz = getMeter().hz;
     expect(typeof firstHz).toBe('number');
     expect(firstHz ?? 0).toBeGreaterThan(60);
+    expect(Math.round(firstHz ?? 0)).toBe(200);
     expect(getMeter().stats).toBeNull();
 
     await act(async () => {

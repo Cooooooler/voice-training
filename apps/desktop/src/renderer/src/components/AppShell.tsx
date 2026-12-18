@@ -6,6 +6,7 @@ import {
   ExperimentOutlined,
   LineChartOutlined,
   SettingOutlined,
+  SoundOutlined,
 } from '@ant-design/icons';
 import { ProLayout } from '@ant-design/pro-components';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
@@ -20,9 +21,10 @@ import {
 import { Skeleton, Statistic, theme, Typography } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
 
-/** 五个页面 + 顺序的唯一来源：菜单渲染与路径校验都读这一份字面量 */
+/** 六个页面 + 顺序的唯一来源：菜单渲染与路径校验都读这一份字面量 */
 const NAV = [
   { to: '/today', label: '今日', icon: <CalendarOutlined /> },
+  { to: '/realtime', label: '实时', icon: <SoundOutlined /> },
   { to: '/progress', label: '进度', icon: <LineChartOutlined /> },
   { to: '/assess', label: '复评', icon: <ExperimentOutlined /> },
   { to: '/record', label: '录音', icon: <AudioOutlined /> },
@@ -160,7 +162,7 @@ export default function AppShell(): ReactNode {
          * layout === 'side' 且非移动端时直接 return null（es/layout/components/Header/index.js:98），
          * 页头根本不存在 —— headerContentRender 不会渲染、actionsRender 会掉到侧栏底部，
          * 「页头放全局统计 + 主题切换」就无从落地。mix 不拆一级菜单（splitMenus 关闭）时：
-         * 侧栏继续接管五个页面的导航，页头则承载 HeaderStats 与 ThemeSwitcher。
+         * 侧栏继续接管六个页面的导航，页头则承载 HeaderStats 与 ThemeSwitcher。
          */
         layout="mix"
         title="声音训练"
