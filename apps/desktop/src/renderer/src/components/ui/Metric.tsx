@@ -79,9 +79,7 @@ export function MetricValue({
   );
 }
 
-export type MetricHintProps = MetricLabelProps;
-
-export function MetricHint(props: MetricHintProps): ReactNode {
+export function MetricHint(props: MetricLabelProps): ReactNode {
   return <MetricLabel {...props} />;
 }
 
