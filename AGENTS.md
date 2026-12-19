@@ -1,18 +1,18 @@
 # voice-training
 
-跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19 + Vite 8 + shadcn/ui + Tailwind 4 + TanStack Router/Store；pnpm + Turborepo monorepo。
+跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19（React Compiler）+ Vite 8 + shadcn/ui（Radix）+ Tailwind 4 + TanStack Router/Store；图表用 AntV G2、wavesurfer.js 与自绘 SVG，动效用 View Transition API 与 @react-spring/web，音频分析用本地 essentia.js。pnpm + Turborepo monorepo。
 
-本文件面向在本仓工作的 coding agent。加载顺序：`~/.dsh/AGENTS.md`（机器级：环境基线、常驻服务、路径、指令加载顺序、机器级硬规则）→ 本文件（仓库事实与约定）。**本文件每轮都会被注入，受字节预算约束**（注入机制见 `~/.dsh/AGENTS.md` 的「指令文件加载顺序」）。新增内容前先问「必须每轮可见吗」：不是就写进 `docs/`（测试口径在 `docs/testing.md`），正文只留一行指针与触发条件。同一件事只在一处写，跨节用「见 §x」；机器级坑只在全局文件里，不在此重复。
+本文件面向在本仓工作的 coding agent。加载顺序：`~/.dsh/AGENTS.md`（机器级：环境基线、常驻服务、路径、指令加载顺序、机器级硬规则）→ 本文件（仓库事实与约定）。**本文件每轮都会被注入，受字节预算约束**（注入机制见 `~/.dsh/AGENTS.md` 的「指令文件加载顺序」）。新增内容前先问「必须每轮可见吗」：不是就写进 `docs/`（设计契约 `docs/design-system.md`、组件层 `docs/components.md`、测试口径 `docs/testing.md`），正文只留一行指针与触发条件。同一件事只在一处写，跨节用「见 §x」；机器级坑只在全局文件里，不在此重复。
 
 ## 1 概览
 
 | 包 | filter | 职责 |
 | --- | --- | --- |
-| `apps/desktop` | `@vt/desktop` | Electron 应用：`src/main`（窗口/生命周期/IPC/storage）、`src/preload`（唯一桥 `window.vt`）、`src/renderer/src`（React 页面、路由、主题、hooks、store、`lib/` 音频分析、`workers/` essentia.js 分析线程）；测试在 `test/`（`test/main`、`test/renderer`、`test/support`） |
+| `apps/desktop` | `@vt/desktop` | Electron 应用：`src/main`（窗口/自绘标题栏/生命周期/IPC/storage）、`src/preload`（唯一桥 `window.vt`）、`src/renderer/src`（React 页面、路由、主题、hooks、store、`lib/` 音频采集与分析、`workers/` essentia.js 分析线程）；测试在 `test/`（`test/main`、`test/renderer`、`test/support`） |
 | `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、谐波/音高统计纯函数；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
-| `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
+| `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），无运行时导出，只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
 
-仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md` 完整测试口径、`components.md` 组件层约定）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角的使用说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。
+仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md`、`design-system.md`、`components.md`）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。
 
 ## 2 命令
 
@@ -20,14 +20,14 @@
 
 ```bash
 pnpm install                 # 首次安装；prepare 会装 husky 钩子
-pnpm dev                     # electron-vite dev；渲染进程热更新，Vite 端口 8088
+pnpm dev                     # turbo run dev → electron-vite dev；渲染进程热更新，Vite 端口 8088
 pnpm build                   # @vt/core -> dist/，desktop -> apps/desktop/out/
-pnpm typecheck               # turbo run typecheck（依赖 transit；tsc 直接读 core 源码，不依赖 ^build）
+pnpm typecheck               # turbo run typecheck（tsc 直接读 core 源码，不依赖 ^build）
 pnpm test                    # turbo run test（Vitest，逐包）
 pnpm test:audit              # 测试巡检（口径见 §5）
 pnpm test:cov                # 生成各包 coverage/lcov.info（CI 用，带阈值门禁）
 pnpm check                   # 本地聚合门禁 = lint:ci + format:check + typecheck + test:audit + test:cov
-pnpm test:projects           # 根 projects 一次性跑全仓（本地；按 --project 可筛选）
+pnpm test:projects           # 根 projects 一次性跑全仓（本地；可按 --project 筛选）
 pnpm test:watch              # 根 projects 监听模式
 pnpm lint                    # 根配置 + 各包 eslint --fix
 pnpm lint:ci                 # 不带 --fix，且 --max-warnings 0（CI 同款）
@@ -45,39 +45,46 @@ pnpm --filter @vt/core build         # 运行 desktop 应用前需要 core 产�
 cd apps/desktop && npx electron .    # 启动已构建应用；根目录没有 main
 ```
 
-环境：Node `22.19.0`（根 `package.json` 的 `engines.node`，唯一源；CI 用 `node-version-file: package.json` 读取）、pnpm `10.33.2`（`packageManager`）；共享依赖版本只走 `pnpm-workspace.yaml` 的 `catalog:`（React、shadcn 相关依赖、Tailwind、Vite、Vitest 等），不要在单包另起版本。
+环境：Node `22.19.0`（根 `package.json` 的 `engines.node`，唯一源；CI 用 `node-version-file: package.json` 读取）、pnpm `10.33.2`（`packageManager`）；共享依赖版本只走 `pnpm-workspace.yaml` 的 `catalog:`（React、Radix/shadcn 相关依赖、Tailwind、Vite、Vitest 等），不要在单包另起版本。
 
 ## 3 布局
 
 桌面端关键入口：
 
 ```text
-src/main/index.ts       窗口、安全策略、先迁移再 ensureDirs、关窗前 flush
-src/main/ipc.ts         10 条 IPC（state:/rec:/data:/app:info），入参校验
-src/main/storage.ts     dataRoot/VT_DATA_ROOT、原子写、备份、迁移、录音路径校验
-src/preload/index.ts    contextBridge 暴露 window.vt；不直接暴露 ipcRenderer
-src/renderer/src/main.tsx    StrictMode -> ThemeProvider -> RouterProvider
-src/renderer/src/router.tsx  hash history；默认落点 #/today
-src/renderer/src/routes/     文件式路由（生成物约束见 §8）
-src/renderer/src/lib/store.ts vtStore/vtMeta、400ms 防抖、flushNow
-src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT）
+src/main/index.ts           窗口（titleBarStyle: hidden + overlay）、安全策略、迁移→ensureDirs→registerIpc→createWindow、关窗前 flush
+src/main/ipc.ts             11 条 IPC（state:*/rec:*/data:*/app:info/window:titlebar-theme），入参校验、统一 Res<T>
+src/main/storage.ts         dataRoot/VT_DATA_ROOT、原子写、备份、迁移、录音路径校验
+src/main/titlebar.ts        40px 自绘标题栏 overlay 配色（须与 --vt-nav-bg / --vt-page-bg 同值）
+src/preload/index.ts        contextBridge 暴露 window.vt；不直接暴露 ipcRenderer
+src/renderer/src/main.tsx   StrictMode -> ThemeProvider（含 Provider/Overlays）-> RouterProvider
+src/renderer/src/router.tsx hash history；默认落点 #/today；路由级 View Transition
+src/renderer/src/routes/    文件式路由（routeTree.gen.ts 生成物约束见 §8）
+src/renderer/src/components/AppShell.tsx  自绘壳层：WindowTitleBar + shadcn Sidebar + 顶栏统计/主题切换
+src/renderer/src/components/ui/           shadcn registry 组件 + 应用原语（PageHeader/Metric/Section/Meter/LoadingState/Motion/SpringMotion/confirm/AppOverlays/WindowTitleBar）
+src/renderer/src/pages/     六个页面（Today/Realtime/Progress/Assess/Record/Settings）与页面局部子目录
+src/renderer/src/lib/store.ts  vtStore/vtMeta、400ms 防抖、flushNow
+src/renderer/src/lib/         cn、音频采集/分析、recordings
+src/renderer/src/workers/     essentia.js 分析 worker（ESM，静态同源加载）
+src/renderer/src/theme/       主题唯一入口（ThemeProvider/useTheme、tokens 与色板、buildG2Theme）
 ```
+
+图表挂载点：`components/charts/`（`G2Chart`、`LiveG2Chart`、`RadarScores`）；波形/声谱：`SpectrogramView.tsx`（wavesurfer.js + Spectrogram 插件）；分析报告：`components/analysis/`、`components/harmonics/`
 
 ## 4 约定
 
 - **类型/路径**：`tsconfig.base.json` 开启 `strict`、`noUnusedLocals/Parameters`、`noImplicitOverride`、`verbatimModuleSyntax`、`erasableSyntaxOnly`（类型导入必须 `import type`，不能用 enum/namespace/参数属性）。渲染进程别名 `@/*` → `apps/desktop/src/renderer/src/*`（Vite 用 `resolve.tsconfigPaths`，不要另写 alias）；跨包用 `@vt/core`、`@vt/shared`。
-- **样式**：只用 shadcn/ui（源码在 `components/ui/`）+ Tailwind 4，不引入 styled-components，不再使用 antd/ProComponents。Tailwind 管布局（flex/grid/gap/尺寸/间距/定位等）与 shadcn 语义色类（`bg-background`/`text-foreground`/`text-muted-foreground`/`border-border` 等）；颜色、字号、行高、圆角、阴影必须来自 `@/theme` 的 `catColor`/`HEAT`/`PAGE_VARS` 与 `styles.css` 里 `@theme inline` 的 shadcn CSS 变量，业务组件里不写十六进制、不用 Tailwind 调色板类、不用 `text-xs/sm`、不手写 `dark:` 配色覆盖。className 合并统一走 `cn`（`@/lib/cn`）；间距用 `gap-*` 不用 `space-y/x-*`，等宽高用 `size-*`。
-- **shadcn/ui 用法**：新增/检索组件先走 shadcn MCP（见 §7），源码落在 `@/components/ui/`，已有 registry 组件直接复用不重写；表单用 `FieldGroup` + `Field`（校验态 `data-invalid` + `aria-invalid`），`SelectItem`/`DropdownMenuItem`/`CommandItem` 必须在各自 Group 内，Dialog/Sheet/Drawer 必须有 Title（可 `sr-only`），按钮不写 `isLoading`（用 `Spinner` + `data-icon` + `disabled`）。组件 API 与示例以 MCP/本地源码为准。
-- **页面/表格**：六个页面（Today/Realtime/Progress/Assess/Record/Settings）最外层用页头原语 `components/ui/PageHeader`（迁出 `PageContainer` 后是原生 `header`）；Assess/Progress 与 Record 的录音库（`pages/record/RecordingLibraryCard`）改用 shadcn `Table`（`@/components/ui/table`），数据由页面受控传入、每行稳定 `key`、分页用 `Pagination` 或客户端切片，不引入请求式表格；页面壳与表格不得新增 antd/ProComponents 依赖。查组件 API/示例/添加命令走 shadcn MCP（见 §7），CLI 作回退。
-- **UI 基座**：antd 6 / ProComponents / @ant-design/icons 已全部移除，禁止再引入。`apps/desktop/components.json` 指向 `@/components`、`@/lib/utils`（重导出 `cn`）与 `src/renderer/src/styles.css`（`@/` 别名在 `tsconfig.web.json`；CLI 识别不到时临时在 `tsconfig.json` 补 paths 再还原）。轻提示用 sonner `toast`，破坏性确认用 `@/components/ui/confirm` 的 `confirmDialog`（`<ConfirmHost/>` 已挂根部）。设计契约见 `docs/design-system.md`。
-- **状态/路由**：TanStack Store 是唯一状态源（`vtStore`/`vtMeta`，模块级动作）；写路径统一 `update()`（structuredClone → set → queue），备注等 400ms 防抖，破坏性动作 `saveNow: true`。selector 里不要 `slice()/reverse()` 造新引用。路由用 hash history；`routeTree.gen.ts` 必须提交但禁止手改（见 §8）。
-- **React 逻辑**：优先用 ahooks v3 现成 hook（请求状态 `useRequest`、倒计时 `useCountDown`、`useInterval`/`useTimeout`、`useMemoizedFn`、`useLatest`、`useMount`/`useUnmount`、`useBoolean`、`useLocalStorageState`），不重写同类逻辑；这些 hook 只能在组件/hook 内调用，模块级 `lib/store.ts` 的 400ms 落盘防抖仍是原生定时器。
-- **进程/IPC 安全**：渲染进程只认 `window.vt`；保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。新通道必须同步改 `ipc.ts`、`preload/index.ts`、`packages/shared` 的 `VTApi`；所有 handler 返回统一的 `Res<T>`（`{ ok: true, ... } | { ok: false, error }`），不能跨 IPC 抛异常。窗口打开、导航、权限请求都已在 `main/index.ts` 收紧（只放行 `media` 和 http(s) 外链）。
-- **数据红线**：数据根是 `VT_DATA_ROOT`（仅显式设置时）否则 `app.getPath('userData')`；结构固定 `data/state.json`、`data/state.backup.json`、`recordings/Wxx/*.webm`，`VTState` 字段语义（`v/profile/plan/checkins/assessments/scores`）不可改。所有 state 写盘走 `writeState`（串行、校验 JSON 对象、备份旧文件、tmp+rename）；录音路径必须走 `recordingPath()` 的两段白名单校验。
+- **样式**：只用 shadcn/ui（源码在 `components/ui/`）+ Tailwind 4，不引入 styled-components，antd/ProComponents/@ant-design/icons 已全部移除且禁止再引入。Tailwind 管布局（flex/grid/gap/尺寸/间距/定位等）与 shadcn 语义色类（`bg-background`/`text-foreground`/`text-muted-foreground`/`border-border` 等）；颜色、字号、行高、圆角、阴影必须来自 `@/theme` 的 `catColor`/`HEAT`/`*_PALETTE`/`TOKENS`/`PAGE_VARS`/`UI_VARS` 与 `styles.css` 里 `@theme inline` 的 shadcn CSS 变量。业务组件里不写十六进制、不用 Tailwind 调色板类、不用 `text-xs/sm`、不手写 `dark:` 配色覆盖。全站字体 Maple Mono CN（自托管 woff2，`styles.css` 只引入 400/500 两档）：标题加 `vt-display`、读数加 `vt-num`。className 合并统一走 `cn`（`@/lib/cn`，`@/lib/utils` 只重导出）；间距用 `gap-*` 不用 `space-y/x-*`，等宽高用 `size-*`。
+- **shadcn/ui 用法**：新增/检索组件先走 shadcn MCP（见 §7），源码落在 `@/components/ui/`，已有组件直接复用不重写，底层统一来自 `radix-ui` 包。Dialog/Sheet 必须有 Title（可 `sr-only`）；`SelectItem` 必须在 `SelectGroup` 内，`DropdownMenuItem` 放 `DropdownMenuGroup` 内；图标用 `lucide-react`，纯装饰加 `aria-hidden`，按钮内图标加 `data-icon`。应用级轻提示用 sonner `toast`，破坏性确认用 `@/components/ui/confirm` 的 `confirmDialog`；`<Toaster/>` 与 `<ConfirmHost/>` 由 `ThemeProvider` 内的 `AppOverlays` 挂在根部。没有单独封装的异步按钮组件，加载中继续用既有 `Loader2`/`role="status"` 或 `LoadingState`（见 `docs/design-system.md`）。
+- **页面/表格**：六个页面最外层用页头原语 `components/ui/PageHeader`（原生 `header` + `h1.vt-display`）；Assess/Progress 与 Record 的录音库（`pages/record/RecordingLibraryCard`）用 shadcn `Table`（`@/components/ui/table`），数据由页面受控传入、每行稳定 `key`；分页统一用 `components/PaginationBar`（基于 shadcn `Pagination`）或客户端切片，不引入请求式表格。设计契约与组件边界见 `docs/design-system.md`、`docs/components.md`。
+- **状态/路由**：TanStack Store 是唯一状态源（`vtStore`/`vtMeta`，模块级动作）；写路径统一 `update()`（structuredClone → set → queue），备注等 400ms 防抖，破坏性动作 `saveNow: true`。selector 里不要 `slice()/reverse()` 造新引用。路由用 hash history，默认落点 `#/today`；`routeTree.gen.ts` 必须提交但禁止手改（见 §8）。
+- **React 逻辑**：优先用 ahooks v3 现成 hook（请求状态 `useRequest`、倒计时 `useCountDown`、`useInterval`/`useTimeout`、`useMemoizedFn`、`useLatest`、`useMount`/`useUnmount`、`useBoolean`、`useLocalStorageState`），不重写同类逻辑；这些 hook 只能在组件/hook 内调用，模块级 `lib/store.ts` 的 400ms 落盘防抖仍是原生定时器。React Compiler 已启用（`reactCompilerPreset`），不要为此调整 renderer 插件顺序（见 §8）。
+- **进程/IPC 安全**：渲染进程只认 `window.vt`；保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。新通道必须同步改 `ipc.ts`、`preload/index.ts`、`packages/shared` 的 `VTApi`（并更新 `contract.test-d.ts`）；所有 handler 返回统一的 `Res<T>`（`{ ok: true, ... } | { ok: false, error }`），不能跨 IPC 抛异常。窗口打开、导航、权限请求都在 `main/index.ts` 收紧（只放行 `media` 与 http(s) 外链）；渲染端主题切换通过 `window.vt.window.setTitleBarTheme` 同步原生标题栏 overlay 配色。
+- **数据红线**：数据根是 `VT_DATA_ROOT`（仅显式设置时）否则 `app.getPath('userData')`；结构固定 `data/state.json`、`data/state.backup.json`、`recordings/Wxx/*.webm`，`VTState` 字段语义（`v/profile/plan/checkins/assessments/scores`）不可改。所有 state 写盘走 `writeState`（串行、校验 JSON 对象、备份旧文件、tmp+rename）；录音路径必须走 `recordingPath()` 的两段白名单校验，单次录音上限 128MB。
 - **内容红线**：`packages/core/src/curriculum.ts` 的练习 `why/steps/check/caution`、`SAFETY`、`BASELINE_SCRIPT` 是专业内容，不要改写；改课程结构时与 `训练手册.md` 同步。安全提示必须可见（不要折叠或藏 tooltip），文案不得宣称医疗效果。
-- **组件层**：共享原语（Metric/Section/Meter/LoadingState）、cn、data-state 与页面局部拆分约定见 `docs/components.md`。
+- **组件层**：共享原语（`PageHeader`/`Metric`/`Section`/`Meter`/`LoadingState`/`Motion`/`SpringMotion`/`confirm`/`AppOverlays`）、`cn`、`data-state`、无障碍基线（`<meter>`/`<output>`/`figure`/`aria-hidden`/读屏文本）与页面局部拆分约定见 `docs/components.md`。
 - **测试**：见 §5；完整口径见 `docs/testing.md`。
-- **格式与提交**：Prettier 80 列、单引号、`trailingComma: all`、组织 import、排序 Tailwind 类；`eslint.base.mjs` 中 `core` 先展开、`prettier` 最后展开，未使用变量用 `_` 前缀忽略。Conventional Commits（小写 type，中文 subject 允许，header ≤120、subject ≤100）；用 `pnpm commit` 或手写。`pre-commit` 只跑 lint-staged（暂存文件 eslint --fix + prettier）；`pre-push` 跑 lint:ci + typecheck + test + 巡检。提交规范只有一份来源 `scripts/commit-policy.cjs`：commitlint 管本地 commit-msg，CI 的 `PR title` job 管 squash 后真正进历史的 PR 标题（改标题会因 `pull_request.edited` 重跑）。
+- **格式与提交**：Prettier 80 列、单引号、`trailingComma: all`、组织 import、排序 Tailwind 类（样式表指向 `apps/desktop/src/renderer/src/styles.css`）；`eslint.base.mjs` 中 `core` 先展开、`prettier` 最后展开，未使用变量用 `_` 前缀忽略。Conventional Commits（小写 type，中文 subject 允许，header ≤120、subject ≤100）；用 `pnpm commit` 或手写。`pre-commit` 只跑 lint-staged（暂存文件 eslint --fix + prettier）；`pre-push` 跑 lint:ci + typecheck + test + 巡检。提交规范只有一份来源 `scripts/commit-policy.cjs`：commitlint 管本地 commit-msg，CI 的 `PR title` job 管 squash 后真正进历史的 PR 标题（改标题会因 `pull_request.edited` 重跑）。
 - **PR 与合并**：见 §6。
 
 ## 5 测试
@@ -89,7 +96,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 - 巡检 `pnpm test:audit`（`node scripts/audit-tests.mjs --fail`，CI typecheck job 与 `.husky/pre-push` 同语义）：零断言、`.only`（含链式修饰）、`.skip/.todo/.skipIf`、碎片 spec（< 40 行或 < 3 个 `it`）、超过 450 行的 spec、影子 spec、单目录 spec 预算（默认 14）；扫描范围自动发现 `apps`/`packages` 下的 `test/`。存量违规记在 `scripts/test-audit-baseline.json`（棘轮式豁免、每条必须带非空理由、消失要删，否则 `--fail` 红）；`--write-baseline --reason "..."` 只在明确接受当前全部存量时用，新豁免缺理由会拒绝写入。
 - 编排：`vitest.shared.mts` 只收敛 `coverageBase` 与 `baseTest`；命名 project：`core`（node）、`shared`（typecheck）、`desktop-main`（node）、`desktop-renderer`（jsdom）。根 `vitest.config.mts` 只聚合单测 project，且自动发现 `apps`/`packages` 下的 vitest 配置；CI 与 `pnpm test`/`test:cov` 走 turbo 逐包；`@vt/core` 在测试里别名到源码。
 - 类型级测试：`packages/shared/test/contract.test-d.ts` 用 `expectTypeOf` 锁 `Res<T>`、`VTApi`、`VTState`（含负向断言），由 `pnpm typecheck`（tsc 的 include 含 `test`）与本地 `pnpm test` 的 shared project 检查（CI 不再单开 shared 测试腿，避免同一份类型断言跑两遍）；改 `VTApi`/`Res` 必须同步类型测试。验证门禁有效就翻一个期望值，必须立刻红。（换成 `files: []` 这类 tsconfig 会检查零个文件而永远绿——换配置时确认真的检查到了 `.test-d.ts`，见 `docs/testing.md`。）
-- 覆盖率门槛只升不降、分母按层全量纳入（数字与分域表格见 `docs/testing.md`）；新增同层文件自动进分母，不要手工挑文件进 `coverage.include`。已知缺口（覆盖率看不出的测试盲点）同样记在 `docs/testing.md`。
+- 覆盖率门槛只升不降、分母按层全量纳入（数字与分域表格见 `docs/testing.md`；shadcn CLI 生成的 registry 组件源码在 `apps/desktop/vitest.config.mts` 显式排除，应用自有原语仍在分母里）；新增同层业务文件自动进分母，不要手工挑文件进 `coverage.include`。已知缺口（覆盖率看不出的测试盲点）同样记在 `docs/testing.md`。
 - 环境坑（详见 `docs/testing.md`）：jsdom 31 未挂载元素 `getComputedStyle` 读数为空串、`calc()` 经 DOM 往返被重写；Vitest 5 `clearMocks` 默认开启、未 await 的异步断言直接失败、`vi.mock` 必须在顶层、fake timers 配 `afterEach` 恢复；测试写法（vitest 显式导入、user-event、主进程 mock `electron` + `VT_DATA_ROOT` 临时目录）同样见 `docs/testing.md`。
 
 ## 6 PR 与合并
@@ -103,7 +110,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 3. `gh pr create --base master`：正文至少三节——问题 / 改动 / 验证证据，验证写实际跑过的命令与结果，不写「应该没问题」；有契约变化显式标注并说明消费方是否同步；长文本用 `--body-file`（MSYS2 会改写 `/` 开头参数，是机器级硬规则，见 `~/.dsh/AGENTS.md`）。
 4. 监控 CI：`gh pr checks <n> --watch`，确认唯一必检聚合项 `CI success` 通过（构成见 §8）。**同时必须处理 SonarCloud Code Analysis 在本 PR 上提出的全部问题**：逐条修复并在新 commit 的检查结果中确认已关闭；确属误报的必须在 PR 中给出理由并显式确认。仍有未解决 SonarCloud Code 问题时不得合并；有失败或未解决问题先修复并重新推送。
 5. 合并前核对 head、checks 与 SonarCloud：`gh pr view <n> --json headRefOid,mergeable,mergeStateStatus`（`CLEAN` 才合；`dirty` 先本地并入 master 解冲突再推），并确认 PR 上 SonarCloud Code Analysis 无未解决问题；用 `gh pr merge <n> --squash --delete-branch --match-head-commit <head>` 锁定 head。
-6. 合并后确认 master 上该 commit 的 CI 变绿，删分支，回到 `master` 并 `git pull --ff-only`。
+6. 合并后确认 master 上该 commit 的 CI 变绿，删分支，回到 `master` 并 `git pull --ff-only`
 
 ## 7 MCP 与外部工具
 
@@ -111,8 +118,8 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 
 **仓内细则**：
 
-- **codegraph（代码理解）**：仓库根有本机 `.codegraph/` 索引（数据库与日志不入库；重建 `codegraph index .`，增量 `codegraph sync .`，状态 `codegraph status .`）。可用时先 `codegraph_explore`（自然语言问题或符号/文件名，一次返回相关符号源码、调用路径与影响面），返回的源码等价于已读过，不要再复核；索引过期、目标不是代码（配置/非代码文本/生成文件）、调用失败超时或需要确切字节时改用 `read`/`grep`/`glob`。
-- **shadcn（组件查询、添加与排错）**：本机已在 `~/.dsh/dsh-mcp-tools/state.json` 登记并启用 `shadcn` server（`npx -y shadcn@latest mcp`）。查询 registry、看组件源码/示例、取添加命令、组件审计走它的 `mcp__shadcn__*` 工具（`search_items_in_registries`、`view_items_in_registries`、`get_item_examples_from_registries`、`get_add_command_for_items`、`get_audit_checklist`、`get_project_registries`、`list_items_in_registries`）；会话把它分页掉时先 `tool_activate({ namespace: "shadcn" })`。MCP 不可用、未初始化或需确切字节时回退项目 CLI：`pnpm dlx shadcn@latest search|view|add|info`（本仓 packageManager 是 pnpm；组件按 CLI 输出的 `add` 命令落盘）。antd MCP 不再使用。
+- **codegraph（代码理解）**：仓库根有本机 `.codegraph/` 索引（数据库与日志不入库；MCP server 以 `codegraph serve --mcp` 提供；重建 `codegraph index .`，增量 `codegraph sync .`，状态 `codegraph status .`）。可用时先 `codegraph_explore`（自然语言问题或符号/文件名，一次返回相关符号源码、调用路径与影响面），返回的源码等价于已读过，不要再复核；索引过期、目标不是代码（配置/非代码文本/生成文件）、调用失败超时或需要确切字节时改用 `read`/`grep`/`glob`。
+- **shadcn（组件查询、添加与排错）**：本机已在 `~/.dsh/dsh-mcp-tools/state.json` 登记并启用 `shadcn` server（`npx -y shadcn@latest mcp`）。查询 registry、看组件源码/示例、取添加命令、组件审计走它的 `mcp__shadcn__*` 工具（`search_items_in_registries`、`view_items_in_registries`、`get_item_examples_from_registries`、`get_add_command_for_items`、`get_audit_checklist`、`get_project_registries`、`list_items_in_registries`）；会话把它分页掉时先 `tool_activate({ namespace: "shadcn" })`。MCP 不可用、未初始化或需确切字节时回退项目 CLI：`pnpm dlx shadcn@latest search|view|add|info`（本仓 packageManager 是 pnpm；组件按 CLI 输出的 `add` 命令落盘）；项目配置在 `apps/desktop/components.json`（`@/` 别名在 `tsconfig.web.json`）。antd MCP 已不再使用。
 - **SonarQube（质量分析）**：项目 key `Cooooooler_voice-training`（org `cooooooler`，见 `sonar-project.properties`）。改代码后、提交/合并前查质量门禁与新增 issue；PR 上 SonarCloud Code Analysis 提出的问题必须全部解决后才可合并（见 §6）；`branch` 与 `pullRequest` 二选一，都不传查默认分支（master）；PR 查询的 key 取自 `list_pull_requests`，绝不传 git 分支名。
 - **GitHub**：PR/issue/评审/检查默认 `gh` CLI（流程见 §6）；需要结构化数据、行内 review 线程或 Copilot review 时走 `github` MCP（会话挂载时）；长文本用 `--body-file`。
 - **WebStorm / 浏览器**：IDE 能力优先走 `webstorm`（未挂载时回退本机命令），页面/调试走 `browser`/`chrome-devtools`；构建产物、`dist/` 仍以真实命令验证。
@@ -121,11 +128,13 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 
 - **Electron 启动**：环境里有 `ELECTRON_RUN_AS_NODE=1` 时先 `unset ELECTRON_RUN_AS_NODE`（PowerShell：`Remove-Item Env:ELECTRON_RUN_AS_NODE`），否则报 `Cannot read properties of undefined (reading 'whenReady')`。
 - **core 先构建**：`@vt/desktop` 运行时从 `@vt/core` 的 `dist/` 导入；启动/构建 desktop 前需要 core 产物（turbo 的 `^build` 会自动做）。Vitest 通过别名直连 core 源码，本地跑 desktop 测试不需要先构建 core；typecheck 也读源码。
-- **实时音频分析（essentia.js）**：音高/音量/谐波/频谱/声谱由渲染端 worker 里的本地 essentia.js 计算（`src/renderer/src/workers/`、`lib/`）；其 Emscripten 产物不能打包进 worker，由 `electron.vite.config.ts` 的 `essentiaRuntimePlugin` 按同源静态文件提供（dev 中间件 / build 拷到 `out/renderer/essentia/`），CSP 需保留 `unsafe-eval` + `wasm-unsafe-eval`。
+- **electron-vite 配置（三份构建）**：`apps/desktop/electron.vite.config.ts` 一次配置 main/preload/renderer；renderer 的插件顺序是 tanstackRouter（必须在 react 前，生成 `routeTree.gen.ts`）→ react → `@rolldown/plugin-babel` 的 `reactCompilerPreset` → tailwindcss（v4 官方 Vite 插件）→ `cspPlugin` → `essentiaRuntimePlugin`。CSP 由 `cspPlugin` 注入 `index.html` 的 `<meta>`（打包后走 `file://`，响应头拦不到）：生产 `script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'`，dev 额外放行 inline/ws；`worker.format = 'es'`、`resolve.tsconfigPaths = true`。
+- **实时音频分析（essentia.js）**：音高/音量/谐波/频谱/声谱由渲染端 worker 里的本地 essentia.js 计算（`src/renderer/src/workers/`、`lib/`）；其 Emscripten 产物不能打包进 worker，由 `essentiaRuntimePlugin` 按同源静态文件提供（dev 中间件 / build 拷到 `out/renderer/essentia/`），CSP 需保留 `unsafe-eval` + `wasm-unsafe-eval`。波形与声谱展示用 `wavesurfer.js` + Spectrogram 插件（`SpectrogramView.tsx`）。
+- **图表与动效**：静态/实时图表走 AntV G2（`G2Chart`/`LiveG2Chart`，主题由 `@/theme` 的 `buildG2Theme` 生成；G2 spec 与 SVG 内联样式从 `useTheme().tokens` / `*_PALETTE` 取色，不要另写色值）；动效有两套——页面级用 React `ViewTransition` 原语（`Motion.tsx`）与 `router.tsx` 的 `defaultViewTransition`（路由切换打 `route` 类型，CSS 在 `styles.css`），弹簧动效用 `@react-spring/web`（`SpringMotion.tsx`）。`prefers-reduced-motion` 降级在 `styles.css` 全局处理，不要绕过。
 - **锁文件/环境**：CI 用 `pnpm install --frozen-lockfile`；Node/pnpm 版本唯一源是根 `package.json` 的 `engines.node` 与 `packageManager`（不再维护 `.nvmrc`）。共享依赖升级要看 React Compiler bailout 与 electron-vite 三份构建。
 - **生成物**：`apps/desktop/src/renderer/src/routeTree.gen.ts` 由 `@tanstack/router-plugin` 生成，已提交（CI typecheck 在 build 前需要它），但被 ESLint/Prettier/Sonar 忽略，禁止手改。`dist/`、`out/`、`release/`、`coverage/`、`.turbo/`、`.tanstack/`、`*.tsbuildinfo` 不入库。
-- **数据迁移**：`migrateLegacyData()` 在 `whenReady` 中先于 `ensureDirs()`；只从含 `data/state.json` 的旧根拷贝（copy，不 move；不搬符号链接），目标已有 `state.json` 就跳过；`VT_DATA_ROOT` 生效时不迁移。运行期 `data/state.json`、`data/state.backup.json` 与 `recordings/` 下音频被 `.gitignore` 忽略；仓库根不再保留旧 `data/`、`recordings/` 目录。
+- **数据迁移**：`migrateLegacyData()` 在 `whenReady` 中先于 `ensureDirs()`；旧根候选是 `app.getAppPath()` 与它的上两级（仓库重构前/单包时代），取第一个含 `data/state.json` 的；copy 不 move、不搬符号链接，目标已有 `state.json` 就跳过，`VT_DATA_ROOT` 生效时不迁移。运行期 `data/state.json`、`data/state.backup.json` 与 `recordings/` 下音频被 `.gitignore` 忽略；仓库根不再保留旧 `data/`、`recordings/` 目录。
 - **关窗不丢数据**：渲染进程 `window.__vtFlush` 与 400ms 防抖、`saveNow: true` 必须保留；主进程 `close` 先 `executeJavaScript` 调 flush，1500ms 超时也放行关闭。
-- **主题与布局**：`localStorage['vt.theme']` 存裸值（兼容 v2.0，不要直接换回 ahooks 默认 JSON 序列化）；侧栏折叠状态存 `localStorage['vt.sidebar.collapsed']`。`AppShell` 用自绘壳层（语义 nav + Tailwind + 固定顶栏/侧栏的 `viewTransitionName` 隔离）；页面内容与表格用 shadcn/ui（见 §4）。
+- **主题与布局**：`localStorage['vt.theme']` 存裸值（兼容 v2.0，`ThemeProvider` 用 ahooks 自定义 serializer 读写，不要换回 JSON 序列化）；侧栏折叠状态存 `localStorage['vt.sidebar.collapsed']`。`ThemeProvider` 在 `<html>` 上切 `.dark` 并写入 `PAGE_VARS`/`UI_VARS` 变量，再经 `window.vt.window.setTitleBarTheme` 同步窗口 overlay。`AppShell` 在 shadcn `Sidebar` 之上自绘壳层（`WindowTitleBar` 40px + 固定顶栏 + 浮动侧栏，用 `viewTransitionName` 的 `persistent-*` 隔离）；主进程窗口用 `titleBarStyle: 'hidden'`（Windows 用 `titleBarOverlay`，颜色在 `titlebar.ts`，须与 `--vt-nav-bg`/`--vt-page-bg` 同步）。
 - **`pnpm clean` 很彻底**：会删根与各包的 `node_modules`、`dist`、`out`、`release`、`coverage`、`tsbuildinfo`；跑完需重新 `pnpm install`。`.turbo/` 与 `data/` 不在清理范围。
-- **CI 门禁**：`lint`、`typecheck`、`pr-title`（仅 PR 事件校验标题，push/merge_group 跳过并算成功）、`workflows-lint`、`build`、`test`（desktop/core 覆盖率矩阵；shared 由 typecheck 覆盖）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork 与 Dependabot PR 拿不到 `SONAR_TOKEN`：Sonar job 与 `coverage-comment`（仅同仓非 Dependabot PR 运行，非门禁）会自动跳过，`ci-success` 显式放行这种 Sonar skip；其余 skip 仍算红。
+- **CI 门禁**：`lint`、`typecheck`、`pr-title`（仅 PR 事件校验标题，push/merge_group 跳过并算成功）、`workflows-lint`、`build`（含校验 `routeTree.gen.ts` 与生成结果一致）、`test`（desktop/core 覆盖率矩阵；shared 由 typecheck 覆盖）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork 与 Dependabot PR 拿不到 `SONAR_TOKEN`：Sonar job 与 `coverage-comment`（仅同仓非 Dependabot PR 运行，非门禁）会自动跳过，`ci-success` 显式放行这种 Sonar skip；其余 skip 仍算红。

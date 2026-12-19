@@ -80,7 +80,7 @@ export function ExerciseGuide({ ex }: Readonly<ExerciseGuideProps>): ReactNode {
           <span>做法（{ex.steps.length} 步）</span>
           <ChevronDown
             data-icon="inline-end"
-            className="transition-transform duration-200 ease-out group-data-[state=open]:rotate-180"
+            className="transition-transform duration-(--vt-dur-state) ease-out group-data-[state=open]:rotate-180"
             aria-hidden="true"
           />
         </Button>

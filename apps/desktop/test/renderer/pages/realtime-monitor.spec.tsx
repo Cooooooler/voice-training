@@ -185,9 +185,10 @@ describe('RealtimePage', () => {
     expect(await within(volumeChart).findByText('10 dB')).toBeInTheDocument();
     expect(within(volumeChart).getByText('100 dB')).toBeInTheDocument();
     await waitFor(() => {
-      expect(volumeChart.querySelectorAll('path.element')).toHaveLength(2);
+      expect(
+        volumeChart.querySelectorAll('g[class=element][data-wrapgroup]'),
+      ).toHaveLength(2);
     });
-
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getByRole('img', { name: '实时频谱图' })).toBeInTheDocument();
 
@@ -297,7 +298,9 @@ describe('RealtimePage', () => {
     expect(
       await within(emptyVolume).findByText('等待音频输入…'),
     ).toBeInTheDocument();
-    expect(emptyVolume.querySelectorAll('path.element')).toHaveLength(0);
+    expect(
+      emptyVolume.querySelectorAll('g[class=element][data-wrapgroup]'),
+    ).toHaveLength(0);
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);

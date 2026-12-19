@@ -3,6 +3,7 @@ import Heatmap, {
   type HeatColumn,
   type HeatmapDatum,
 } from '@/components/Heatmap';
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import { HEAT, ThemeProvider, TOKENS, type ColorMode } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
@@ -90,6 +91,7 @@ function paletteOf(mode: ColorMode): (typeof TOKENS)[ColorMode] {
   return TOKENS[mode];
 }
 
+// rough.js 用 fillOpacity 画 hachure，颜色会被折进 rgba 的 alpha；比对时只保留色相
 function normColor(value: string): string {
   const probe = document.createElement('span');
   probe.style.color = value;
@@ -97,18 +99,38 @@ function normColor(value: string): string {
   return normalized === 'transparent' ? 'rgba(0, 0, 0, 0)' : normalized;
 }
 
+function sameHue(a: string, b: string): boolean {
+  if (normColor(a) === normColor(b)) return true;
+  const parsed = /^rgba?\((\d+), (\d+), (\d+)/.exec(normColor(a));
+  const expected = /^rgba?\((\d+), (\d+), (\d+)/.exec(normColor(b));
+  return (
+    parsed !== null &&
+    expected !== null &&
+    parsed[1] === expected[1] &&
+    parsed[2] === expected[2] &&
+    parsed[3] === expected[3]
+  );
+}
+
 function host(): HTMLElement {
   return screen.getByRole('figure', { name: '12 周打卡热力图' });
 }
 
-function cellPaths(chart: HTMLElement): SVGPathElement[] {
-  return Array.from(chart.querySelectorAll<SVGPathElement>('path.element'));
+// rough.js 把手绘形状包进 <g class="element" data-wrapgroup="1">，形状颜色落在该组上
+function cellPaths(chart: HTMLElement): Element[] {
+  return Array.from(chart.querySelectorAll('g.element[data-wrapgroup]'));
 }
 
 function hasFill(chart: HTMLElement, color: string): boolean {
-  return cellPaths(chart).some(
-    (path) => normColor(path.getAttribute('fill') ?? '') === normColor(color),
-  );
+  // rough.js 把 fillStyle 写到 DOM 的 fill 属性上，真实配色落在手绘路径的 stroke/fill 里
+  const painted = cellPaths(chart).flatMap((cell) => [
+    cell.getAttribute('stroke') ?? '',
+    ...Array.from(cell.querySelectorAll('path')).flatMap((path) => [
+      path.getAttribute('stroke') ?? '',
+      path.getAttribute('fill') ?? '',
+    ]),
+  ]);
+  return painted.some((value) => value !== '' && sameHue(value, color));
 }
 
 describe('buildHeatmapSpec', () => {
@@ -180,6 +202,14 @@ describe('buildHeatmapSpec', () => {
     });
     expect(mark.style.radius).toBe(5);
     expect(mark.style.inset).toBe(2.5);
+    // 手绘：固定 seed 的轻 hachure，颜色仍由 fill/stroke 数据字段决定
+    expect(mark.style).toMatchObject({
+      fillStyle: 'hachure',
+      hachureGap: 4,
+      seed: ROUGH_STYLE.seed,
+    });
+    expect(mark.style.roughness).toBeGreaterThan(0);
+    expect(mark.style.roughness).toBeLessThanOrEqual(1.2);
     expect(mark.axis.x).toMatchObject({
       position: 'top',
       title: null,

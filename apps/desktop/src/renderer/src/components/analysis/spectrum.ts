@@ -1,3 +1,4 @@
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import { buildG2Theme, type G2Palette } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import type { VoiceAnalysisResult } from '@vt/core';
@@ -26,13 +27,18 @@ export function buildSpectrumSpec(
             y: 'db',
             shape: { type: 'constant' as const, value: 'point' },
           },
-          style: { fill: token.colorPrimary, stroke: token.colorPrimary },
+          style: {
+            fill: token.colorPrimary,
+            stroke: token.colorPrimary,
+            ...ROUGH_STYLE,
+            fillStyle: 'solid',
+          },
         }
       : {
           type: 'line' as const,
           data,
           encode: { x: 'freq', y: 'db' },
-          style: { stroke: token.colorPrimary, lineWidth: 1.5 },
+          style: { stroke: token.colorPrimary, lineWidth: 1.5, ...ROUGH_STYLE },
         };
   return {
     type: 'view',

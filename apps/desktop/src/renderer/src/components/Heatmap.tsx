@@ -1,4 +1,5 @@
 import { G2Chart } from '@/components/charts/G2Chart';
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import {
   buildG2Theme,
   HEAT,
@@ -107,6 +108,9 @@ export function buildHeatmapSpec(
           lineDash: (d: HeatmapDatum) => d.lineDash,
           radius: R,
           inset: 2.5,
+          ...ROUGH_STYLE,
+          roughness: 0.8,
+          hachureGap: 4,
         },
         axis: {
           x: {

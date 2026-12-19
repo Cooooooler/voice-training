@@ -1,3 +1,4 @@
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import {
   VOLUME_CHART_MAX_DB,
   VOLUME_CHART_MIN_DB,
@@ -160,6 +161,15 @@ describe('buildVolumeSpec', () => {
     });
     expect(markOf(spec, 'point').data).toEqual([{ index: 6, level: 90 }]);
     expect(markOf(spec, 'text').data).toEqual([]);
+    // 实时图与静态图共用同一套手绘参数；line/point 都用固定 seed，避免逐帧抖动
+    expect(line.style).toMatchObject({
+      fillStyle: ROUGH_STYLE.fillStyle,
+      seed: ROUGH_STYLE.seed,
+    });
+    expect(markOf(spec, 'point').style).toMatchObject({
+      roughness: line.style?.roughness,
+      seed: ROUGH_STYLE.seed,
+    });
   });
 
   it('clamps outliers to the axis and keeps only the latest window', () => {
@@ -229,7 +239,9 @@ describe('VolumePanel', () => {
     }
     expect(within(chart).queryByText('level')).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(chart.querySelectorAll('path.element')).toHaveLength(2);
+      expect(chart.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(
+        2,
+      );
     });
     expect(
       within(chart).queryByText(VOLUME_EMPTY_TEXT),
@@ -251,9 +263,11 @@ describe('VolumePanel', () => {
     const chart = screen.getByRole('img', { name: '实时音量曲线' });
     expect(descriptionOf(chart)).toContain('当前相对音量 100 dB。');
     await waitFor(() => {
-      expect(chart.querySelectorAll('path.element')).toHaveLength(2);
+      expect(chart.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(
+        2,
+      );
     });
-    expect(chart.querySelectorAll('path.element')).toHaveLength(2);
+    expect(chart.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(2);
   });
 
   it('shows the waiting state when no usable readings exist', async () => {
@@ -264,7 +278,7 @@ describe('VolumePanel', () => {
     expect(
       await within(chart).findByText(VOLUME_EMPTY_TEXT),
     ).toBeInTheDocument();
-    expect(chart.querySelectorAll('path.element')).toHaveLength(0);
+    expect(chart.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(0);
   });
 
   it('treats a non-finite latest reading as unavailable', async () => {
@@ -278,7 +292,9 @@ describe('VolumePanel', () => {
     const chart = screen.getByRole('img', { name: '实时音量曲线' });
     expect(descriptionOf(chart)).toContain('等待音频输入。');
     await waitFor(() => {
-      expect(chart.querySelectorAll('path.element')).toHaveLength(1);
+      expect(chart.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(
+        1,
+      );
     });
   });
 
@@ -296,12 +312,14 @@ describe('VolumePanel', () => {
       </ThemeProvider>,
     );
     await waitFor(() => {
-      expect(chart.querySelector('path.element')).not.toBeNull();
+      expect(chart.querySelector('g.element[data-wrapgroup]')).not.toBeNull();
     });
     expect(
       within(chart).queryByText(VOLUME_EMPTY_TEXT),
     ).not.toBeInTheDocument();
-    const before = chart.querySelector('path.element')?.getAttribute('d');
+    const before = chart
+      .querySelector('g.element[data-wrapgroup] path')
+      ?.getAttribute('d');
     rerender(
       <ThemeProvider>
         <VolumePanel
@@ -313,9 +331,11 @@ describe('VolumePanel', () => {
     );
     expect(descriptionOf(chart)).toContain('当前相对音量 85 dB。');
     await waitFor(() => {
-      expect(chart.querySelector('path.element')?.getAttribute('d')).not.toBe(
-        before,
-      );
+      expect(
+        chart
+          .querySelector('g.element[data-wrapgroup] path')
+          ?.getAttribute('d'),
+      ).not.toBe(before);
     });
   });
 
@@ -330,15 +350,19 @@ describe('VolumePanel', () => {
     const lightStroke = hexToRgba(VOLUME_PALETTE.light.line);
     const darkStroke = hexToRgba(VOLUME_PALETTE.dark.line);
     await waitFor(() => {
-      expect(chart.querySelector('path.element')?.getAttribute('stroke')).toBe(
-        lightStroke,
-      );
+      expect(
+        chart
+          .querySelector('g.element[data-wrapgroup]')
+          ?.getAttribute('stroke'),
+      ).toBe(lightStroke);
     });
     fireEvent.click(screen.getByRole('button', { name: '切换到深色' }));
     await waitFor(() => {
-      expect(chart.querySelector('path.element')?.getAttribute('stroke')).toBe(
-        darkStroke,
-      );
+      expect(
+        chart
+          .querySelector('g.element[data-wrapgroup]')
+          ?.getAttribute('stroke'),
+      ).toBe(darkStroke);
     });
     const label = await within(chart).findByText('100 dB');
     expect(label.parentElement?.getAttribute('transform')).toBeNull();

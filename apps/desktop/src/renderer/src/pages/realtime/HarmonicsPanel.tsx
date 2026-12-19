@@ -7,7 +7,13 @@ import {
   harmonicPercent,
   harmonicQuadrantRatio,
 } from '@/lib/realtime-analysis';
-import { FONT_MONO, HARMONICS_PALETTE, catColor, useTheme } from '@/theme';
+import {
+  FONT_MONO,
+  HARMONICS_PALETTE,
+  catColor,
+  transitionOf,
+  useTheme,
+} from '@/theme';
 import {
   H1H2_PRESSED_MAX_DB,
   type HarmonicsSummary,
@@ -39,15 +45,27 @@ const QUAD_HEIGHT = 330;
 const QUAD_MID_X = QUAD_LEFT + QUAD_WIDTH / 2;
 const QUAD_MID_Y = QUAD_TOP + QUAD_HEIGHT / 2;
 const QUAD_INSET = 44;
-const MOTION_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const MOTION = '260ms ' + MOTION_EASE;
-const BAR_TRANSITION =
-  'y ' + MOTION + ', height ' + MOTION + ', rx ' + MOTION + ', fill 200ms ease';
-const BADGE_TRANSITION = 'transform ' + MOTION;
-const DOT_TRANSITION =
-  'cx ' + MOTION + ', cy ' + MOTION + ', fill 200ms ease, opacity 200ms ease';
-const RING_TRANSITION = 'cx ' + MOTION + ', cy ' + MOTION + ', fill 200ms ease';
-const CURVE_TRANSITION = 'd ' + MOTION + ', stroke 200ms ease';
+// 几何位移走 move 级、颜色/透明度走 state 级，缓动都来自统一 token（theme/motion.ts）
+const GEOMETRY = (property: string): string => transitionOf(property, 'move');
+const COLOR = (property: string): string => transitionOf(property, 'state');
+const BAR_TRANSITION = [
+  GEOMETRY('y'),
+  GEOMETRY('height'),
+  GEOMETRY('rx'),
+  COLOR('fill'),
+].join(', ');
+const BADGE_TRANSITION = GEOMETRY('transform');
+const DOT_TRANSITION = [
+  GEOMETRY('cx'),
+  GEOMETRY('cy'),
+  COLOR('fill'),
+  COLOR('opacity'),
+].join(', ');
+const RING_TRANSITION = [GEOMETRY('cx'), GEOMETRY('cy'), COLOR('fill')].join(
+  ', ',
+);
+const CURVE_TRANSITION = [GEOMETRY('d'), COLOR('stroke')].join(', ');
+const FILL_TRANSITION = COLOR('fill');
 const QUAD_LABELS = [
   { x: QUAD_MID_X, y: QUAD_TOP + 30, text: '已按压', anchor: 'middle' },
   {
@@ -344,7 +362,7 @@ export function HarmonicsPanel({
               rx={BAR_WIDTH / 2}
               fill={bar.color}
               fillOpacity={0.22}
-              style={{ transition: 'fill 200ms ease' }}
+              style={{ transition: FILL_TRANSITION }}
             />
             {bar.db === null ? null : (
               <rect
@@ -373,7 +391,7 @@ export function HarmonicsPanel({
                 height={BADGE_HEIGHT}
                 rx={BADGE_HEIGHT / 2}
                 fill={bar.db === null ? token.colorFillSecondary : bar.color}
-                style={{ transition: 'fill 200ms ease' }}
+                style={{ transition: FILL_TRANSITION }}
               />
               <text
                 data-slot="harmonic-value"
@@ -465,7 +483,7 @@ export function HarmonicsPanel({
           padding: token.paddingSM,
           textAlign: 'center',
           fontWeight: 600,
-          transition: 'background-color 220ms ease, color 220ms ease',
+          transition: [COLOR('background-color'), COLOR('color')].join(', '),
         }}
       >
         {bannerText}

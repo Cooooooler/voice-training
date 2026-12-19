@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
@@ -19,7 +18,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { cn } from '@/lib/cn';
 import { initFromDisk, vtMeta, vtStore } from '@/lib/store';
 import { ThemeSwitcher, useTheme } from '@/theme';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
@@ -37,7 +35,6 @@ import {
   CalendarDays,
   ChartLine,
   ClipboardCheck,
-  Lock,
   Mic,
   PanelLeftClose,
   PanelLeftOpen,
@@ -152,31 +149,6 @@ function SidebarToggle(): ReactNode {
   );
 }
 
-function SidebarPrivacyNote(): ReactNode {
-  const { state } = useSidebar();
-  const collapsed = state === 'collapsed';
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          tabIndex={collapsed ? 0 : undefined}
-          className={cn(
-            'flex items-center gap-2 rounded-lg border border-sidebar-border bg-card/60 px-3 py-2 text-[11px] leading-snug text-muted-foreground',
-            collapsed &&
-              'justify-center px-0 py-2.5 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden',
-          )}
-        >
-          <Lock className="size-3.5 flex-none" aria-hidden="true" />
-          {collapsed ? null : <span>本地运行 · 不上传</span>}
-        </div>
-      </TooltipTrigger>
-      <TooltipContent side="right">
-        训练数据与录音只保存在这台电脑上
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 export default function AppShell(): ReactNode {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const loading = useStore(vtMeta, (m) => m.loading);
@@ -247,9 +219,6 @@ export default function AppShell(): ReactNode {
               </nav>
             </SidebarGroup>
           </SidebarContent>
-          <SidebarFooter className="gap-0 px-3.5 pb-[18px] group-data-[collapsible=icon]:px-3">
-            <SidebarPrivacyNote />
-          </SidebarFooter>
         </Sidebar>
 
         <div className="vt-workspace">

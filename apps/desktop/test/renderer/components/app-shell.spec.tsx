@@ -175,7 +175,8 @@ describe('AppShell', () => {
     resetStores(stateWithPlanToday());
     renderPage(<AppShell />);
 
-    expect(screen.getByText('本地运行 · 不上传')).toBeInTheDocument();
+    // 侧栏底部不再放隐私提示：整页任何位置都不应出现这段文案
+    expect(screen.queryByText(/本地运行/)).toBeNull();
     const sidebar = document.querySelector('[data-slot="sidebar"]');
     expect(sidebar).toHaveAttribute('data-state', 'expanded');
     const collapse = screen.getByRole('button', { name: '收起侧栏' });
@@ -186,7 +187,6 @@ describe('AppShell', () => {
     expect(
       screen.getByRole('button', { name: '展开侧栏' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('本地运行 · 不上传')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '展开侧栏' }));
     expect(sidebar).toHaveAttribute('data-state', 'expanded');
@@ -194,6 +194,6 @@ describe('AppShell', () => {
     expect(
       screen.getByRole('button', { name: '收起侧栏' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('本地运行 · 不上传')).toBeInTheDocument();
+    expect(screen.queryByText(/本地运行/)).toBeNull();
   });
 });

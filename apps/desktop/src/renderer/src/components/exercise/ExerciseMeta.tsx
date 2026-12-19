@@ -33,7 +33,7 @@ export function ExerciseMeta({
       />
       <span
         className={cn(
-          'vt-display text-[16px] leading-snug font-semibold transition-colors duration-200 ease-out',
+          'vt-display text-[16px] leading-snug font-semibold transition-colors duration-(--vt-dur-state) ease-out',
           done ? 'text-muted-foreground' : 'text-foreground',
         )}
       >

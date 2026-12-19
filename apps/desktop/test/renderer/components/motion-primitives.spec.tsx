@@ -102,6 +102,30 @@ describe('SpringStagger 按序入场', () => {
     expect(after[2].style.transform).toBe('none');
   });
 
+  it('各项错峰并行：5 项在 32*(n-1)+180ms 量级内全部落定（不串成一条链）', async () => {
+    const { container } = render(
+      <SpringStagger delay={32}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i}>并行块 {i}</span>
+        ))}
+      </SpringStagger>,
+    );
+    const items = container.querySelectorAll<HTMLElement>(
+      '[data-slot="spring-stagger-item"]',
+    );
+    expect(items).toHaveLength(5);
+    await waitFor(
+      () => {
+        for (const item of items) {
+          expect(item.style.opacity).toBe('1');
+          expect(item.style.transform).toBe('none');
+        }
+      },
+      // 旧 useTrail 串联时第 5 项约 1500ms 才落定；并行后约 308ms
+      { timeout: 900 },
+    );
+  });
+
   it('无显式 key 的子项退回按索引生成 key', () => {
     stubReducedMotion(true);
     const { container } = render(

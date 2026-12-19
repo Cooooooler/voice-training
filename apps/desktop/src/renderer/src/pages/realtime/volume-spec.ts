@@ -1,3 +1,4 @@
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import {
   VOLUME_CHART_MAX_DB,
   VOLUME_CHART_MIN_DB,
@@ -136,6 +137,9 @@ export function buildVolumeSpec(
           lineWidth: 4,
           lineCap: 'round',
           lineJoin: 'round',
+          ...ROUGH_STYLE,
+          roughness: 0.9,
+          hachureGap: 4,
         },
       },
       {
@@ -148,7 +152,13 @@ export function buildVolumeSpec(
           size: { type: 'constant', value: 3.5 },
           shape: { type: 'constant', value: 'point' },
         },
-        style: { fill: palette.line, stroke: palette.line },
+        style: {
+          fill: palette.line,
+          stroke: palette.line,
+          ...ROUGH_STYLE,
+          roughness: 0.9,
+          fillStyle: 'solid',
+        },
       },
       {
         type: 'text',

@@ -3,10 +3,10 @@
  * 并且尊重 prefers-reduced-motion：系统开启减弱动态时不做动画、直接呈现终态。
  *
  * 用法：
- *   <SpringStagger delay={40} y={8} className="flex flex-col gap-4">
+ *   <SpringStagger delay={32} y={6} className="flex flex-col gap-4">
  *     <Card /> <Card />
  *   </SpringStagger>
- *   // 子块逐个淡入并上移；null / false / undefined 子节点自动忽略；
+ *   // 子块各自并行、按 delay 错峰淡入并上移（不用 useTrail 的链式串联）；null / false / undefined 自动忽略；
  *   // reduced motion 时静态渲染，内容默认可见。
  *
  *   <SpringPop active={done} className="inline-flex">
@@ -22,19 +22,19 @@
  */
 import { cn } from '@/lib/cn';
 import {
+  ENTER_DISTANCE,
+  POP_REST_SCALE,
+  SPRING_CONFIG,
+  STAGGER_STEP_MS,
+} from '@/theme/motion';
+import {
   animated,
-  easings,
   useReducedMotion,
   useSpring,
-  useTrail,
+  useSprings,
 } from '@react-spring/web';
 import type { CSSProperties, ReactNode } from 'react';
 import { isValidElement } from 'react';
-
-const ENTER_CONFIG = { duration: 180, easing: easings.easeOutCubic };
-const POP_CONFIG = { mass: 1, tension: 320, friction: 24, clamp: true };
-const PROGRESS_CONFIG = { duration: 220, easing: easings.easeOutCubic };
-const POP_REST_SCALE = 0.92;
 
 const PROGRESS_TRACK =
   'relative h-1.5 w-full overflow-hidden rounded-full bg-muted';
@@ -52,7 +52,7 @@ export interface SpringStaggerProps {
   readonly className?: string;
   /** 相邻子块之间的入场步进毫秒数，默认 32 */
   readonly delay?: number;
-  /** 入场起始纵向位移（px），默认 8 */
+  /** 入场起始纵向位移（px），默认 6 */
   readonly y?: number;
 }
 
@@ -69,8 +69,8 @@ function flattenChildren(node: ReactNode): ReactNode[] {
 export function SpringStagger({
   children,
   className,
-  delay = 32,
-  y = 8,
+  delay = STAGGER_STEP_MS,
+  y = ENTER_DISTANCE,
 }: SpringStaggerProps): ReactNode {
   const reduced = useReducedMotion();
   const items = flattenChildren(children).map((child, index) => ({
@@ -80,12 +80,12 @@ export function SpringStagger({
         : `spring-stagger-${index}`,
     child,
   }));
-  const [trails] = useTrail(items.length, (i) => ({
+  // useTrail 会把 i>0 的项链到前一项的 springs 上（串行），改用 useSprings 让各项独立并行、仅错开 delay。
+  const [springs] = useSprings(items.length, (i) => ({
     from: { opacity: 0, y },
-    opacity: 1,
-    y: 0,
+    to: { opacity: 1, y: 0 },
     delay: i * delay,
-    config: ENTER_CONFIG,
+    config: SPRING_CONFIG.enter,
     immediate: reduced === true,
   }));
 
@@ -107,7 +107,7 @@ export function SpringStagger({
         <animated.div
           key={item.id}
           data-slot="spring-stagger-item"
-          style={trails[i]}
+          style={springs[i]}
         >
           {item.child}
         </animated.div>
@@ -132,7 +132,7 @@ export function SpringPop({
   const spring = useSpring({
     from: { scale: POP_REST_SCALE },
     scale,
-    config: POP_CONFIG,
+    config: SPRING_CONFIG.pop,
     immediate: reduced === true,
   });
 
@@ -172,7 +172,7 @@ export function SpringProgress({
   const spring = useSpring({
     from: { scaleX: 0 },
     scaleX,
-    config: PROGRESS_CONFIG,
+    config: SPRING_CONFIG.progress,
     immediate: reduced === true,
   });
 

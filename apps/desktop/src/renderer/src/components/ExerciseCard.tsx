@@ -53,7 +53,7 @@ export default function ExerciseCard({
   return (
     <Card
       className={cn(
-        'gap-0 border-border bg-card py-0 shadow-none transition-[background-color,border-color,box-shadow] duration-200 ease-out',
+        'gap-0 border-border bg-card py-0 shadow-none transition-[background-color,border-color,box-shadow] duration-(--vt-dur-state) ease-out',
         done && 'bg-muted',
         timing && 'border-primary ring-1 ring-primary',
       )}

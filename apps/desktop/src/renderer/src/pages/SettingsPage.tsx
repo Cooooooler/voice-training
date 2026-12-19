@@ -1,9 +1,15 @@
 import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { confirmDialog } from '@/components/ui/confirm';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/PageHeader';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
@@ -13,9 +19,11 @@ import {
 } from '@/components/ui/tooltip';
 import { saveProfile, vtStore } from '@/lib/store';
 import { useStore } from '@tanstack/react-store';
-import { DOW, todayISO } from '@vt/core';
+import { DOW, parseISO, toISO, todayISO } from '@vt/core';
 import { useMemoizedFn } from 'ahooks';
-import { Download, FolderOpen, RefreshCw } from 'lucide-react';
+import { format } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
+import { CalendarIcon, Download, FolderOpen, RefreshCw } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { COLOR_CARD, useTheme, type ThemeMode } from '../theme';
@@ -51,6 +59,7 @@ export default function SettingsPage(): ReactNode {
   const [start, setStart] = useState<string>(
     () => profile.startDate || todayISO(),
   );
+  const [startOpen, setStartOpen] = useState(false);
   const [days, setDays] = useState<number[]>(
     profile.trainingDays?.length ? profile.trainingDays.slice() : FALLBACK_DAYS,
   );
@@ -124,6 +133,8 @@ export default function SettingsPage(): ReactNode {
   });
 
   const palette = COLOR_CARD[mode];
+  const startDate = parseISO(start);
+  const startLabel = format(startDate, 'yyyy-MM-dd');
 
   return (
     <>
@@ -155,13 +166,44 @@ export default function SettingsPage(): ReactNode {
                 >
                   开始日期
                 </Label>
-                <Input
-                  id={startId}
-                  type="date"
-                  value={start}
-                  onChange={(e) => setStart(e.target.value || todayISO())}
-                  className="w-[180px]"
-                />
+                <Popover open={startOpen} onOpenChange={setStartOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      id={startId}
+                      variant="outline"
+                      aria-label={'开始日期 ' + startLabel}
+                      className="vt-num w-[200px] justify-between font-normal"
+                    >
+                      {startLabel}
+                      <CalendarIcon
+                        data-icon="inline-end"
+                        aria-hidden="true"
+                        className="size-4 opacity-60"
+                      />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={startDate}
+                      defaultMonth={startDate}
+                      locale={zhCN}
+                      weekStartsOn={1}
+                      captionLayout="dropdown"
+                      labels={{
+                        labelMonthDropdown: () => '选择月份',
+                        labelYearDropdown: () => '选择年份',
+                        labelPrevious: () => '上个月',
+                        labelNext: () => '下个月',
+                      }}
+                      onSelect={(day) => {
+                        if (!day) return;
+                        setStart(toISO(day));
+                        setStartOpen(false);
+                      }}
+                    />
+                  </PopoverContent>
+                </Popover>
               </div>
 
               <div className="flex flex-col gap-[6px]">
@@ -170,8 +212,7 @@ export default function SettingsPage(): ReactNode {
                 </Label>
                 <ToggleGroup
                   type="multiple"
-                  variant="outline"
-                  size="sm"
+                  spacing={1}
                   aria-label="训练日"
                   value={days.map(String)}
                   onValueChange={(next) => {
@@ -181,18 +222,21 @@ export default function SettingsPage(): ReactNode {
                     if (nextDays.length === 0) return;
                     setDays(nextDays);
                   }}
-                  className="flex flex-wrap gap-[6px]"
+                  className="grid w-full max-w-[420px] grid-cols-7 rounded-xl border border-input bg-muted/40 p-1"
                 >
                   {DOW.map((name, d) => (
                     <ToggleGroupItem
                       key={name}
                       value={String(d)}
-                      className="min-w-[52px]"
+                      className="h-9 w-full rounded-lg px-0 font-normal text-muted-foreground transition-[color,background-color,box-shadow] duration-(--vt-dur-state) ease-out hover:bg-background hover:text-foreground data-[state=on]:bg-primary data-[state=on]:font-medium data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm data-[state=on]:hover:bg-primary"
                     >
                       {name}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
+                <p className="m-0 text-[12px] text-muted-foreground">
+                  至少保留一天；日程会按训练日重排。
+                </p>
               </div>
 
               <div className="flex flex-col gap-[6px]">

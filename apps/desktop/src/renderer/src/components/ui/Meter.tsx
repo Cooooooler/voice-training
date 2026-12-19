@@ -1,4 +1,5 @@
 import { cn } from '@/lib/cn';
+import { transitionOf } from '@/theme/motion';
 import type { CSSProperties, ComponentProps, ReactNode } from 'react';
 
 export type MeterOrientation = 'horizontal' | 'vertical';
@@ -18,7 +19,7 @@ export type MeterProps = Omit<ComponentProps<'div'>, 'children' | 'role'> & {
   track?: string;
   /** 圆角（px），默认 6 */
   radius?: number;
-  /** 实时读数时加 120ms 的 transform 过渡 */
+  /** 实时读数时加 --vt-dur-meter 的 transform 线性过渡 */
   live?: boolean;
   /** 横向轨道的峰值参考线位置（0–100） */
   marker?: number | null;
@@ -26,8 +27,8 @@ export type MeterProps = Omit<ComponentProps<'div'>, 'children' | 'role'> & {
   markerColor?: string;
 };
 
-function transitionOf(live: boolean): string | undefined {
-  return live ? 'transform 120ms linear' : undefined;
+function liveTransition(live: boolean): string | undefined {
+  return live ? transitionOf('transform', 'meter', 'linear') : undefined;
 }
 
 /**
@@ -52,7 +53,7 @@ export function Meter({
 }: Readonly<MeterProps>): ReactNode {
   const vertical = orientation === 'vertical';
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
-  const transition = transitionOf(live);
+  const transition = liveTransition(live);
   const position = marker === null ? null : Math.max(0, Math.min(100, marker));
   const readableValue =
     valueText ?? (value === null ? '暂无读数' : Math.round(pct) + '%');

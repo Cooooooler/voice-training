@@ -43,19 +43,19 @@ describe('HarmonicsPanel chart', () => {
     const { container } = renderPage(<HarmonicsPanel summary={summary()} />);
     const chart = screen.getByRole('img', { name: CHART_NAME });
     const moving: readonly [string, string][] = [
-      ['[data-slot="harmonic-bar"]', 'height 260ms'],
-      ['[data-slot="harmonic-badge"]', 'transform 260ms'],
-      ['[data-slot="harmonics-curve"]', 'd 260ms'],
-      ['[data-slot="quadrant-dot"]', 'cx 260ms'],
+      ['[data-slot="harmonic-bar"]', 'height 300ms'],
+      ['[data-slot="harmonic-badge"]', 'transform 300ms'],
+      ['[data-slot="harmonics-curve"]', 'd 300ms'],
+      ['[data-slot="quadrant-dot"]', 'cx 300ms'],
     ];
     for (const [selector, expected] of moving) {
       const node = chart.querySelector(selector) as SVGElement;
       expect(node.style.transition).toContain(expected);
-      expect(node.style.transition).toContain('cubic-bezier');
+      expect(node.style.transition).toContain('cubic-bezier(0.16, 1, 0.3, 1)');
     }
     const banner = container.querySelector('[data-slot="harmonics-banner"]');
     expect(banner).not.toBeNull();
-    expect(banner?.getAttribute('style')).toContain('background-color 220ms');
+    expect(banner?.getAttribute('style')).toContain('background-color 150ms');
   });
 
   it('updates the displayed values when the next detection summary arrives', () => {
@@ -89,6 +89,6 @@ describe('HarmonicsPanel chart', () => {
     expect(screen.getByText('更轻柔、更深色')).toBeInTheDocument();
     const chart = screen.getByRole('img', { name: CHART_NAME });
     const bar = chart.querySelector('[data-slot="harmonic-bar"]');
-    expect(bar?.getAttribute('style')).toContain('260ms');
+    expect(bar?.getAttribute('style')).toContain('300ms');
   });
 });

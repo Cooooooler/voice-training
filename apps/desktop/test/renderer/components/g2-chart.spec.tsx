@@ -1,5 +1,6 @@
 import { G2Chart } from '@/components/charts/G2Chart';
 import { LiveG2Chart } from '@/components/charts/LiveG2Chart';
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import { Chart, type G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -13,7 +14,7 @@ function barSpec(x: string, y: number): G2Spec {
         type: 'interval',
         data: [{ x, y }],
         encode: { x: 'x', y: 'y' },
-        style: { fill: '#8f8ff0' },
+        style: { fill: '#8f8ff0', stroke: '#8f8ff0', ...ROUGH_STYLE },
       },
     ],
   };
@@ -202,5 +203,63 @@ describe('G2Chart', () => {
       vi.unstubAllGlobals();
       changeSize.mockRestore();
     }
+  });
+
+  it('ROUGH_STYLE 是一套固定的手绘参数，供挂载点与各 spec 共用', () => {
+    expect(ROUGH_STYLE.fillStyle).toBe('hachure');
+    expect(ROUGH_STYLE.roughness).toBeGreaterThanOrEqual(0.8);
+    expect(ROUGH_STYLE.roughness).toBeLessThanOrEqual(1.2);
+    expect(ROUGH_STYLE.hachureGap).toBeGreaterThanOrEqual(4);
+    expect(ROUGH_STYLE.hachureGap).toBeLessThanOrEqual(6);
+    expect(ROUGH_STYLE.fillWeight).toBeGreaterThanOrEqual(1);
+    expect(ROUGH_STYLE.fillWeight).toBeLessThanOrEqual(1.5);
+    expect(Number.isInteger(ROUGH_STYLE.seed)).toBe(true);
+    expect(ROUGH_STYLE.seed).toBeGreaterThan(0);
+  });
+
+  it('G2Chart 与 LiveG2Chart 都把手绘插件注册到 Renderer 并渲染 rough 路径', async () => {
+    const staticView = renderPage(
+      <G2Chart
+        spec={barSpec('R1', -10)}
+        ariaLabel="手绘静态柱图"
+        height={140}
+      />,
+    );
+    const liveView = renderPage(
+      <LiveG2Chart
+        spec={barSpec('R2', -8)}
+        ariaLabel="手绘实时柱图"
+        height={140}
+      />,
+    );
+    const staticHost = screen.getByRole('figure', { name: '手绘静态柱图' });
+    const liveHost = screen.getByRole('figure', { name: '手绘实时柱图' });
+    await waitFor(() => {
+      expect(
+        staticHost.querySelector('g.element[data-wrapgroup]'),
+      ).not.toBeNull();
+      expect(
+        liveHost.querySelector('g.element[data-wrapgroup]'),
+      ).not.toBeNull();
+    });
+    for (const host of [staticHost, liveHost]) {
+      const wrapper = host.querySelector('g.element[data-wrapgroup]');
+      expect(wrapper).not.toBeNull();
+      const roughPaths = Array.from(wrapper?.querySelectorAll('path') ?? []);
+      // rough.js 的 hachure 填充与轮廓各自是一条 path，且都是手绘曲线（C 命令）
+      expect(roughPaths.length).toBeGreaterThanOrEqual(2);
+      expect(
+        roughPaths.some((path) => (path.getAttribute('d') ?? '').includes('C')),
+      ).toBe(true);
+      expect(
+        roughPaths.some(
+          (path) =>
+            path.getAttribute('fill') !== 'none' ||
+            path.getAttribute('stroke') === 'rgba(143,143,240,0.95)',
+        ),
+      ).toBe(true);
+    }
+    staticView.unmount();
+    liveView.unmount();
   });
 });

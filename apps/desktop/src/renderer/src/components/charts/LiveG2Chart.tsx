@@ -1,6 +1,6 @@
-import { Renderer } from '@antv/g-svg';
 import { Chart, type G2Spec } from '@antv/g2';
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { createRoughRenderer, enableRoughStyles } from './rough';
 
 export type LiveG2ChartProps = Omit<ComponentProps<'figure'>, 'children'> & {
   /** 实时数据的 G2 v5 spec；引用变化时复用同一个 Chart 实例重渲染 */
@@ -25,16 +25,18 @@ export function LiveG2Chart({
 }: Readonly<LiveG2ChartProps>): ReactNode {
   const hostRef = useRef<HTMLElement | null>(null);
   const chartRef = useRef<InstanceType<typeof Chart> | null>(null);
+  const roughReadyRef = useRef(false);
 
   useEffect(() => {
     const host = hostRef.current as HTMLElement;
     const chart = new Chart({
       container: host,
-      renderer: new Renderer(),
+      renderer: createRoughRenderer(),
       autoFit: true,
       ...(height === undefined ? {} : { height }),
     });
     chartRef.current = chart;
+    roughReadyRef.current = false;
     let disposed = false;
     const fit = (width: number, chartHeight: number): void => {
       if (disposed || width < 1 || chartHeight < 1) return;
@@ -64,7 +66,11 @@ export function LiveG2Chart({
     const chart = chartRef.current;
     if (chart === null) return;
     chart.options(spec);
-    void chart.render();
+    void chart.render().then(() => {
+      if (roughReadyRef.current || chartRef.current !== chart) return;
+      roughReadyRef.current = true;
+      enableRoughStyles(chart);
+    });
   }, [spec, height]);
 
   return (

@@ -263,7 +263,9 @@ describe('HarmonicsReport', () => {
     expect(host).toHaveStyle({ height: '196px' });
     expect(await screen.findByText('-14.3')).toBeInTheDocument();
     await waitFor(() => {
-      expect(host.querySelectorAll('path.element')).toHaveLength(5);
+      expect(host.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(
+        5,
+      );
     });
     for (const label of ['H1', 'H2', 'H3', 'H4', 'H5']) {
       expect(screen.getByText(label)).toBeInTheDocument();
@@ -271,9 +273,9 @@ describe('HarmonicsReport', () => {
     for (const value of ['-14.3', '-17.8', '-22.5', '-30.1', '-34.6']) {
       expect(screen.getByText(value)).toBeInTheDocument();
     }
-    const fills = Array.from(host.querySelectorAll('path.element')).map(
-      (node) => node.getAttribute('fill'),
-    );
+    const fills = Array.from(
+      host.querySelectorAll('g.element[data-wrapgroup]'),
+    ).map((node) => node.querySelector('path')?.getAttribute('stroke'));
     expect(fills).toEqual(
       BAR_CATS.map((cat) => hexToRgba(catColor(cat, 'light'))),
     );
@@ -332,7 +334,9 @@ describe('HarmonicsReport', () => {
     const host = screen.getByRole('figure', { name: CHART_NAME });
     expect(await screen.findByText('-10.0')).toBeInTheDocument();
     await waitFor(() => {
-      expect(host.querySelectorAll('path.element')).toHaveLength(1);
+      expect(host.querySelectorAll('g.element[data-wrapgroup]')).toHaveLength(
+        1,
+      );
     });
     for (const label of ['H1', 'H2', 'H3', 'H4', 'H5']) {
       expect(screen.getByText(label)).toBeInTheDocument();
@@ -411,15 +415,19 @@ describe('HarmonicsReport', () => {
     const darkFill = hexToRgba(catColor('size', 'dark'));
     expect(lightFill).not.toBe(darkFill);
     await waitFor(() => {
-      expect(host.querySelector('path.element')?.getAttribute('fill')).toBe(
-        lightFill,
-      );
+      expect(
+        host
+          .querySelector('g.element[data-wrapgroup] path')
+          ?.getAttribute('stroke'),
+      ).toBe(lightFill);
     });
     fireEvent.click(screen.getByRole('button', { name: '切换到深色' }));
     await waitFor(() => {
-      expect(host.querySelector('path.element')?.getAttribute('fill')).toBe(
-        darkFill,
-      );
+      expect(
+        host
+          .querySelector('g.element[data-wrapgroup] path')
+          ?.getAttribute('stroke'),
+      ).toBe(darkFill);
     });
     expect(await screen.findByText('-14.3')).toBeInTheDocument();
   });

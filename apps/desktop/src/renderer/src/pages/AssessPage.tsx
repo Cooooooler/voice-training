@@ -143,7 +143,7 @@ export default function AssessPage(): ReactNode {
                       {BASELINE_SCRIPT.title}
                       <ChevronDown
                         data-icon="inline-end"
-                        className="size-4 text-muted-foreground transition-transform duration-200 ease-out group-data-[state=open]:rotate-180"
+                        className="size-4 text-muted-foreground transition-transform duration-(--vt-dur-state) ease-out group-data-[state=open]:rotate-180"
                         aria-hidden="true"
                       />
                     </Button>
