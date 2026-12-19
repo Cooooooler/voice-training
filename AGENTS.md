@@ -1,6 +1,6 @@
 # voice-training
 
-跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19 + Vite 8 + antd 6 + ProComponents + Tailwind 4 + TanStack Router/Store；pnpm + Turborepo monorepo。
+跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19 + Vite 8 + shadcn/ui + Tailwind 4 + TanStack Router/Store；pnpm + Turborepo monorepo。
 
 本文件面向在本仓工作的 coding agent。加载顺序：`~/.dsh/AGENTS.md`（机器级：环境基线、常驻服务、路径、指令加载顺序、机器级硬规则）→ 本文件（仓库事实与约定）。**本文件每轮都会被注入，受字节预算约束**（注入机制见 `~/.dsh/AGENTS.md` 的「指令文件加载顺序」）。新增内容前先问「必须每轮可见吗」：不是就写进 `docs/`（测试口径在 `docs/testing.md`），正文只留一行指针与触发条件。同一件事只在一处写，跨节用「见 §x」；机器级坑只在全局文件里，不在此重复。
 
@@ -45,7 +45,7 @@ pnpm --filter @vt/core build         # 运行 desktop 应用前需要 core 产�
 cd apps/desktop && npx electron .    # 启动已构建应用；根目录没有 main
 ```
 
-环境：Node `22.19.0`（根 `package.json` 的 `engines.node`，唯一源；CI 用 `node-version-file: package.json` 读取）、pnpm `10.33.2`（`packageManager`）；共享依赖版本只走 `pnpm-workspace.yaml` 的 `catalog:`（React/antd/pro-components/Tailwind/Vite/Vitest 等），不要在单包另起版本。
+环境：Node `22.19.0`（根 `package.json` 的 `engines.node`，唯一源；CI 用 `node-version-file: package.json` 读取）、pnpm `10.33.2`（`packageManager`）；共享依赖版本只走 `pnpm-workspace.yaml` 的 `catalog:`（React、shadcn 相关依赖、Tailwind、Vite、Vitest 等），不要在单包另起版本。
 
 ## 3 布局
 
@@ -66,8 +66,10 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 ## 4 约定
 
 - **类型/路径**：`tsconfig.base.json` 开启 `strict`、`noUnusedLocals/Parameters`、`noImplicitOverride`、`verbatimModuleSyntax`、`erasableSyntaxOnly`（类型导入必须 `import type`，不能用 enum/namespace/参数属性）。渲染进程别名 `@/*` → `apps/desktop/src/renderer/src/*`（Vite 用 `resolve.tsconfigPaths`，不要另写 alias）；跨包用 `@vt/core`、`@vt/shared`。
-- **样式**：只用 antd/ProComponents + Tailwind 4，不引入 styled-components。Tailwind 只管布局（flex/grid/gap/尺寸/间距/定位等）；颜色、字号、行高、阴影必须来自 `@/theme` 的 `catColor`/`HEAT`/antd token/`PAGE_VARS`，业务组件里不写十六进制、不用 Tailwind 调色板类、不用 `text-xs/sm`。antd 样式未分层，会压过 `@layer utilities`；要改 antd/Pro 组件盒模型就外包原生 `div` 或行内 `style`。
-- **页面/表格**：六个页面（Today/Realtime/Progress/Assess/Record/Settings）最外层用 `PageContainer`；Assess/Progress 与 Record 的录音库（`pages/record/RecordingLibraryCard`）用 `ProTable`，只吃受控 `dataSource`，固定 `search={false}`、`options={false}`、稳定 `rowKey`、按数据量设 `pagination`（无需分页时用 `pagination={false}`）；不要用 `request`。查组件 API 走 `antd` MCP（见 §7），CLI 作回退。
+- **样式**：只用 shadcn/ui（源码在 `components/ui/`）+ Tailwind 4，不引入 styled-components，不再使用 antd/ProComponents。Tailwind 管布局（flex/grid/gap/尺寸/间距/定位等）与 shadcn 语义色类（`bg-background`/`text-foreground`/`text-muted-foreground`/`border-border` 等）；颜色、字号、行高、圆角、阴影必须来自 `@/theme` 的 `catColor`/`HEAT`/`PAGE_VARS` 与 `styles.css` 里 `@theme inline` 的 shadcn CSS 变量，业务组件里不写十六进制、不用 Tailwind 调色板类、不用 `text-xs/sm`、不手写 `dark:` 配色覆盖。className 合并统一走 `cn`（`@/lib/cn`）；间距用 `gap-*` 不用 `space-y/x-*`，等宽高用 `size-*`。
+- **shadcn/ui 用法**：新增/检索组件先走 shadcn MCP（见 §7），源码落在 `@/components/ui/`，已有 registry 组件直接复用不重写；表单用 `FieldGroup` + `Field`（校验态 `data-invalid` + `aria-invalid`），`SelectItem`/`DropdownMenuItem`/`CommandItem` 必须在各自 Group 内，Dialog/Sheet/Drawer 必须有 Title（可 `sr-only`），按钮不写 `isLoading`（用 `Spinner` + `data-icon` + `disabled`）。组件 API 与示例以 MCP/本地源码为准。
+- **页面/表格**：六个页面（Today/Realtime/Progress/Assess/Record/Settings）最外层用页头原语 `components/ui/PageHeader`（迁出 `PageContainer` 后是原生 `header`）；Assess/Progress 与 Record 的录音库（`pages/record/RecordingLibraryCard`）改用 shadcn `Table`（`@/components/ui/table`），数据由页面受控传入、每行稳定 `key`、分页用 `Pagination` 或客户端切片，不引入请求式表格；页面壳与表格不得新增 antd/ProComponents 依赖。查组件 API/示例/添加命令走 shadcn MCP（见 §7），CLI 作回退。
+- **UI 基座**：antd 6 / ProComponents / @ant-design/icons 已全部移除，禁止再引入。`apps/desktop/components.json` 指向 `@/components`、`@/lib/utils`（重导出 `cn`）与 `src/renderer/src/styles.css`（`@/` 别名在 `tsconfig.web.json`；CLI 识别不到时临时在 `tsconfig.json` 补 paths 再还原）。轻提示用 sonner `toast`，破坏性确认用 `@/components/ui/confirm` 的 `confirmDialog`（`<ConfirmHost/>` 已挂根部）。设计契约见 `docs/design-system.md`。
 - **状态/路由**：TanStack Store 是唯一状态源（`vtStore`/`vtMeta`，模块级动作）；写路径统一 `update()`（structuredClone → set → queue），备注等 400ms 防抖，破坏性动作 `saveNow: true`。selector 里不要 `slice()/reverse()` 造新引用。路由用 hash history；`routeTree.gen.ts` 必须提交但禁止手改（见 §8）。
 - **React 逻辑**：优先用 ahooks v3 现成 hook（请求状态 `useRequest`、倒计时 `useCountDown`、`useInterval`/`useTimeout`、`useMemoizedFn`、`useLatest`、`useMount`/`useUnmount`、`useBoolean`、`useLocalStorageState`），不重写同类逻辑；这些 hook 只能在组件/hook 内调用，模块级 `lib/store.ts` 的 400ms 落盘防抖仍是原生定时器。
 - **进程/IPC 安全**：渲染进程只认 `window.vt`；保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。新通道必须同步改 `ipc.ts`、`preload/index.ts`、`packages/shared` 的 `VTApi`；所有 handler 返回统一的 `Res<T>`（`{ ok: true, ... } | { ok: false, error }`），不能跨 IPC 抛异常。窗口打开、导航、权限请求都已在 `main/index.ts` 收紧（只放行 `media` 和 http(s) 外链）。
@@ -110,7 +112,7 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 **仓内细则**：
 
 - **codegraph（代码理解）**：仓库根有本机 `.codegraph/` 索引（数据库与日志不入库；重建 `codegraph index .`，增量 `codegraph sync .`，状态 `codegraph status .`）。可用时先 `codegraph_explore`（自然语言问题或符号/文件名，一次返回相关符号源码、调用路径与影响面），返回的源码等价于已读过，不要再复核；索引过期、目标不是代码（配置/非代码文本/生成文件）、调用失败超时或需要确切字节时改用 `read`/`grep`/`glob`。
-- **antd（官方 API 查询）**：组件 API/示例/样式/升级排查走 `antd` MCP（`antd_info`/`antd_doc`/`antd_demo`/`antd_token`/`antd_semantic`/`antd_changelog`）；会话未挂载时用 `npx -y @ant-design/cli info <Comp> --format json`（同源）。
+- **shadcn（组件查询、添加与排错）**：本机已在 `~/.dsh/dsh-mcp-tools/state.json` 登记并启用 `shadcn` server（`npx -y shadcn@latest mcp`）。查询 registry、看组件源码/示例、取添加命令、组件审计走它的 `mcp__shadcn__*` 工具（`search_items_in_registries`、`view_items_in_registries`、`get_item_examples_from_registries`、`get_add_command_for_items`、`get_audit_checklist`、`get_project_registries`、`list_items_in_registries`）；会话把它分页掉时先 `tool_activate({ namespace: "shadcn" })`。MCP 不可用、未初始化或需确切字节时回退项目 CLI：`pnpm dlx shadcn@latest search|view|add|info`（本仓 packageManager 是 pnpm；组件按 CLI 输出的 `add` 命令落盘）。antd MCP 不再使用。
 - **SonarQube（质量分析）**：项目 key `Cooooooler_voice-training`（org `cooooooler`，见 `sonar-project.properties`）。改代码后、提交/合并前查质量门禁与新增 issue；PR 上 SonarCloud Code Analysis 提出的问题必须全部解决后才可合并（见 §6）；`branch` 与 `pullRequest` 二选一，都不传查默认分支（master）；PR 查询的 key 取自 `list_pull_requests`，绝不传 git 分支名。
 - **GitHub**：PR/issue/评审/检查默认 `gh` CLI（流程见 §6）；需要结构化数据、行内 review 线程或 Copilot review 时走 `github` MCP（会话挂载时）；长文本用 `--body-file`。
 - **WebStorm / 浏览器**：IDE 能力优先走 `webstorm`（未挂载时回退本机命令），页面/调试走 `browser`/`chrome-devtools`；构建产物、`dist/` 仍以真实命令验证。
@@ -124,6 +126,6 @@ src/renderer/src/theme/      主题唯一入口（Provider/tokens/catColor/HEAT�
 - **生成物**：`apps/desktop/src/renderer/src/routeTree.gen.ts` 由 `@tanstack/router-plugin` 生成，已提交（CI typecheck 在 build 前需要它），但被 ESLint/Prettier/Sonar 忽略，禁止手改。`dist/`、`out/`、`release/`、`coverage/`、`.turbo/`、`.tanstack/`、`*.tsbuildinfo` 不入库。
 - **数据迁移**：`migrateLegacyData()` 在 `whenReady` 中先于 `ensureDirs()`；只从含 `data/state.json` 的旧根拷贝（copy，不 move；不搬符号链接），目标已有 `state.json` 就跳过；`VT_DATA_ROOT` 生效时不迁移。运行期 `data/state.json`、`data/state.backup.json` 与 `recordings/` 下音频被 `.gitignore` 忽略；仓库根不再保留旧 `data/`、`recordings/` 目录。
 - **关窗不丢数据**：渲染进程 `window.__vtFlush` 与 400ms 防抖、`saveNow: true` 必须保留；主进程 `close` 先 `executeJavaScript` 调 flush，1500ms 超时也放行关闭。
-- **主题与布局**：`localStorage['vt.theme']` 存裸值（兼容 v2.0，不要直接换回 ahooks 默认 JSON 序列化）。`AppShell` 用 `ProLayout layout="mix"`（关闭 `splitMenus`）是刻意的：当前 pro-components 版本在 `side` 下不渲染页头，页头统计与主题切换会消失。
+- **主题与布局**：`localStorage['vt.theme']` 存裸值（兼容 v2.0，不要直接换回 ahooks 默认 JSON 序列化）；侧栏折叠状态存 `localStorage['vt.sidebar.collapsed']`。`AppShell` 用自绘壳层（语义 nav + Tailwind + 固定顶栏/侧栏的 `viewTransitionName` 隔离）；页面内容与表格用 shadcn/ui（见 §4）。
 - **`pnpm clean` 很彻底**：会删根与各包的 `node_modules`、`dist`、`out`、`release`、`coverage`、`tsbuildinfo`；跑完需重新 `pnpm install`。`.turbo/` 与 `data/` 不在清理范围。
 - **CI 门禁**：`lint`、`typecheck`、`pr-title`（仅 PR 事件校验标题，push/merge_group 跳过并算成功）、`workflows-lint`、`build`、`test`（desktop/core 覆盖率矩阵；shared 由 typecheck 覆盖）、`sonarqube` 都汇总到唯一必检 `CI success`；改 job 名或新增包时同步 `needs`、测试矩阵和 `sonar-project.properties`。fork 与 Dependabot PR 拿不到 `SONAR_TOKEN`：Sonar job 与 `coverage-comment`（仅同仓非 Dependabot PR 运行，非门禁）会自动跳过，`ci-success` 显式放行这种 Sonar skip；其余 skip 仍算红。

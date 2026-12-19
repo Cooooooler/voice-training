@@ -12,9 +12,11 @@ const PALETTE: G2Palette = {
 };
 
 describe('buildG2Theme', () => {
-  it('浅色挂 classic，文字与网格取 antd token', () => {
+  it('浅色挂 classic，文字与网格取传入的 token', () => {
     const theme = buildG2Theme('light', PALETTE);
     expect(theme.type).toBe('classic');
+    expect(theme.axis.arrow).toBe(false);
+    expect(theme.axis.labelAlign).toBe('horizontal');
     expect(theme.axis.labelFill).toBe(PALETTE.colorTextTertiary);
     expect(theme.axis.labelFontFamily).toBe(PALETTE.fontFamily);
     expect(theme.axis.gridStroke).toBe(PALETTE.colorBorderSecondary);
@@ -29,6 +31,8 @@ describe('buildG2Theme', () => {
       colorTextTertiary: '#111111',
     });
     expect(dark.type).toBe('classicDark');
+    expect(dark.axis.arrow).toBe(false);
+    expect(dark.axis.labelAlign).toBe('horizontal');
     expect(dark.axis.labelFill).toBe('#111111');
     expect(dark.axis.labelFill).not.toBe(light.axis.labelFill);
   });

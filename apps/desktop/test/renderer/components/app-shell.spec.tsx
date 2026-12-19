@@ -2,6 +2,7 @@ import AppShell from '@/components/AppShell';
 import { initFromDisk, vtMeta } from '@/lib/store';
 import { renderPage, resetStores, stateWithPlan } from '@test/support/utils';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {
   buildPlan,
   dayOf,
@@ -10,8 +11,8 @@ import {
   todayISO,
   weekIndexForDate,
 } from '@vt/core';
-import type { ReactNode } from 'react';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode, Ref } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/store')>();
@@ -26,8 +27,19 @@ vi.mock('@tanstack/react-router', async () => {
     }: {
       select: (s: { location: { pathname: string } }) => unknown;
     }) => select({ location: { pathname: '/today' } }),
-    Link: ({ to, children }: { to: string; children?: ReactNode }) =>
-      createElement('a', { href: to }, children),
+    // shadcn SidebarMenuButton(asChild) 通过 Radix Slot 合并事件与 ref，mock 必须转发 ref
+    // （React 19 中 ref 是普通 prop）。
+    Link: ({
+      to,
+      children,
+      ref,
+      ...rest
+    }: {
+      to: string;
+      children?: ReactNode;
+      ref?: Ref<HTMLAnchorElement>;
+    } & Record<string, unknown>) =>
+      createElement('a', { ref, href: to, ...rest }, children),
     Outlet: () =>
       createElement('div', { 'data-testid': 'outlet' }, '路由出口内容'),
   };
@@ -52,7 +64,7 @@ function stateWithPlanToday(): ReturnType<typeof stateWithPlan> {
   return stateWithPlan({ plan });
 }
 
-/** antd Statistic 没有把标题和值关联起来的语义，用应用自己的 testid 读整段可见文本 */
+/** 用应用自己的 testid 读统计块整段可见文本（去掉空白） */
 function statText(title: string): string {
   return (
     screen.getByTestId('stat-' + title).textContent?.replace(/\s/g, '') ?? ''
@@ -62,12 +74,6 @@ function statText(title: string): string {
 describe('AppShell', () => {
   beforeEach(() => {
     vi.mocked(initFromDisk).mockClear();
-  });
-
-  // ProComponents 的 MenuItemTooltip 挂载 400ms 后会 setState 且不清理定时器；
-  // 等它触发完再结束 jsdom 环境，避免 teardown 后报 window is not defined。
-  afterAll(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 450));
   });
 
   it('loads from disk, renders nav links, outlet, header stats and theme switch', () => {
@@ -88,6 +94,10 @@ describe('AppShell', () => {
 
     expect(initFromDisk).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
+    const titlebar = screen.getByRole('banner', { name: '窗口标题栏' });
+    expect(titlebar).toHaveAttribute('data-slot', 'window-titlebar');
+    expect(titlebar).toHaveTextContent('声音训练');
+    expect(titlebar).toHaveTextContent('12 周自我训练');
     expect(
       screen.queryByRole('status', { name: '加载中' }),
     ).not.toBeInTheDocument();
@@ -98,6 +108,9 @@ describe('AppShell', () => {
       expect.assert(link, 'missing nav link: ' + href);
       expect(link).toHaveTextContent(label);
     }
+    const sidebar = document.querySelector('[data-slot="sidebar"]');
+    expect(sidebar).toHaveAttribute('data-state', 'expanded');
+    expect(sidebar?.querySelector('[data-slot="sidebar-gap"]')).not.toBeNull();
 
     expect(screen.getByText(plan.weeks[weekNo - 1].phase)).toBeInTheDocument();
     expect(statText('周次')).toBe('周次W' + weekNo);
@@ -154,5 +167,33 @@ describe('AppShell', () => {
     expect(statText('连续')).toBe('连续0');
     expect(statText('今日')).toBe('今日休息');
     expect(statText('总进度')).toBe('总进度0%');
+  });
+
+  it('collapses the sidebar into an icon rail and expands it again', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('vt.sidebar.collapsed');
+    resetStores(stateWithPlanToday());
+    renderPage(<AppShell />);
+
+    expect(screen.getByText('本地运行 · 不上传')).toBeInTheDocument();
+    const sidebar = document.querySelector('[data-slot="sidebar"]');
+    expect(sidebar).toHaveAttribute('data-state', 'expanded');
+    const collapse = screen.getByRole('button', { name: '收起侧栏' });
+    await user.click(collapse);
+    expect(sidebar).toHaveAttribute('data-state', 'collapsed');
+    expect(sidebar).toHaveAttribute('data-collapsible', 'icon');
+    expect(localStorage.getItem('vt.sidebar.collapsed')).toBe('true');
+    expect(
+      screen.getByRole('button', { name: '展开侧栏' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('本地运行 · 不上传')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '展开侧栏' }));
+    expect(sidebar).toHaveAttribute('data-state', 'expanded');
+    expect(localStorage.getItem('vt.sidebar.collapsed')).toBe('false');
+    expect(
+      screen.getByRole('button', { name: '收起侧栏' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('本地运行 · 不上传')).toBeInTheDocument();
   });
 });

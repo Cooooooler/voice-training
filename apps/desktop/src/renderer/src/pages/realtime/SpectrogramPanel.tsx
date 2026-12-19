@@ -12,8 +12,7 @@ import {
   spectrogramFrequencyRatio,
   type PitchSample,
 } from '@/lib/realtime-analysis';
-import { FONT_MONO, SPECTROGRAM_PALETTE } from '@/theme';
-import { Typography, theme } from 'antd';
+import { FONT_MONO, SPECTROGRAM_PALETTE, useTheme } from '@/theme';
 import {
   useEffect,
   useMemo,
@@ -75,7 +74,7 @@ export function SpectrogramPanel({
   history: readonly (readonly number[])[];
   pitchHistory?: readonly (number | null)[];
 }>): ReactNode {
-  const { token } = theme.useToken();
+  const { tokens: token } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bufferRef = useRef<HTMLCanvasElement | null>(null);
   const rows = useMemo(() => history.slice(-SPECTROGRAM_ROWS), [history]);
@@ -94,7 +93,7 @@ export function SpectrogramPanel({
       SPECTROGRAM_MIN_HZ +
       '–' +
       SPECTROGRAM_MAX_HZ +
-      ' Hz 的 ERB 感知频率刻度，颜色由深蓝到亮黄表示能量由低到高；红色折线与蓝色圆点标记基频轨迹。'
+      ' Hz 的 ERB 感知频率刻度，颜色由深可可到浅玫瑰表示能量由低到高；浅粉折线与圆点标记基频轨迹。'
     : '实时声谱图：等待音频输入。';
 
   useEffect(() => {
@@ -238,11 +237,11 @@ export function SpectrogramPanel({
         </div>
         <figcaption className="sr-only">{description}</figcaption>
       </figure>
-      <Typography.Text type="secondary">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         滚动显示最近约 {seconds} 秒的频谱能量（{SPECTROGRAM_MIN_HZ}–
         {SPECTROGRAM_MAX_HZ} Hz，ERB
-        感知频率刻度）；颜色由深蓝到亮黄表示能量由低到高，红色折线与蓝色圆点标记基频轨迹。
-      </Typography.Text>
+        感知频率刻度）；颜色由深可可到浅玫瑰表示能量由低到高，浅粉折线与圆点标记基频轨迹。
+      </p>
     </div>
   );
 }

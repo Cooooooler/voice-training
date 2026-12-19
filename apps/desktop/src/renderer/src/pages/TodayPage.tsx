@@ -1,5 +1,10 @@
+import {
+  DirectionalTransition,
+  startDirectionalTransition,
+} from '@/components/ui/Motion';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { SpringStagger } from '@/components/ui/SpringMotion';
 import { vtMeta, vtStore } from '@/lib/store';
-import { PageContainer } from '@ant-design/pro-components';
 import { useStore } from '@tanstack/react-store';
 import { findDay, nextTrainingDate, todayISO } from '@vt/core';
 import { useState, type ReactNode } from 'react';
@@ -31,8 +36,11 @@ export default function TodayPage(): ReactNode {
 
   /** 换日期时顺手收掉正在走的计时，避免离开后还挂着一张「完成」的卡 */
   const goDate = (d: string): void => {
-    setTimingId(null);
-    setViewDate(d);
+    const direction = d > viewDate ? 'nav-forward' : 'nav-back';
+    startDirectionalTransition(direction, () => {
+      setTimingId(null);
+      setViewDate(d);
+    });
   };
 
   if (loading) return <LoadingView error={error} />;
@@ -45,12 +53,15 @@ export default function TodayPage(): ReactNode {
   const week = day ? plan.weeks[day.weekIndex - 1] : null;
 
   return (
-    <PageContainer
-      title="今日"
-      subTitle={daySubTitle(day, week)}
-      extra={day ? <DayActions day={day} /> : undefined}
-    >
-      <div className="flex flex-col gap-3">
+    <div>
+      <PageHeader
+        title="今日"
+        subTitle={
+          day ? daySubTitle(day, week) : '今天不安排练习，给声音留一点空白'
+        }
+        extra={day ? <DayActions day={day} /> : undefined}
+      />
+      <SpringStagger className="flex flex-col gap-4">
         <ErrorBar error={error} />
         <DateNav
           state={state}
@@ -61,27 +72,31 @@ export default function TodayPage(): ReactNode {
           nextDate={nextDate}
           onDate={goDate}
         />
-        {day ? (
-          <DayContent
-            state={state}
-            day={day}
-            week={week}
-            timingId={timingId}
-            onToggleTimer={(id) =>
-              setTimingId((cur) => (cur === id ? null : id))
-            }
-          />
-        ) : (
-          <RestDayCard
-            viewDate={viewDate}
-            firstDate={firstDate}
-            nextAfter={nextAfter}
-            onDate={goDate}
-          />
-        )}
-        <NoteCard viewDate={viewDate} note={note} />
+        <DirectionalTransition key={viewDate}>
+          <div className="flex flex-col gap-4">
+            {day ? (
+              <DayContent
+                state={state}
+                day={day}
+                week={week}
+                timingId={timingId}
+                onToggleTimer={(id) =>
+                  setTimingId((cur) => (cur === id ? null : id))
+                }
+              />
+            ) : (
+              <RestDayCard
+                viewDate={viewDate}
+                firstDate={firstDate}
+                nextAfter={nextAfter}
+                onDate={goDate}
+              />
+            )}
+            <NoteCard viewDate={viewDate} note={note} />
+          </div>
+        </DirectionalTransition>
         <SafetyPanel />
-      </div>
-    </PageContainer>
+      </SpringStagger>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
+import { AppOverlays } from '@/components/ui/AppOverlays';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useLocalStorageState, useMemoizedFn } from 'ahooks';
-import { App as AntdApp, ConfigProvider } from 'antd';
-import zhCN from 'antd/locale/zh_CN';
 import {
   createContext,
   use,
@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { buildAntdTheme, PAGE_VARS, type ColorMode } from './tokens';
+import { PAGE_VARS, TOKENS, UI_VARS, type ColorMode } from './tokens';
 
 /** 三档偏好：浅色 / 深色 / 跟随系统 */
 export type ThemeMode = ColorMode | 'system';
@@ -20,6 +20,8 @@ export interface ThemeContextValue {
   setMode: (_mode: ThemeMode) => void;
   /** 落到实际渲染的明暗 */
   resolvedTheme: ColorMode;
+  /** 当前明暗对应的图表/内联样式 token 子集 */
+  tokens: (typeof TOKENS)[ColorMode];
 }
 
 const THEME_KEY = 'vt.theme';
@@ -73,9 +75,8 @@ export function ThemeProvider({
 }: Readonly<{ children: ReactNode }>): ReactNode {
   const [stored, setStored] = useLocalStorageState<ThemeMode>(THEME_KEY, {
     defaultValue: 'system',
-    // 裸值读写：v2.0 的旧实现就是直接 localStorage.setItem('vt.theme', 'dark') 写裸字符串，
-    // ahooks 默认走 JSON.parse，遇到裸 dark 会抛 SyntaxError（每次启动刷一条报错）。
-    // deserializer 同时兼容被 JSON 引号包过的写法，保证两种历史值都能读。
+    // 裸值读写：v2.0 旧实现直接 localStorage.setItem('vt.theme', 'dark') 写裸字符串，
+    // ahooks 默认走 JSON.parse 遇到裸 dark 会抛 SyntaxError；反序列化兼容引号包裹写法。
     serializer: (value) => value,
     deserializer: (raw) => {
       const value = raw.trim().replace(/^"(.*)"$/, '$1');
@@ -83,7 +84,6 @@ export function ThemeProvider({
     },
   });
 
-  // localStorage 可能被改坏：非法值回退 system 并写回自愈
   const safeMode: ThemeMode = isThemeMode(stored) ? stored : 'system';
 
   useEffect(() => {
@@ -101,26 +101,34 @@ export function ThemeProvider({
 
   const setMode = useMemoizedFn((next: ThemeMode) => setStored(next));
 
-  const contextValue = useMemo(
-    () => ({ mode: safeMode, setMode, resolvedTheme }),
-    [safeMode, setMode, resolvedTheme],
-  );
-
-  // 明暗落地：<html> 上挂 dark 类（Tailwind 的 dark: 变体认它，见 styles.css），
-  // 同时把这份色板里由 CSS 变量取用的几项铺到根元素上
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', resolvedTheme === 'dark');
-    for (const [key, value] of Object.entries(PAGE_VARS[resolvedTheme])) {
-      root.style.setProperty(key, value);
+    root.dataset.theme = resolvedTheme;
+    for (const vars of [PAGE_VARS, UI_VARS]) {
+      for (const [key, value] of Object.entries(vars[resolvedTheme])) {
+        root.style.setProperty(key, value);
+      }
     }
+    void window.vt?.window
+      ?.setTitleBarTheme?.(resolvedTheme)
+      .catch(() => undefined);
   }, [resolvedTheme]);
+
+  const contextValue = useMemo(
+    () => ({
+      mode: safeMode,
+      setMode,
+      resolvedTheme,
+      tokens: TOKENS[resolvedTheme],
+    }),
+    [safeMode, setMode, resolvedTheme],
+  );
 
   return (
     <ThemeContext value={contextValue}>
-      <ConfigProvider locale={zhCN} theme={buildAntdTheme(resolvedTheme)}>
-        <AntdApp>{children}</AntdApp>
-      </ConfigProvider>
+      <TooltipProvider>{children}</TooltipProvider>
+      <AppOverlays />
     </ThemeContext>
   );
 }

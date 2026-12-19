@@ -1,7 +1,6 @@
 import { G2Chart } from '@/components/charts/G2Chart';
 import { useTheme } from '@/theme';
 import type { HarmonicsSummary } from '@vt/core';
-import { theme } from 'antd';
 import { useMemo, type ReactNode } from 'react';
 import { buildHarmonicsSpec } from './spec';
 
@@ -14,11 +13,10 @@ export interface HarmonicsChartProps {
 export function HarmonicsChart({
   summary,
 }: Readonly<HarmonicsChartProps>): ReactNode {
-  const { token } = theme.useToken();
-  const { resolvedTheme: mode } = useTheme();
+  const { resolvedTheme: mode, tokens } = useTheme();
   const spec = useMemo(
-    () => buildHarmonicsSpec(summary, mode, token),
-    [summary, mode, token],
+    () => buildHarmonicsSpec(summary, mode, tokens),
+    [summary, mode, tokens],
   );
   return (
     <G2Chart

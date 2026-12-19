@@ -1,8 +1,9 @@
 import { G2Chart } from '@/components/charts/G2Chart';
-import type { G2Spec } from '@antv/g2';
+import { LiveG2Chart } from '@/components/charts/LiveG2Chart';
+import { Chart, type G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 function barSpec(x: string, y: number): G2Spec {
   return {
@@ -61,5 +62,145 @@ describe('G2Chart', () => {
     expect(host.style.aspectRatio).toBe('12 / 7');
     expect(host.style.height).toBe('');
     expect(container).toBeTruthy();
+  });
+
+  it('容器尺寸变化时调用 changeSize，忽略无效尺寸并在卸载后停止校正', async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    class CapturingResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', CapturingResizeObserver);
+    let proto = Chart.prototype as object | null;
+    while (
+      proto &&
+      !Object.prototype.hasOwnProperty.call(proto, 'changeSize')
+    ) {
+      proto = Object.getPrototypeOf(proto) as object | null;
+    }
+    const changeSize = vi
+      .spyOn(
+        proto as { changeSize: (w: number, h: number) => Promise<unknown> },
+        'changeSize',
+      )
+      .mockResolvedValue(undefined);
+    try {
+      const { unmount } = renderPage(
+        <G2Chart
+          spec={barSpec('H4', -12)}
+          ariaLabel="自适应柱图"
+          height={160}
+        />,
+      );
+      await screen.findByText('H4');
+      expect(callbacks.length).toBeGreaterThan(0);
+
+      const notify = (
+        entries: Array<{ contentRect: { width: number; height: number } }>,
+      ): void => {
+        for (const cb of [...callbacks]) {
+          cb(entries as unknown as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      };
+
+      notify([{ contentRect: { width: 320, height: 160 } }]);
+      expect(changeSize).toHaveBeenCalledWith(320, 160);
+
+      changeSize.mockClear();
+      notify([]);
+      notify([{ contentRect: { width: 0, height: 160 } }]);
+      notify([{ contentRect: { width: 320, height: 0 } }]);
+      changeSize.mockClear();
+      changeSize.mockRejectedValueOnce(new Error('resize failed'));
+      notify([{ contentRect: { width: 300, height: 150 } }]);
+      await Promise.resolve();
+
+      unmount();
+      changeSize.mockClear();
+      notify([{ contentRect: { width: 300, height: 150 } }]);
+    } finally {
+      vi.unstubAllGlobals();
+      changeSize.mockRestore();
+    }
+  });
+
+  it('LiveG2Chart 复用实例并在容器尺寸变化时校正、卸载后停止', async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    class CapturingResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', CapturingResizeObserver);
+    let proto = Chart.prototype as object | null;
+    while (
+      proto &&
+      !Object.prototype.hasOwnProperty.call(proto, 'changeSize')
+    ) {
+      proto = Object.getPrototypeOf(proto) as object | null;
+    }
+    const changeSize = vi
+      .spyOn(
+        proto as { changeSize: (w: number, h: number) => Promise<unknown> },
+        'changeSize',
+      )
+      .mockResolvedValue(undefined);
+    try {
+      const { rerender, unmount } = renderPage(
+        <LiveG2Chart
+          spec={barSpec('L1', -10)}
+          ariaLabel="实时音量曲线"
+          height={140}
+        />,
+      );
+      await screen.findByText('L1');
+      expect(callbacks.length).toBeGreaterThan(0);
+
+      const notify = (
+        entries: Array<{ contentRect: { width: number; height: number } }>,
+      ): void => {
+        for (const cb of [...callbacks]) {
+          cb(entries as unknown as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      };
+
+      notify([{ contentRect: { width: 420, height: 140 } }]);
+      expect(changeSize).toHaveBeenCalledWith(420, 140);
+
+      changeSize.mockClear();
+      notify([]);
+      notify([{ contentRect: { width: 0, height: 140 } }]);
+      notify([{ contentRect: { width: 420, height: 0 } }]);
+      expect(changeSize).not.toHaveBeenCalled();
+
+      rerender(
+        <LiveG2Chart
+          spec={barSpec('L2', -8)}
+          ariaLabel="实时音量曲线"
+          height={140}
+        />,
+      );
+      expect(await screen.findByText('L2')).toBeInTheDocument();
+
+      changeSize.mockRejectedValueOnce(new Error('resize failed'));
+      notify([{ contentRect: { width: 360, height: 120 } }]);
+      expect(changeSize).toHaveBeenCalledWith(360, 120);
+      await Promise.resolve();
+
+      unmount();
+      changeSize.mockClear();
+      notify([{ contentRect: { width: 360, height: 120 } }]);
+      expect(changeSize).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      changeSize.mockRestore();
+    }
   });
 });

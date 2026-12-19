@@ -1,6 +1,16 @@
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Meter } from '@/components/ui/Meter';
-import { FONT_MONO, HEAT, useTheme } from '@/theme';
-import { Button, Card, Select, Typography, theme } from 'antd';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { HEAT, useTheme } from '@/theme';
+import { Mic } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { PitchStats } from '../../hooks/usePitchMeter';
 import { PITCH_TICKS, meterPct, mmss } from './helpers';
@@ -36,7 +46,6 @@ export function RecorderCard({
   onStop,
   onResetStats,
 }: Readonly<RecorderCardProps>): ReactNode {
-  const { token } = theme.useToken();
   const { resolvedTheme: mode } = useTheme();
   const heat = HEAT[mode];
   const statsText = stats
@@ -54,101 +63,101 @@ export function RecorderCard({
   const reading = hz ? Math.round(hz) + ' Hz' : '—';
 
   return (
-    <Card title="录音与实时音高">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-[10px]">
-          <Select
-            value={kind}
-            onChange={onKindChange}
-            options={KIND_OPTIONS}
-            style={{ width: 148 }}
-          />
-          {recording ? (
-            <Button danger onClick={onStop}>
-              停止并保存
-            </Button>
-          ) : (
-            <Button type="primary" onClick={onStart}>
-              开始录音
-            </Button>
-          )}
-          <Typography.Text
-            style={{
-              fontFamily: FONT_MONO,
-              fontSize: 15,
-              color: token.colorTextSecondary,
-            }}
-          >
-            {mmss(elapsedMs)}
-            {justSaved ? ' (已保存)' : ''}
-          </Typography.Text>
-        </div>
-
-        <div>
-          <div className="mb-[6px] flex items-baseline justify-between">
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              实时音高
-            </Typography.Text>
-            <Typography.Text
-              strong
-              style={{ fontFamily: FONT_MONO, fontSize: 18 }}
-            >
-              {reading}
-            </Typography.Text>
+    <Card className="gap-4 py-5">
+      <CardHeader>
+        <CardTitle className="vt-display text-[16px]">录音与实时音高</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-[10px]">
+            <Select value={kind} onValueChange={onKindChange}>
+              <SelectTrigger className="w-[148px]" aria-label="录音类型">
+                <SelectValue placeholder="选择录音类型" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {KIND_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {recording ? (
+              <Button variant="destructive" onClick={onStop}>
+                停止并保存
+              </Button>
+            ) : (
+              <Button onClick={onStart}>
+                <Mic
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                  className="size-4"
+                />
+                开始录音
+              </Button>
+            )}
+            <span className="vt-record-timer vt-num text-[14px] text-foreground">
+              {mmss(elapsedMs)}
+              {justSaved ? ' (已保存)' : ''}
+            </span>
           </div>
-          <Meter
-            value={barPct}
-            label="录音实时音高"
-            valueText={hz ? Math.round(hz) + ' Hz' : '暂无读数'}
-            fill={heat.full}
-            track={heat.track}
-            radius={6}
-            live
-            className="h-[10px]"
-          />
-          <div className="relative mt-[2px] h-4">
-            {PITCH_TICKS.map((t) => (
-              <Typography.Text
-                key={t}
-                type="secondary"
-                style={{
-                  position: 'absolute',
-                  left: meterPct(t) + '%',
-                  transform: 'translateX(-50%)',
-                  fontSize: 11,
-                  fontFamily: FONT_MONO,
-                }}
+
+          <div>
+            <div className="mb-[6px] flex items-baseline justify-between">
+              <span className="text-[12px] text-muted-foreground">
+                实时音高
+              </span>
+              <span className="vt-num text-[18px] font-semibold text-foreground">
+                {reading}
+              </span>
+            </div>
+            <Meter
+              value={barPct}
+              label="录音实时音高"
+              valueText={hz ? Math.round(hz) + ' Hz' : '暂无读数'}
+              fill={heat.full}
+              track={heat.track}
+              radius={6}
+              live
+              className="h-[10px]"
+            />
+            <div className="relative mt-[2px] h-4">
+              {PITCH_TICKS.map((t) => (
+                <span
+                  key={t}
+                  className="vt-num absolute text-[11px] text-muted-foreground"
+                  style={{
+                    left: meterPct(t) + '%',
+                    transform: 'translateX(-50%)',
+                  }}
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="vt-num text-[12px] text-muted-foreground">
+                {statsText}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onResetStats}
+                className="px-2"
               >
-                {t}
-              </Typography.Text>
-            ))}
+                重置统计
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Typography.Text
-              style={{
-                fontFamily: FONT_MONO,
-                fontSize: 12,
-                color: token.colorTextSecondary,
-              }}
-            >
-              {statsText}
-            </Typography.Text>
-            <Button
-              type="link"
-              size="small"
-              onClick={onResetStats}
-              style={{ padding: 0 }}
-            >
-              重置统计
-            </Button>
-          </div>
-        </div>
 
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          麦克风只在本地使用，音频文件直接写到 recordings/
-          目录，不上传任何服务器。
-        </Typography.Text>
-      </div>
+          <p className="m-0 text-[12px] text-muted-foreground">
+            麦克风只在本地使用，音频文件直接写到 recordings/
+            目录，不上传任何服务器。
+          </p>
+        </div>
+      </CardContent>
     </Card>
   );
 }

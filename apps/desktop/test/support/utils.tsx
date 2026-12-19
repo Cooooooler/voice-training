@@ -23,7 +23,7 @@ export function stateWithPlan(overrides: Partial<VTState> = {}): VTState {
   return { ...base, plan, ...overrides };
 }
 
-/** 页面依赖 antd App（message/modal）与主题上下文，统一包一层 ThemeProvider。 */
+/** 页面依赖主题上下文；TooltipProvider、toast 与确认框宿主由 ThemeProvider 统一挂载。 */
 export function renderPage(ui: ReactElement): RenderResult {
   return render(<ThemeProvider>{ui}</ThemeProvider>);
 }
@@ -33,6 +33,7 @@ interface VtOverrides {
   state?: Partial<VTApi['state']>;
   rec?: Partial<VTApi['rec']>;
   data?: Partial<VTApi['data']>;
+  window?: Partial<VTApi['window']>;
 }
 
 /** 构造一份完整的 window.vt 假实现，个别方法按需覆写。 */
@@ -76,6 +77,10 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
         path: '/data/export.json',
       })),
       ...overrides.data,
+    },
+    window: {
+      setTitleBarTheme: vi.fn(async () => ({ ok: true as const })),
+      ...overrides.window,
     },
   };
   window.vt = api;

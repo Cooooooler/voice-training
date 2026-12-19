@@ -19,7 +19,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// jsdom 缺 matchMedia；antd 响应式与 ThemeProvider 的 system 模式都要用。
+// jsdom 缺 matchMedia；ThemeProvider 的 system 模式与 Radix 的响应式都要用。
 // 默认「不匹配深色」，需要深色的用例自行覆盖 window.matchMedia。
 if (typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {
@@ -38,7 +38,7 @@ if (typeof window.matchMedia !== 'function') {
   });
 }
 
-// ProTable / ProLayout 依赖 ResizeObserver；jsdom 没有。
+// Radix（Popper / Select / Tooltip）与 AntV G2 依赖 ResizeObserver；jsdom 没有。
 if (typeof globalThis.ResizeObserver === 'undefined') {
   class ResizeObserverStub {
     observe(): void {}

@@ -1,7 +1,5 @@
 import { Metric } from '@/components/ui/Metric';
-import { FONT_MONO } from '@/theme';
 import type { HarmonicsSummary } from '@vt/core';
-import { theme, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { formatSignedDb } from './spec';
 
@@ -48,20 +46,18 @@ export interface HarmonicDetailCardsProps {
 export function HarmonicDetailCards({
   summary,
 }: Readonly<HarmonicDetailCardsProps>): ReactNode {
-  const { token } = theme.useToken();
   return (
     <div className="flex flex-col gap-2">
       {detailCards(summary).map((card) => (
         <Metric.Root key={card.title}>
-          <Metric.Label>{card.title}</Metric.Label>
+          <Metric.Label className="vt-display">{card.title}</Metric.Label>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <Typography.Text strong>{card.heading}</Typography.Text>
-            <Typography.Text
-              strong
-              style={{ fontFamily: FONT_MONO, fontSize: token.fontSizeLG }}
-            >
+            <span className="font-semibold text-foreground">
+              {card.heading}
+            </span>
+            <span className="vt-num text-[16px] font-semibold text-foreground">
               {card.value}
-            </Typography.Text>
+            </span>
           </div>
           <Metric.Hint>{card.desc}</Metric.Hint>
         </Metric.Root>

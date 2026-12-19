@@ -13,7 +13,6 @@ import {
   type HarmonicsSummary,
   type VoiceQuadrant,
 } from '@vt/core';
-import { Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 
 const HARMONIC_LABELS = ['H1', 'H2', 'H3', 'H4', 'H5'] as const;
@@ -194,8 +193,7 @@ function bannerLabel(quadrant: VoiceQuadrant | null): string {
 export function HarmonicsPanel({
   summary,
 }: Readonly<{ summary: HarmonicsSummary | null }>): ReactNode {
-  const { token } = theme.useToken();
-  const { resolvedTheme: mode } = useTheme();
+  const { resolvedTheme: mode, tokens: token } = useTheme();
   const palette = HARMONICS_PALETTE[mode];
   const values = summary?.harmonicsDb ?? [];
   const quadrant = summary?.quadrant ?? null;
@@ -479,21 +477,24 @@ export function HarmonicsPanel({
             <Metric.Root key={card.label} className="flex flex-col gap-1">
               <Metric.Label>{card.label}</Metric.Label>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <Typography.Text strong style={{ fontSize: token.fontSizeLG }}>
+                <span
+                  className="font-semibold text-foreground"
+                  style={{ fontSize: token.fontSizeLG }}
+                >
                   {card.heading}
-                </Typography.Text>
+                </span>
                 <div className="flex flex-col items-end gap-1">
                   {card.values.map((value) => (
-                    <Typography.Text
+                    <span
                       key={value}
-                      strong
+                      className="vt-num font-semibold text-foreground"
                       style={{
                         fontFamily: FONT_MONO,
                         fontSize: token.fontSize,
                       }}
                     >
                       {value}
-                    </Typography.Text>
+                    </span>
                   ))}
                 </div>
               </div>
@@ -502,11 +503,11 @@ export function HarmonicsPanel({
           ))}
         </Section.Content>
       </Section.Root>
-      <Typography.Text type="secondary">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         柱图为 0–{LEVEL_SPAN_DB} 相对电平（{HARMONIC_MIN_DB} 至{' '}
         {HARMONIC_MAX_DB}{' '}
         dB）；显示最近一次检测到的浊音帧结果，保留到下一次检测更新；象限与摘要均为启发式参考，仅供训练对比，不构成医学诊断。
-      </Typography.Text>
+      </p>
     </div>
   );
 }

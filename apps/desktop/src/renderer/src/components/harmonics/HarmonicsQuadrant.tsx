@@ -1,5 +1,5 @@
+import { useTheme } from '@/theme';
 import type { HarmonicsSummary } from '@vt/core';
-import { theme, Typography } from 'antd';
 import { useId, type ReactNode } from 'react';
 
 const QUADRANT_NAME = '发声象限参考图';
@@ -11,7 +11,7 @@ export interface HarmonicsQuadrantProps {
 export function HarmonicsQuadrant({
   summary,
 }: Readonly<HarmonicsQuadrantProps>): ReactNode {
-  const { token } = theme.useToken();
+  const { tokens: token } = useTheme();
   const descId = useId();
   const quadrant = summary.quadrant;
   const dot =
@@ -23,9 +23,9 @@ export function HarmonicsQuadrant({
       : null;
   return (
     <div className="flex flex-col gap-2">
-      <Typography.Text strong>
+      <span className="font-semibold text-foreground">
         {quadrant ? quadrant.label : '—'}
-      </Typography.Text>
+      </span>
       <svg
         viewBox="0 0 320 200"
         className="w-full"
@@ -117,9 +117,9 @@ export function HarmonicsQuadrant({
           </>
         ) : null}
       </svg>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
+      <p className="text-[12px] text-muted-foreground">
         象限为固定阈值的启发式映射（H1–H2 4 dB、倾斜 -4 dB/oct），仅作训练参考。
-      </Typography.Text>
+      </p>
     </div>
   );
 }

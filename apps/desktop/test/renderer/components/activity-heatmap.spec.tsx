@@ -3,11 +3,10 @@ import Heatmap, {
   type HeatColumn,
   type HeatmapDatum,
 } from '@/components/Heatmap';
-import { buildAntdTheme, HEAT, ThemeProvider, type ColorMode } from '@/theme';
+import { HEAT, ThemeProvider, TOKENS, type ColorMode } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
 import { screen, waitFor, within } from '@testing-library/react';
-import { theme } from 'antd';
 import { describe, expect, it } from 'vitest';
 
 const COLUMNS: HeatColumn[] = [
@@ -87,8 +86,8 @@ function viewOf(spec: G2Spec): SpecView {
   return spec as unknown as SpecView;
 }
 
-function paletteOf(mode: ColorMode): ReturnType<typeof theme.getDesignToken> {
-  return theme.getDesignToken(buildAntdTheme(mode));
+function paletteOf(mode: ColorMode): (typeof TOKENS)[ColorMode] {
+  return TOKENS[mode];
 }
 
 function normColor(value: string): string {
@@ -390,13 +389,14 @@ describe('Heatmap', () => {
       </ThemeProvider>,
     );
 
+    const rebuilt = host();
     await waitFor(() => {
-      expect(within(chart).getByText('W3')).toBeInTheDocument();
-      expect(within(chart).queryByText('W1')).toBeNull();
+      expect(within(rebuilt).getByText('W3')).toBeInTheDocument();
+      expect(within(rebuilt).queryByText('W1')).toBeNull();
     });
-    await waitFor(() => expect(cellPaths(chart)).toHaveLength(1));
-    await waitFor(() => expect(hasFill(chart, HEAT.dark.full)).toBe(true));
-    expect(hasFill(chart, HEAT.light.full)).toBe(false);
+    await waitFor(() => expect(cellPaths(rebuilt)).toHaveLength(1));
+    await waitFor(() => expect(hasFill(rebuilt, HEAT.dark.full)).toBe(true));
+    expect(hasFill(rebuilt, HEAT.light.full)).toBe(false);
     expect(screen.getByText('2026-01-19 2/2')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '第 1 周' })).toBeNull();
   });

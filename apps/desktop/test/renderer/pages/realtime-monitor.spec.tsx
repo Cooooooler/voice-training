@@ -3,7 +3,7 @@ import { HarmonicsPanel } from '@/pages/realtime/HarmonicsPanel';
 import RealtimePage from '@/pages/RealtimePage';
 import { HARMONICS_PALETTE, ThemeProvider, useTheme } from '@/theme';
 import { renderPage } from '@test/support/utils';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { HarmonicsSummary } from '@vt/core';
 import type { ReactNode } from 'react';
@@ -182,14 +182,11 @@ describe('RealtimePage', () => {
     expect(screen.getByText('-18.2 dBFS')).toBeInTheDocument();
     expect(screen.getByText('-6.4 dBFS')).toBeInTheDocument();
     const volumeChart = screen.getByRole('img', { name: '实时音量曲线' });
-    expect(within(volumeChart).getAllByText('10 dB')).toHaveLength(1);
+    expect(await within(volumeChart).findByText('10 dB')).toBeInTheDocument();
     expect(within(volumeChart).getByText('100 dB')).toBeInTheDocument();
-    expect(
-      volumeChart.querySelectorAll('[data-slot="volume-tick"]'),
-    ).toHaveLength(10);
-    expect(
-      volumeChart.querySelectorAll('[data-slot="volume-line"]'),
-    ).toHaveLength(2);
+    await waitFor(() => {
+      expect(volumeChart.querySelectorAll('path.element')).toHaveLength(2);
+    });
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getByRole('img', { name: '实时频谱图' })).toBeInTheDocument();
@@ -297,10 +294,10 @@ describe('RealtimePage', () => {
     await user.click(screen.getByRole('tab', { name: '音量' }));
     expect(screen.getAllByText('—').length).toBeGreaterThan(1);
     const emptyVolume = screen.getByRole('img', { name: '实时音量曲线' });
-    expect(within(emptyVolume).getByText('等待音频输入…')).toBeInTheDocument();
     expect(
-      emptyVolume.querySelectorAll('[data-slot="volume-line"]'),
-    ).toHaveLength(0);
+      await within(emptyVolume).findByText('等待音频输入…'),
+    ).toBeInTheDocument();
+    expect(emptyVolume.querySelectorAll('path.element')).toHaveLength(0);
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
     expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);

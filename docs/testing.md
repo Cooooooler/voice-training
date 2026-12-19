@@ -97,7 +97,7 @@
 - **jsdom 31**：没挂到文档上的元素，`getComputedStyle(el)` 相关读数为空串——布局夹具先 `appendChild` 到 `document.body` 再断言。
 - **jsdom 会重写 `calc()`**：`(100% - 32px) / 3` 经 DOM 往返后会序列化重排，按字面量断言会假红。
 - **Vitest 5**：`clearMocks` 默认开启，`restoreMocks` / `unstubEnvs` / `unstubGlobals` 由 `baseTest` 打开（在**每个用例开始前**恢复，所以 `vi.stubEnv` / `vi.stubGlobal` / `vi.spyOn` 要在 `beforeEach` 或夹具里调用，不要在模块/describe 顶层 stub，也不要直接写 `process.env.X = ...`）；未 await 的异步断言直接失败；`vi.mock` 必须在顶层。`vi.useFakeTimers()` 配 `afterEach(vi.useRealTimers)`。
-- **RTL**：setup 已做 `afterEach(cleanup)`；antd/ProComponents 输出 `valueStyle`、`message` 等弃用警告不影响断言。
+- **RTL**：setup 已做 `afterEach(cleanup)`；Radix/sonner 在 jsdom 里可能打印 portal/animation 相关警告，不影响断言。
 - **jsdom 缺 API**：`matchMedia` / `ResizeObserver` / `scrollTo` / `scrollIntoView` 由 `test/support/setup.ts` 提供；`URL.createObjectURL` 在录音测试里按需定义并还原。
 - **测试写法**：显式从 `vitest` 导入 `describe/expect/vi`（主进程 spec 的 `it` 从 `./main-fixture` 导入）；UI 用 `@testing-library/react` + `user-event`；主进程测试 mock `electron` 并用 `VT_DATA_ROOT` 指向临时目录（`.tmp-ud/` 已忽略）。renderer 测试的系统日期由 `setup.ts` 固定，需要自定义时钟的用例自行 `vi.setSystemTime` 并在 `afterEach` 用 `vi.useRealTimers()` 恢复。
 

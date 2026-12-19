@@ -1,7 +1,12 @@
 import { G2Chart } from '@/components/charts/G2Chart';
-import { buildG2Theme, HEAT, type ColorMode, type G2Palette } from '@/theme';
+import {
+  buildG2Theme,
+  HEAT,
+  useTheme,
+  type ColorMode,
+  type G2Palette,
+} from '@/theme';
 import type { G2Spec } from '@antv/g2';
-import { theme } from 'antd';
 import { useMemo, type ReactNode } from 'react';
 import { cellLabel } from './heatmap/cellLabel';
 import { HeatmapLegend } from './heatmap/HeatmapLegend';
@@ -132,10 +137,10 @@ export default function Heatmap({
   columns,
   mode,
 }: Readonly<HeatmapProps>): ReactNode {
-  const { token } = theme.useToken();
+  const { tokens } = useTheme();
   const spec = useMemo(
-    () => buildHeatmapSpec(columns, mode, token),
-    [columns, mode, token],
+    () => buildHeatmapSpec(columns, mode, tokens),
+    [columns, mode, tokens],
   );
 
   const cols = Math.max(1, columns.length);

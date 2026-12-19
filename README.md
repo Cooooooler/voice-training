@@ -2,7 +2,7 @@
 
 一个只在本机跑的桌面应用：每天给你 4-7 个 3-5 分钟的练习，勾选打卡、录音存档、每两周复评并按弱项重排路线。
 
-技术上是 **Electron + React 19 + Vite + antd 6 + Ant Design ProComponents + Tailwind CSS 4 + TanStack Router/Store** 的桌面程序（antd/pro 管控件与布局框架，Tailwind 管布局骨架，TanStack Router 管路由、TanStack Store 管状态），没有账号、没有云、没有上传。音频与打卡记录全部写在 Electron 的用户数据目录里，都是明文。
+技术上是 **Electron + React 19 + Vite + shadcn/ui + Tailwind CSS 4 + TanStack Router/Store** 的桌面程序（shadcn/ui 与 Radix 管控件与可访问交互，Tailwind 管布局骨架，AntV G2 与自绘 SVG/Canvas 管图表，TanStack Router 管路由、TanStack Store 管状态），没有账号、没有云、没有上传。音频与打卡记录全部写在 Electron 的用户数据目录里，都是明文。
 
 > 面向跨性别嗓音女性化训练。这是自我训练工具，不是医疗设备，也不能替代言语治疗师（SLP）。
 
@@ -124,4 +124,4 @@ pnpm test           # vitest run
 ```
 
 单包操作：`pnpm --filter @vt/core test`、`pnpm --filter @vt/desktop build`。
-工程约定（目录、主题、ProComponents、数据红线、提交流程）见 **AGENTS.md**。
+工程约定（目录、主题、shadcn、数据红线、提交流程）见 **AGENTS.md**；设计系统与组件约定见 **docs/design-system.md** 与 **docs/components.md**。

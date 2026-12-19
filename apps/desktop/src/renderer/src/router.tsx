@@ -10,6 +10,15 @@ export const router = createRouter({
   history: createHashHistory(),
   defaultPreload: false,
   scrollRestoration: false,
+  /*
+   * TanStack Router 的匹配状态走外部 store（SyncLane），不会进入 React Transition，
+   * 因此路由切换由 Router 自带的原生 View Transition 触发，并根据路径变化打上 route 类型；
+   * 页内状态变化仍使用 React <ViewTransition>（见 components/ui/Motion.tsx）。
+   */
+  defaultViewTransition: {
+    types: ({ fromLocation, pathChanged }) =>
+      fromLocation && pathChanged ? ['route'] : false,
+  },
 });
 
 declare module '@tanstack/react-router' {

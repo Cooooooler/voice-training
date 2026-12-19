@@ -1,9 +1,9 @@
+import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/cn';
+import { catColor, HEAT, type ColorMode } from '@/theme';
 import { DIMS } from '@vt/core';
 import type { Scores } from '@vt/shared';
-import { Progress, Typography } from 'antd';
 import type { ComponentProps, ReactNode } from 'react';
-import { catColor, HEAT, type ColorMode } from '../theme';
 
 export interface DimBarsProps {
   scores: Partial<Scores>;
@@ -42,32 +42,25 @@ export function DimBarRow({
 }: Readonly<DimBarRowProps>): ReactNode {
   return (
     <div {...props} className={cn('flex items-center gap-[10px]', className)}>
-      <Typography.Text style={{ width: 76, flex: '0 0 auto' }}>
+      <span className="w-[76px] flex-none text-[13px] text-foreground">
         {label}
-      </Typography.Text>
+      </span>
       <div className="min-w-0 flex-1">
         <Progress
-          percent={value}
-          showInfo={false}
-          size={['100%', 8]}
-          strokeLinecap="round"
-          strokeColor={color}
-          railColor={track}
+          value={value}
           aria-label={label}
+          aria-valuenow={value}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="h-2"
+          style={{ background: track }}
+          indicatorStyle={{ background: color }}
         />
       </div>
-      <Typography.Text
-        type="secondary"
-        style={{
-          width: 62,
-          flex: '0 0 auto',
-          textAlign: 'right',
-          fontSize: 12,
-        }}
-      >
+      <span className="vt-num w-[62px] flex-none text-right text-[12px] text-muted-foreground">
         {value}
         {deltaText(delta)}
-      </Typography.Text>
+      </span>
     </div>
   );
 }

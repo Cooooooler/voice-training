@@ -36,7 +36,29 @@ export function G2Chart({
     });
     chart.options(spec);
     void chart.render();
+    // 卡片内边距与字体加载会让容器在首帧之后变宽/变窄：图表首次 effect 可能先按未加内边距的宽度
+    // 画出 canvas，内边距生效后容器变窄却不一定触发 G2 自己的 autoFit。这里跟随容器
+    // ResizeObserver 再校正一次尺寸，避免图表向右溢出一条横向滚动条。
+    let disposed = false;
+    const fit = (width: number, chartHeight: number): void => {
+      if (disposed || width < 1 || chartHeight < 1) return;
+      void chart
+        .changeSize(Math.round(width), Math.round(chartHeight))
+        .catch(() => undefined);
+    };
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) fit(entry.contentRect.width, entry.contentRect.height);
+    });
+    observer.observe(host);
+    const frame = requestAnimationFrame(() => {
+      const rect = host.getBoundingClientRect();
+      fit(rect.width, rect.height);
+    });
     return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
       chart.destroy();
     };
   }, [spec, height]);

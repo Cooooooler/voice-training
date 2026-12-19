@@ -1,8 +1,17 @@
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { RevealTransition } from '@/components/ui/Motion';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { analyzeRecording } from '@/lib/audio-analysis';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { useRequest } from 'ahooks';
-import { Alert, Drawer, Spin, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { CircleAlert, Loader2 } from 'lucide-react';
+import { useDeferredValue, type ReactNode } from 'react';
 import { AnalysisReport } from './analysis/AnalysisReport';
 
 export { buildSpectrumSpec } from './analysis/spectrum';
@@ -42,40 +51,63 @@ export function AudioAnalysisDrawer({
   );
 
   const current = data?.rel === rel ? data : null;
+  const deferred = useDeferredValue(current);
 
   let content: ReactNode;
-  if (current === null) {
+  if (deferred === null) {
     content = (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex flex-col items-center gap-3 py-10"
-      >
-        <Spin />
-        <Typography.Text type="secondary">正在分析录音…</Typography.Text>
-      </div>
+      <RevealTransition key="loading">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col items-center gap-3 py-10"
+        >
+          <Loader2
+            aria-hidden="true"
+            className="size-5 animate-spin text-muted-foreground"
+          />
+          <p className="text-[13px] text-muted-foreground">正在分析录音…</p>
+        </div>
+      </RevealTransition>
     );
-  } else if (current.status === 'error') {
+  } else if (deferred.status === 'error') {
     content = (
-      <Alert
-        type="error"
-        title="分析失败"
-        description={current.error}
-        showIcon
-      />
+      <RevealTransition key={'error-' + deferred.rel}>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>分析失败</AlertTitle>
+          <AlertDescription>{deferred.error}</AlertDescription>
+        </Alert>
+      </RevealTransition>
     );
   } else {
-    content = <AnalysisReport result={current.result} sourceUrl={sourceUrl} />;
+    content = (
+      <RevealTransition key={'ready-' + deferred.rel}>
+        <AnalysisReport result={deferred.result} sourceUrl={sourceUrl} />
+      </RevealTransition>
+    );
   }
 
   return (
-    <Drawer
+    <Sheet
       open={open}
-      onClose={onClose}
-      title={rel ? '声音分析 · ' + rel : '声音分析'}
-      size={760}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
-      {content}
-    </Drawer>
+      <SheetContent side="right" className="w-full gap-0 sm:max-w-[760px]">
+        <SheetHeader className="border-b border-border px-6 py-4">
+          <SheetTitle className="vt-display text-[16px]">
+            {rel ? '声音分析 · ' + rel : '声音分析'}
+          </SheetTitle>
+          <SheetDescription className="sr-only">
+            录音的本地分析结果
+          </SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          {content}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
