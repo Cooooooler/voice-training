@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SketchLayer } from '@/components/ui/sketch';
 import { SpringPop } from '@/components/ui/SpringMotion';
 import { cn } from '@/lib/cn';
 import type { Exercise } from '@vt/shared';
@@ -53,11 +54,18 @@ export default function ExerciseCard({
   return (
     <Card
       className={cn(
-        'gap-0 border-border bg-card py-0 shadow-none transition-[background-color,border-color,box-shadow] duration-(--vt-dur-state) ease-out',
+        'vt-sketch-host gap-0 border-0 bg-card py-0 shadow-none transition-[background-color] duration-(--vt-dur-state) ease-out',
         done && 'bg-muted',
-        timing && 'border-primary ring-1 ring-primary',
+        timing && 'vt-sketch-ink-accent',
       )}
     >
+      <SketchLayer
+        shape="rect"
+        radius={12}
+        roughness={1.1}
+        inset={2}
+        className={cn(timing && 'vt-sketch-ink-accent')}
+      />
       <div className="flex items-start gap-3 px-4 py-3" data-state={state}>
         <SpringPop active={done} className="mt-[3px] inline-flex">
           <Checkbox

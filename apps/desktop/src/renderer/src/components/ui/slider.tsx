@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Slider as SliderPrimitive } from 'radix-ui';
 import * as React from 'react';
+import { SketchLayer } from './sketch';
 
 function Slider({
   className,
@@ -32,9 +33,10 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          'relative grow overflow-hidden rounded-full bg-muted data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5',
+          'vt-sketch-host vt-sketch-ink-border relative grow overflow-hidden rounded-full bg-transparent data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5',
         )}
       >
+        <SketchLayer shape="rect" radius={999} roughness={0.6} inset={0.75} />
         <SliderPrimitive.Range
           data-slot="slider-range"
           className={cn(
@@ -46,8 +48,15 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
-          className="block size-4 shrink-0 cursor-pointer rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow,scale] duration-(--vt-dur-press) ease-out hover:scale-110 hover:ring-4 focus-visible:scale-110 focus-visible:ring-4 focus-visible:outline-hidden active:scale-125 disabled:pointer-events-none disabled:opacity-50"
-        />
+          className="vt-sketch-host block size-4 shrink-0 cursor-pointer rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow,scale] duration-(--vt-dur-press) ease-out hover:scale-110 hover:ring-4 focus-visible:scale-110 focus-visible:ring-4 focus-visible:outline-hidden active:scale-125 disabled:pointer-events-none disabled:opacity-50"
+        >
+          <SketchLayer
+            shape="ellipse"
+            inset={1}
+            roughness={0.7}
+            className="vt-sketch-ink-accent"
+          />
+        </SliderPrimitive.Thumb>
       ))}
     </SliderPrimitive.Root>
   );

@@ -1,7 +1,6 @@
-import { LoadingState } from '@/components/ui/LoadingState';
-import WindowTitleBar from '@/components/ui/WindowTitleBar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { LoadingState } from '@/components/ui/LoadingState';
 import {
   Sidebar,
   SidebarContent,
@@ -13,11 +12,13 @@ import {
   SidebarProvider,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { SketchLayer } from '@/components/ui/sketch';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import WindowTitleBar from '@/components/ui/WindowTitleBar';
 import { initFromDisk, vtMeta, vtStore } from '@/lib/store';
 import { ThemeSwitcher, useTheme } from '@/theme';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
@@ -197,7 +198,7 @@ export default function AppShell(): ReactNode {
                           asChild
                           isActive={isActive}
                           tooltip={item.label}
-                          className="relative h-10 gap-2.5 rounded-[10px] px-3 font-medium text-(--vt-ink-soft) transition-[background-color,color] group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! hover:bg-(--vt-nav-hover) hover:text-foreground data-[active=true]:font-semibold group-data-[collapsible=icon]:[&>span]:hidden [&>svg]:size-4.5"
+                          className="vt-sketch-host vt-sketch-hover vt-sketch-ink-border relative h-10 gap-2.5 rounded-[10px] px-3 font-medium text-(--vt-ink-soft) transition-[color] group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! hover:bg-transparent hover:text-foreground data-[active=true]:font-semibold data-[active=true]:text-foreground group-data-[collapsible=icon]:[&>span]:hidden [&>svg]:size-4.5 [&>svg.vt-sketch-svg]:size-full"
                         >
                           <Link
                             to={item.to}
@@ -205,6 +206,14 @@ export default function AppShell(): ReactNode {
                             aria-label={item.label}
                             aria-current={isActive ? 'page' : undefined}
                           >
+                            <SketchLayer
+                              shape="rect"
+                              radius={10}
+                              roughness={1}
+                              inset={1.25}
+                              wash
+                              interactive
+                            />
                             <Icon
                               className="size-4.5 flex-none"
                               aria-hidden="true"
@@ -234,6 +243,7 @@ export default function AppShell(): ReactNode {
               <HeaderStats />
               <ThemeSwitcher />
             </div>
+            <SketchLayer shape="line" at={1} inset={0} roughness={0.9} />
           </header>
 
           <main ref={mainRef} className="vt-main">

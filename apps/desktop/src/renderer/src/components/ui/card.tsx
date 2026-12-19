@@ -1,16 +1,20 @@
 import { cn } from '@/lib/utils';
 import * as React from 'react';
+import { SketchLayer } from './sketch';
 
-function Card({ className, ...props }: React.ComponentProps<'div'>) {
+function Card({ className, children, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card"
       className={cn(
-        'flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm',
+        'vt-sketch-host vt-sketch-ink-border flex flex-col gap-6 rounded-xl border-0 bg-card py-6 text-card-foreground',
         className,
       )}
       {...props}
-    />
+    >
+      <SketchLayer shape="rect" radius={12} roughness={1.1} inset={2} />
+      {children}
+    </div>
   );
 }
 

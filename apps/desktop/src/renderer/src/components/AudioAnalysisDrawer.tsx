@@ -7,6 +7,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { SketchLayer } from '@/components/ui/sketch';
 import { analyzeRecording } from '@/lib/audio-analysis';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { useRequest } from 'ahooks';
@@ -96,7 +97,8 @@ export function AudioAnalysisDrawer({
       }}
     >
       <SheetContent side="right" className="w-full gap-0 sm:max-w-[760px]">
-        <SheetHeader className="border-b border-border px-6 py-4">
+        <SheetHeader className="vt-sketch-host vt-sketch-ink-border relative border-0 px-6 py-4">
+          <SketchLayer shape="line" at={1} inset={0} roughness={0.8} />
           <SheetTitle className="vt-display text-[16px]">
             {rel ? '声音分析 · ' + rel : '声音分析'}
           </SheetTitle>

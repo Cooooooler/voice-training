@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Progress } from '@/components/ui/progress';
+import { SketchLayer } from '@/components/ui/sketch';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import {
   Table,
@@ -324,7 +325,17 @@ export default function ProgressPage(): ReactNode {
           <CardContent>
             <div className="flex flex-col gap-3">
               {plan.weeks.map((w) => (
-                <div key={w.index} className="border-l border-border pl-2.5">
+                <div
+                  key={w.index}
+                  className="vt-sketch-host vt-sketch-ink-border relative border-0 pl-3"
+                >
+                  <SketchLayer
+                    shape="line"
+                    vertical
+                    at={0}
+                    inset={0}
+                    roughness={0.85}
+                  />
                   <p className="m-0 text-[13px] font-semibold text-foreground">
                     W{w.index} · {w.phase}
                   </p>

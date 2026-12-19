@@ -1,5 +1,6 @@
 import { AudioLines } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { SketchLayer } from './sketch';
 
 /** 自绘窗口报头：整条可拖拽，原生窗口控件由系统 overlay 绘制在安全区外。 */
 export default function WindowTitleBar(): ReactNode {
@@ -11,9 +12,16 @@ export default function WindowTitleBar(): ReactNode {
     >
       <div className="flex min-w-0 items-center gap-2">
         <span
-          className="flex size-6 flex-none items-center justify-center rounded-md bg-primary text-primary-foreground"
+          className="vt-sketch-host vt-sketch-solid vt-sketch-fill-primary flex size-6 flex-none items-center justify-center rounded-md text-primary-foreground"
           aria-hidden="true"
         >
+          <SketchLayer
+            shape="rect"
+            radius={6}
+            roughness={1.1}
+            inset={0.5}
+            wash
+          />
           <AudioLines className="size-3.5" />
         </span>
         <span className="vt-display truncate text-[15px] leading-none text-sidebar-foreground">
@@ -29,6 +37,7 @@ export default function WindowTitleBar(): ReactNode {
           12 周自我训练
         </span>
       </div>
+      <SketchLayer shape="line" at={1} inset={14} roughness={0.8} />
     </header>
   );
 }

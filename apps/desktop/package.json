@@ -30,6 +30,7 @@
     "clsx": "catalog:",
     "date-fns": "4.4.0",
     "dayjs": "catalog:",
+    "drawably": "0.4.2",
     "essentia.js": "0.1.3",
     "lucide-react": "1.94.0",
     "radix-ui": "^1.9.1",
