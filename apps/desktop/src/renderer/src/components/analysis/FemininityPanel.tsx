@@ -75,9 +75,9 @@ export function FemininityPanel({
         <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
           分析用语音时长{' '}
           <span className="vt-num">{formatSeconds(vad.speechSeconds)}</span>
-          ，共 <span className="vt-num">{vfp.windowCount}</span>{' '}
-          个语音窗（每窗约 1.515 秒），检出{' '}
-          <span className="vt-num">{vad.segments.length}</span>{' '}
+          {'，共 '}
+          <span className="vt-num">{vfp.windowCount}</span> 个语音窗（每窗约
+          1.515 秒），检出 <span className="vt-num">{vad.segments.length}</span>{' '}
           段语音；平均音高只统计{' '}
           <span className="vt-num">{f0.voicedFrameCount}</span> 个浊音帧。
         </p>

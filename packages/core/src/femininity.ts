@@ -306,42 +306,67 @@ interface RawSegment {
   end: number;
 }
 
+interface RawAccumulator {
+  raw: RawSegment[];
+  triggered: boolean;
+  currentStart: number;
+  temporaryEnd: number;
+}
+
+/** 单个概率帧对状态机的影响：触发/续接/结束时把成形的段推入 raw */
+function stepVadState(
+  state: RawAccumulator,
+  probability: number,
+  currentSample: number,
+  thresholds: VfpVadThresholds,
+): void {
+  const speech = probability >= thresholds.speechStartProbability;
+  if (speech && state.temporaryEnd !== 0) state.temporaryEnd = 0;
+  if (speech && !state.triggered) {
+    state.triggered = true;
+    state.currentStart = currentSample;
+    return;
+  }
+  if (probability >= thresholds.speechEndProbability || !state.triggered) {
+    return;
+  }
+  if (state.temporaryEnd === 0) state.temporaryEnd = currentSample;
+  if (currentSample - state.temporaryEnd < SILERO_MIN_SPEECH_SAMPLES) return;
+  if (state.temporaryEnd - state.currentStart > SILERO_MIN_SPEECH_SAMPLES) {
+    state.raw.push({ start: state.currentStart, end: state.temporaryEnd });
+  }
+  state.currentStart = 0;
+  state.temporaryEnd = 0;
+  state.triggered = false;
+}
+
 /** 按 VAD 阈值把逐窗概率转成原始语音段（80 ms 起止门槛） */
 function collectRawSegments(
   probabilities: ArrayLike<number>,
   total: number,
   thresholds: VfpVadThresholds,
 ): RawSegment[] {
-  const raw: RawSegment[] = [];
-  let triggered = false;
-  let currentStart = 0;
-  let temporaryEnd = 0;
+  const state: RawAccumulator = {
+    raw: [],
+    triggered: false,
+    currentStart: 0,
+    temporaryEnd: 0,
+  };
   for (let index = 0; index < probabilities.length; index++) {
-    const probability = probabilities[index];
-    const currentSample = index * SILERO_WINDOW;
-    const speech = probability >= thresholds.speechStartProbability;
-    if (speech && temporaryEnd !== 0) temporaryEnd = 0;
-    if (speech && !triggered) {
-      triggered = true;
-      currentStart = currentSample;
-      continue;
-    }
-    if (probability >= thresholds.speechEndProbability || !triggered) {
-      continue;
-    }
-    if (temporaryEnd === 0) temporaryEnd = currentSample;
-    if (currentSample - temporaryEnd < SILERO_MIN_SPEECH_SAMPLES) continue;
-    if (temporaryEnd - currentStart > SILERO_MIN_SPEECH_SAMPLES) {
-      raw.push({ start: currentStart, end: temporaryEnd });
-    }
-    currentStart = 0;
-    temporaryEnd = 0;
-    triggered = false;
+    stepVadState(
+      state,
+      probabilities[index],
+      index * SILERO_WINDOW,
+      thresholds,
+    );
   }
-  if (triggered && total - currentStart > SILERO_MIN_SPEECH_SAMPLES) {
-    raw.push({ start: currentStart, end: total });
+  if (
+    state.triggered &&
+    total - state.currentStart > SILERO_MIN_SPEECH_SAMPLES
+  ) {
+    state.raw.push({ start: state.currentStart, end: total });
   }
-  return raw;
+  return state.raw;
 }
 
 /** 首尾各留 20 ms 填充；相邻段的间隔不足两倍填充时对半合并，否则各自扩展 */
