@@ -19,6 +19,7 @@ import {
   todayISO,
   weekIndexForDate,
 } from '@vt/core';
+import { useMount } from 'ahooks';
 import { Statistic, theme, Typography } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
 
@@ -138,9 +139,9 @@ export default function AppShell(): ReactNode {
   const contentRef = useRef<HTMLDivElement | null>(null);
 
   // 挂载即从磁盘读一次状态；写入仍由 lib/store 的动作函数负责
-  useEffect(() => {
+  useMount(() => {
     void initFromDisk();
-  }, []);
+  });
 
   /*
    * 壳层不滚整页：文档不出现滚动条，顶部固定栏才能铺满窗口（否则 Windows 的经典滚动条

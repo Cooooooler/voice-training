@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useInterval,
+  useLatest,
+  useMemoizedFn,
+  useTimeout,
+  useUnmount,
+} from 'ahooks';
+import { useRef, useState } from 'react';
 
 const TIMESLICE_MS = 250;
 /** 停止后把计时显示重置为 00:00 的延时（旧版 app.js:270 的 2.6 秒） */
@@ -32,60 +39,54 @@ export function useRecorder(onBlob: (blob: Blob) => void): Recorder {
   const [recording, setRecording] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [justSaved, setJustSaved] = useState(false);
+  const [resetArmed, setResetArmed] = useState(false);
 
-  const onBlobRef = useRef(onBlob);
+  const onBlobRef = useLatest(onBlob);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef(0);
-  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    onBlobRef.current = onBlob;
-  });
-
-  const clearTimers = useCallback((): void => {
-    if (tickRef.current) clearInterval(tickRef.current);
-    tickRef.current = null;
-    if (resetRef.current) clearTimeout(resetRef.current);
-    resetRef.current = null;
-  }, []);
-
-  const start = useCallback(
-    (stream: MediaStream): void => {
-      if (recorderRef.current) return;
-      const rec = new MediaRecorder(stream, { mimeType: pickMime() });
-      chunksRef.current = [];
-      rec.ondataavailable = (e: BlobEvent): void => {
-        if (e.data?.size) chunksRef.current.push(e.data);
-      };
-      rec.onstop = (): void => {
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        chunksRef.current = [];
-        onBlobRef.current(blob);
-      };
-      recorderRef.current = rec;
-      rec.start(TIMESLICE_MS);
-      startedAtRef.current = Date.now();
-      clearTimers();
-      setJustSaved(false);
-      setRecording(true);
-      setElapsedMs(0);
-      tickRef.current = setInterval(
-        () => setElapsedMs(Date.now() - startedAtRef.current),
-        TIMESLICE_MS,
-      );
-    },
-    [clearTimers],
+  useInterval(
+    () => setElapsedMs(Date.now() - startedAtRef.current),
+    recording ? TIMESLICE_MS : undefined,
   );
 
-  const stop = useCallback((): void => {
+  useTimeout(
+    () => {
+      setResetArmed(false);
+      setElapsedMs(0);
+      setJustSaved(false);
+    },
+    resetArmed ? RESET_DELAY_MS : undefined,
+  );
+
+  const start = useMemoizedFn((stream: MediaStream): void => {
+    if (recorderRef.current) return;
+    const rec = new MediaRecorder(stream, { mimeType: pickMime() });
+    chunksRef.current = [];
+    rec.ondataavailable = (e: BlobEvent): void => {
+      if (e.data?.size) chunksRef.current.push(e.data);
+    };
+    rec.onstop = (): void => {
+      const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+      chunksRef.current = [];
+      onBlobRef.current(blob);
+    };
+    recorderRef.current = rec;
+    rec.start(TIMESLICE_MS);
+    startedAtRef.current = Date.now();
+    setResetArmed(false);
+    setJustSaved(false);
+    setRecording(true);
+    setElapsedMs(0);
+  });
+
+  const stop = useMemoizedFn((): void => {
     const rec = recorderRef.current;
     // 重复点「停止并保存」时不要重排计时器、也不要吞掉「已保存」提示
     if (!rec && !startedAtRef.current) return;
     recorderRef.current = null;
     if (rec?.state === 'recording') rec.stop();
-    clearTimers();
     const finalMs = startedAtRef.current
       ? Date.now() - startedAtRef.current
       : 0;
@@ -93,22 +94,14 @@ export function useRecorder(onBlob: (blob: Blob) => void): Recorder {
     setElapsedMs(finalMs);
     setRecording(false);
     setJustSaved(finalMs > 0);
-    resetRef.current = setTimeout(() => {
-      resetRef.current = null;
-      setElapsedMs(0);
-      setJustSaved(false);
-    }, RESET_DELAY_MS);
-  }, [clearTimers]);
+    setResetArmed(true);
+  });
 
-  useEffect(() => {
-    return () => {
-      const rec = recorderRef.current;
-      recorderRef.current = null;
-      // 卸载时把正在录的这段收尾（onstop 仍会交给 onBlob，避免切标签页丢掉录音）
-      if (rec?.state === 'recording') rec.stop();
-      clearTimers();
-    };
-  }, [clearTimers]);
+  useUnmount(() => {
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    if (rec?.state === 'recording') rec.stop();
+  });
 
   return { recording, elapsedMs, justSaved, start, stop };
 }
