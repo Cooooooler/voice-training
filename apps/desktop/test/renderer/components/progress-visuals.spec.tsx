@@ -178,6 +178,72 @@ describe('RadarScores', () => {
       spy.mockRestore();
     }
   });
+
+  it('无上次分数时 tooltip 不显示「上次」，左上方向也归到最近维度', async () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 320,
+        bottom: 260,
+        width: 320,
+        height: 260,
+        toJSON: () => ({}),
+      } as DOMRect);
+    try {
+      renderPage(
+        <RadarScores
+          scores={{ size: 70, pitch: 60, melody: 45, artic: 55, comfort: 65 }}
+          prev={null}
+          mode="light"
+        />,
+      );
+      const figure = radar();
+      await screen.findByText(LABELS[0]);
+      // 左上方 → atan2 给出负角，rel 回补 360 后落到第五维（舒适与耐力）
+      fireEvent.pointerMove(figure, { clientX: 20, clientY: 20 });
+      const tip = screen.getByRole('tooltip');
+      expect(tip).toHaveTextContent(LABELS[4]);
+      expect(tip).toHaveTextContent('本次');
+      expect(tip).not.toHaveTextContent('上次');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('容器尺寸为零时忽略指针移动，不展示 tooltip', async () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+    try {
+      renderPage(
+        <RadarScores
+          scores={{ size: 70, pitch: 60, melody: 45, artic: 55, comfort: 65 }}
+          prev={null}
+          mode="dark"
+        />,
+      );
+      const figure = radar();
+      await screen.findByText(LABELS[0]);
+      fireEvent.pointerMove(figure, { clientX: 160, clientY: 20 });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe('PaginationBar', () => {

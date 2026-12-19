@@ -1,4 +1,10 @@
 import SettingsPage from '@/pages/SettingsPage';
+import {
+  fontLabel,
+  fontStack,
+  isFontChoice,
+  type FontChoice,
+} from '@/theme/fonts';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { installVt, renderPage } from '@test/support/utils';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -45,6 +51,31 @@ afterEach(() => {
   root().removeAttribute('style');
   delete window.queryLocalFonts;
 });
+
+function InvalidFontProbe(): ReactNode {
+  const { bodyFont, titleFont, setBodyFont, setTitleFont } = useTheme();
+  return (
+    <div>
+      <span data-testid="invalid-fonts">{bodyFont + '/' + titleFont}</span>
+      <button onClick={() => setBodyFont('comic' as FontChoice)}>
+        非法正文字体
+      </button>
+      <button onClick={() => setTitleFont('comic' as FontChoice)}>
+        非法标题字体
+      </button>
+    </div>
+  );
+}
+
+function MapleTitleProbe(): ReactNode {
+  const { titleFont, setTitleFont } = useTheme();
+  return (
+    <div>
+      <span data-testid="title-font">{titleFont}</span>
+      <button onClick={() => setTitleFont('maple')}>等宽标题</button>
+    </div>
+  );
+}
 
 describe('字体偏好设置', () => {
   it('外观卡片用下拉提供正文字体与标题字体，切换后写存储并更新根元素变量', async () => {
@@ -178,6 +209,73 @@ describe('字体偏好设置', () => {
       screen.getByRole('option', { name: '霞鹜漫黑' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '小赖' })).toBeInTheDocument();
+  });
+
+  it('isFontChoice 拒绝非字符串与空 sys:，fontLabel/fontStack 取本机族名', () => {
+    expect(isFontChoice(null)).toBe(false);
+    expect(isFontChoice(42)).toBe(false);
+    expect(isFontChoice('sys:')).toBe(false);
+    expect(isFontChoice('sys:KaiTi')).toBe(true);
+    expect(isFontChoice('comic')).toBe(false);
+    expect(fontLabel('sys:KaiTi')).toBe('KaiTi');
+    expect(fontLabel('marker')).toBe('霞鹜漫黑');
+    expect(fontStack('sys:KaiTi')).toContain('"KaiTi"');
+    expect(fontStack('maple')).toContain('Maple Mono CN');
+  });
+
+  it('标题选 Maple 时写入重字重与负字距变量', async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <MapleTitleProbe />
+      </ThemeProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: '等宽标题' }));
+    expect(screen.getByTestId('title-font')).toHaveTextContent('maple');
+    await waitFor(() => {
+      expect(root().style.getPropertyValue('--vt-display-weight')).toBe('500');
+      expect(root().style.getPropertyValue('--vt-display-tracking')).toBe(
+        '-0.02em',
+      );
+    });
+  });
+
+  it('setBodyFont/setTitleFont 收到非法值时回退默认字体', async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <InvalidFontProbe />
+      </ThemeProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: '非法正文字体' }));
+    await user.click(screen.getByRole('button', { name: '非法标题字体' }));
+    expect(screen.getByTestId('invalid-fonts')).toHaveTextContent(
+      'xiaolai/marker',
+    );
+  });
+
+  it('本机字体清单丢弃空族名，未知错误对象给出通用失败原因', async () => {
+    const user = userEvent.setup();
+    window.queryLocalFonts = () =>
+      Promise.resolve([
+        { family: '   ', fullName: '', postscriptName: '', style: '' },
+        {
+          family: 'Arial',
+          fullName: 'Arial',
+          postscriptName: 'Arial',
+          style: '',
+        },
+      ]);
+    renderPage(<SettingsPage />);
+    await user.click(screen.getByRole('combobox', { name: '正文字体' }));
+    expect(
+      await screen.findByRole('option', { name: 'Arial' }),
+    ).toBeInTheDocument();
+    cleanup();
+    window.queryLocalFonts = () => Promise.reject('离线');
+    renderPage(<SettingsPage />);
+    await user.click(screen.getByRole('combobox', { name: '标题字体' }));
+    expect(await screen.findByText('读取本机字体失败')).toBeInTheDocument();
   });
 
   it('已保存的本机字体即使不在系统清单里也保留为当前选项', async () => {
