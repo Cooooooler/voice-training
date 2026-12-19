@@ -12,7 +12,7 @@
 | `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、谐波/音高统计纯函数；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
 | `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），无运行时导出，只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
 
-仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`、`sonar-local.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md`、`design-system.md`、`components.md`）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。
+仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`、`sonar-local.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md`、`design-system.md`、`components.md`；`docs/ideas/` 放未定稿的想法与调研笔记）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。
 
 ## 2 命令
 

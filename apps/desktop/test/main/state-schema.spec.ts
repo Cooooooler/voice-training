@@ -91,6 +91,7 @@ function sampleState() {
         f0: 180,
         goals: ['日常对话'],
         note: 'first',
+        recording: 'W01/first.webm',
       },
       {
         at: 2000,
@@ -100,6 +101,7 @@ function sampleState() {
         f0: null,
         goals: ['日常对话', '工作/会议'],
         note: '',
+        recording: 'W02/second.webm',
       },
     ],
     scores: {
@@ -157,6 +159,7 @@ describe('规范化拆表', () => {
           f0: null,
           goals: [],
           note: '',
+          recording: 'W01/roundtrip.webm',
         },
       ],
       scores: null,

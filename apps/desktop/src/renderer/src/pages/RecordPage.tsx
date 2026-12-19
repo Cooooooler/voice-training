@@ -4,8 +4,11 @@ import { confirmDialog } from '@/components/ui/confirm';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { toast } from '@/components/ui/toast';
+import { recordingInUseByPath } from '@/lib/assessment-recordings';
 import { loadRecordingSources } from '@/lib/recordings';
+import { vtStore } from '@/lib/store';
 import { RecordingLibraryCard } from '@/pages/record/RecordingLibraryCard';
+import { useSelector } from '@tanstack/react-store';
 import type { RecordingItem } from '@vt/shared';
 import { useMemoizedFn, useRequest, useUnmount } from 'ahooks';
 import { FolderOpen } from 'lucide-react';
@@ -57,7 +60,12 @@ export default function RecordPage(): ReactNode {
     listError = error instanceof Error ? error.message : String(error);
   }
 
+  // 被评估引用的录音：删除按钮直接禁用并悬停说明，不走点击路径
+  const assessments = useSelector(vtStore, (s) => s.assessments);
+  const inUse = recordingInUseByPath(assessments);
+
   const onDelete = useMemoizedFn((rel: string): void => {
+    if (inUse[rel]) return;
     confirmDialog({
       title: '删除录音',
       description: '删除 ' + rel + ' ？',
@@ -104,6 +112,7 @@ export default function RecordPage(): ReactNode {
           sources={sources}
           loading={listing}
           error={listError}
+          inUse={inUse}
           onAnalyze={setAnalyzing}
           onDelete={onDelete}
         />

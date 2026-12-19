@@ -60,7 +60,7 @@ export function PaginationBar({
   if (pageCount <= 1) return null;
   const current = Math.min(Math.max(page, 1), pageCount);
   const disabledLink =
-    'aria-disabled:pointer-events-none aria-disabled:opacity-50';
+    'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
   return (
     <Pagination className="justify-end">

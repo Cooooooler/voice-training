@@ -25,7 +25,13 @@ const B = 'W02/b.webm';
 const SOURCES: Record<string, string> = { [A]: 'blob:a', [B]: 'blob:b' };
 const RECT = DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 });
 const noop = vi.fn();
-const CARD = { loading: false, error: null, onAnalyze: noop, onDelete: noop };
+const CARD = {
+  loading: false,
+  error: null,
+  inUse: {},
+  onAnalyze: noop,
+  onDelete: noop,
+};
 
 const item = (rel: string) => ({ rel, week: 'W01', size: 2048, mtime: 1 });
 const ITEMS: RecordingItem[] = [item(A), item(B)];
@@ -37,13 +43,13 @@ function renderCard(items = ITEMS, sources: Record<string, string> = SOURCES) {
   if (!audio) throw new Error('缺少音频元素');
   return { ...view, audio };
 }
-function withDuration(audio: HTMLAudioElement, value: number): void {
+const withDuration = (audio: HTMLAudioElement, value: number): void => {
   Object.defineProperty(audio, 'duration', { configurable: true, value });
-}
-function setTime(audio: HTMLAudioElement, value: number, type: string): void {
-  audio.currentTime = value;
-  fireEvent(audio, new Event(type));
-}
+};
+const setTime = (a: HTMLAudioElement, v: number, t: string): void => {
+  a.currentTime = v;
+  fireEvent(a, new Event(t));
+};
 function mountPlayer() {
   const hook = renderHook(() => useRecordingPlayer(ITEMS, SOURCES));
   const audio = document.createElement('audio');
@@ -52,11 +58,8 @@ function mountPlayer() {
 }
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
-const row = (rel: string): HTMLElement => {
-  const found = screen.getByText(rel).closest('tr');
-  if (!found) throw new Error('找不到行');
-  return found;
-};
+const row = (rel: string): HTMLElement =>
+  screen.getByText(rel).closest('tr') as HTMLElement;
 const card = (items: RecordingItem[], sources: Record<string, string>) => (
   <ThemeProvider>
     <RecordingLibraryCard {...CARD} items={items} sources={sources} />
@@ -77,7 +80,6 @@ function pctOf(rowEl: HTMLElement): number {
 }
 const pointer = (type: string, init: MouseEventInit = {}) =>
   new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init });
-
 let play: Mock<HTMLMediaElement['play']>;
 let pause: Mock<HTMLMediaElement['pause']>;
 beforeEach(() => {
@@ -161,7 +163,8 @@ describe('RecordingPlayer 试听', () => {
     expect(audio).toHaveAttribute('src', SOURCES[B]);
     expect(play).toHaveBeenCalledTimes(2);
     expect(within(row(A)).queryByText('试听')).toBeNull();
-    expect(within(row(A)).queryByText('00:00 / --:--')).toBeNull();
+    // 非活动行也保留时间占位（00:00 / --:--），不再隐藏
+    shows(row(A), '00:00 / --:--');
     expect(row(A).style.backgroundImage).toBe('');
     shows(row(B), '00:00 / --:--');
     expect(pctOf(row(B))).toBe(0);
@@ -190,7 +193,8 @@ describe('RecordingPlayer 试听', () => {
     expect(pctOf(row(A))).toBe(0);
     withDuration(audio, Number.NaN);
     fireEvent(audio, new Event('durationchange'));
-    expect(screen.getByText('00:00 / --:--')).toBeInTheDocument();
+    expect(within(row(A)).getByText('00:00 / --:--')).toBeInTheDocument();
+    expect(within(row(B)).getByText('00:00 / --:--')).toBeInTheDocument();
     fireEvent(audio, new Event('play'));
     expect(button('暂停 ' + A)).toBeInTheDocument();
     fireEvent(audio, new Event('pause'));

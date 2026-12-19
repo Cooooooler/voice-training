@@ -53,6 +53,7 @@ describe('ProgressPage', () => {
     f0: null,
     goals: ['日常对话'],
     note: '第一次',
+    recording: 'W02/first.webm',
   };
 
   const CUR: Assessment = {

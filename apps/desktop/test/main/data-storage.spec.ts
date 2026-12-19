@@ -229,6 +229,7 @@ describe('readState', () => {
           f0: 180,
           goals: ['日常对话', '工作/会议'],
           note: 'n1',
+          recording: 'W01/n1.webm',
         },
         {
           at: 2000,
@@ -238,6 +239,7 @@ describe('readState', () => {
           f0: null,
           goals: [],
           note: '',
+          recording: 'W02/n2.webm',
         },
       ],
       scores: {

@@ -64,6 +64,8 @@ export interface AssessInput {
   f0: number | null;
   goals: string[];
   note: string;
+  /** 本次评估绑定的录音库路径；没有录音不能提交 */
+  recording: string;
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -183,6 +185,8 @@ export function setNote(date: string, note: string): void {
 }
 
 export function submitAssessment(input: AssessInput): { first: boolean } {
+  if (!input.recording) throw new Error('没有录音不能提交评估');
+  if (input.f0 === null) throw new Error('没有测到有效音高，不能提交评估');
   const scores = deriveScores(
     input.self,
     input.f0 ? { f0Median: input.f0 } : null,
@@ -199,6 +203,7 @@ export function submitAssessment(input: AssessInput): { first: boolean } {
         f0: input.f0,
         goals: input.goals.slice(),
         note: input.note,
+        recording: input.recording,
       };
       draft.assessments.push(item);
       draft.scores = scores;

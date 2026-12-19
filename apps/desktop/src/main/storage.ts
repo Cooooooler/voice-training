@@ -241,6 +241,7 @@ function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
         weekIndex: a.weekIndex,
         f0: a.f0,
         note: a.note,
+        recording: a.recording,
         selfSize: a.self.size,
         selfPitch: a.self.pitch,
         selfMelody: a.self.melody,
@@ -459,6 +460,7 @@ function readSlot(db: AppDb, slot: Slot): VTState | null {
       f0: row.selfF0,
     }),
     f0: row.f0,
+    recording: row.recording,
     goals: goalRows
       .filter((g) => g.at === row.at)
       .sort((x, y) => x.position - y.position)

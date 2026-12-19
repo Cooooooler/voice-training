@@ -126,9 +126,12 @@ describe('store 持久化与动作', () => {
       f0: 210,
       goals: ['日常对话'],
       note: '第一次',
+      recording: 'W01/take.webm',
     };
-
-    it('首次提交会建出 12 周计划并算出五维分', () => {
+    it('首次提交会建出 12 周计划并算出五维分；缺音高时拒绝', () => {
+      expect(() => submitAssessment({ ...input, f0: null })).toThrow(
+        '没有测到有效音高，不能提交评估',
+      );
       const res = submitAssessment(input);
       expect(res.first).toBe(true);
       expect(vtStore.state.plan?.weeks).toHaveLength(12);
@@ -136,12 +139,20 @@ describe('store 持久化与动作', () => {
       expect(vtStore.state.assessments).toHaveLength(1);
     });
 
-    it('再次提交只追加记录并重排后续，first 变 false', () => {
+    it('再次提交只追加记录并重排后续，first 变 false；每条都带绑定录音', () => {
       submitAssessment(input);
-      const res = submitAssessment({ ...input, note: '第二次' });
+      const res = submitAssessment({
+        ...input,
+        note: '第二次',
+        recording: 'W03/second.webm',
+      });
       expect(res.first).toBe(false);
       expect(vtStore.state.assessments).toHaveLength(2);
       expect(vtStore.state.assessments[1].note).toBe('第二次');
+      expect(vtStore.state.assessments.map((a) => a.recording)).toEqual([
+        'W01/take.webm',
+        'W03/second.webm',
+      ]);
     });
   });
 
