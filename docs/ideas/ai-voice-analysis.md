@@ -1,6 +1,6 @@
 # 想法 · AI 声音分析（女性化程度）
 
-- 状态：方向已定，技术验证已通过，**尚未实现**（2026-12-20）
+- 状态：**已实现**（2026-12-20）；WASM 管线与上游基准的对照验证见 §3.5
 - 相关：`docs/design-system.md`、`docs/components.md`、`训练手册.md`、`apps/desktop/src/renderer/src/lib/analysis-engine.ts`、`apps/desktop/src/renderer/src/components/analysis/AnalysisReport.tsx`
 
 ## 1 目标

@@ -3,16 +3,61 @@ import { ThemeProvider } from '@/theme';
 import { renderPage } from '@test/support/utils';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult, VoiceAnalysisResult } from '@vt/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const analysis = vi.hoisted(() => ({
   analyzeRecording: vi.fn(),
+  analyzeFemininityRecording: vi.fn(),
 }));
 
 vi.mock('@/lib/audio-analysis', () => ({
   analyzeRecording: analysis.analyzeRecording,
 }));
+
+vi.mock('@/lib/femininity-analysis', () => ({
+  analyzeFemininityRecording: analysis.analyzeFemininityRecording,
+}));
+
+function makeFemininity(): FemininityAnalysisResult {
+  return {
+    modelVersion: 'test',
+    vad: {
+      sileroSegmentCount: 1,
+      segments: [{ startSec: 0.5, endSec: 2 }],
+      discardedBreathLikeCount: 0,
+      trimmedSegmentCount: 0,
+      speechSeconds: 1.5,
+    },
+    vfp: {
+      standardScore: 42.5,
+      windowCount: 1,
+      windowDurationSec: 1.515,
+      windows: [{ startSec: 0.5, endSec: 2, score: 42.5 }],
+    },
+    naturalness: {
+      score: 88.2,
+      windowCount: 1,
+      windowDurationSec: 1.515,
+      windows: [{ startSec: 0.5, endSec: 2, score: 88.2 }],
+    },
+    f0: {
+      meanHz: 185,
+      standardDeviationHz: 4.2,
+      voicedFrameCount: 60,
+      voicedWindowCount: 4,
+      windowHz: [185, null, 185, 185],
+    },
+    composite: {
+      baseScore: 42.5,
+      finalScore: 42.5,
+      cap: null,
+      rule: 'pass_boost',
+      limited: false,
+      boosted: true,
+    },
+  };
+}
 
 const FRAME_COUNT = 1500;
 const FRAME_DATA = {
@@ -86,6 +131,8 @@ async function openWithResult(result: VoiceAnalysisResult): Promise<void> {
 
 beforeEach(() => {
   analysis.analyzeRecording.mockReset();
+  analysis.analyzeFemininityRecording.mockReset();
+  analysis.analyzeFemininityRecording.mockResolvedValue(makeFemininity());
 });
 
 describe('AudioAnalysisDrawer', () => {
@@ -121,6 +168,7 @@ describe('AudioAnalysisDrawer', () => {
       '谐波',
       '音量',
       '声谱图',
+      '女性化',
     ]);
     expect(screen.getByRole('tab', { name: '音高' })).toHaveAttribute(
       'aria-selected',

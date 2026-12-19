@@ -1,4 +1,7 @@
-import { AnalysisReport } from '@/components/analysis/AnalysisReport';
+import {
+  AnalysisReport,
+  type FemininityReportState,
+} from '@/components/analysis/AnalysisReport';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Sheet,
@@ -9,6 +12,7 @@ import {
 } from '@/components/ui/sheet';
 import { SketchLayer } from '@/components/ui/sketch';
 import { analyzeRecording } from '@/lib/audio-analysis';
+import { analyzeFemininityRecording } from '@/lib/femininity-analysis';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { useRequest } from 'ahooks';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
@@ -48,6 +52,32 @@ export function AudioAnalysisDrawer({
 
   const current = data?.rel === rel ? data : null;
   const deferred = useDeferredValue(current);
+  const evidenceReady = deferred?.status === 'ready';
+
+  // 女性化分析依赖较重的本地神经网络：等 essentia 分析落地后再跑，失败不影响其余面板
+  const femininityRequest = useRequest(
+    async (): Promise<FemininityReportState> => {
+      if (rel === null || !evidenceReady || deferred.status !== 'ready') {
+        throw new Error('未选择录音');
+      }
+      try {
+        const result = await analyzeFemininityRecording(rel);
+        return { status: 'ready', result };
+      } catch (error) {
+        return {
+          status: 'error',
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    {
+      ready: open && rel !== null && evidenceReady,
+      refreshDeps: [open, rel, evidenceReady],
+    },
+  );
+  const femininityCurrent =
+    data?.rel === rel ? (femininityRequest.data ?? null) : null;
+  const deferredFemininity = useDeferredValue(femininityCurrent);
 
   let content: ReactNode;
   if (deferred === null) {
@@ -75,7 +105,12 @@ export function AudioAnalysisDrawer({
       </Alert>
     );
   } else {
-    content = <AnalysisReport result={deferred.result} />;
+    content = (
+      <AnalysisReport
+        result={deferred.result}
+        femininity={deferredFemininity}
+      />
+    );
   }
 
   return (

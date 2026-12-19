@@ -1,3 +1,4 @@
+import { FemininityPanel } from '@/components/analysis/FemininityPanel';
 import {
   buildOfflineHistory,
   durationLabel,
@@ -17,11 +18,17 @@ import { HarmonicsPanel } from '@/pages/realtime/HarmonicsPanel';
 import { PitchPanel } from '@/pages/realtime/PitchPanel';
 import { SpectrogramPanel } from '@/pages/realtime/SpectrogramPanel';
 import { VolumePanel } from '@/pages/realtime/VolumePanel';
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult, VoiceAnalysisResult } from '@vt/core';
 import { useMemo, type ReactNode } from 'react';
+
+export type FemininityReportState =
+  | { status: 'ready'; result: FemininityAnalysisResult }
+  | { status: 'error'; error: string };
 
 export interface AnalysisReportProps {
   readonly result: VoiceAnalysisResult;
+  /** 本地 AI 女性化分析；未提供或失败时在页签里显示原因 */
+  readonly femininity?: FemininityReportState | null;
 }
 
 const PITCH_EMPTY_NOTE =
@@ -34,6 +41,7 @@ const VOLUME_EMPTY_DESCRIPTION = '整段录音没有可用电平。';
 
 export function AnalysisReport({
   result,
+  femininity = null,
 }: Readonly<AnalysisReportProps>): ReactNode {
   const history = useMemo(() => buildOfflineHistory(result), [result]);
   const { pitch, harmonics, volume } = result;
@@ -105,6 +113,23 @@ export function AnalysisReport({
     SPECTROGRAM_MAX_HZ +
     ' Hz，ERB 感知频率刻度）。';
 
+  let femininityContent: ReactNode;
+  if (femininity === null) {
+    femininityContent = (
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+        未运行本地 AI 女性化分析。
+      </p>
+    );
+  } else if (femininity.status === 'error') {
+    femininityContent = (
+      <output className="block text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+        女性化分析暂不可用：{femininity.error}
+      </output>
+    );
+  } else {
+    femininityContent = <FemininityPanel result={femininity.result} />;
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
@@ -126,6 +151,7 @@ export function AnalysisReport({
           <TabsTrigger value="harmonics">谐波</TabsTrigger>
           <TabsTrigger value="volume">音量</TabsTrigger>
           <TabsTrigger value="spectrogram">声谱图</TabsTrigger>
+          <TabsTrigger value="femininity">女性化</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pitch" className="[animation:none]">
@@ -171,6 +197,9 @@ export function AnalysisReport({
             description={spectrogramDescription}
             caption={spectrogramCaption}
           />
+        </TabsContent>
+        <TabsContent value="femininity" className="[animation:none]">
+          {femininityContent}
         </TabsContent>
       </Tabs>
 

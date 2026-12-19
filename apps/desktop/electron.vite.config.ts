@@ -4,7 +4,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
@@ -99,6 +99,76 @@ function essentiaRuntimePlugin(): Plugin {
   };
 }
 
+const VFP_ORT_FILES = [
+  'ort.wasm.bundle.min.mjs',
+  'ort-wasm-simd-threaded.mjs',
+  'ort-wasm-simd-threaded.wasm',
+];
+const VFP_MODEL_FILES = [
+  'ECAPAFrontend.onnx',
+  'ECAPA.onnx',
+  'VFPHead.onnx',
+  'Naturalness.onnx',
+  'SileroVAD.onnx',
+  'SwiftF0.onnx',
+  'manifest.json',
+];
+const VFP_ORT_DIST = fileURLToPath(
+  new URL('./node_modules/onnxruntime-web/dist/', import.meta.url),
+);
+const VFP_MODEL_SOURCE = fileURLToPath(
+  new URL('./resources/vfp/models/', import.meta.url),
+);
+const VFP_FILES = [
+  ...VFP_ORT_FILES.map((name) => ({
+    url: `ort/${name}`,
+    source: join(VFP_ORT_DIST, name),
+  })),
+  ...VFP_MODEL_FILES.map((name) => ({
+    url: `models/${name}`,
+    source: join(VFP_MODEL_SOURCE, name),
+  })),
+];
+const VFP_MIME: Record<string, string> = {
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json; charset=utf-8',
+  '.onnx': 'application/octet-stream',
+};
+
+/**
+ * VFP 推理所需的 onnxruntime-web WASM 运行时与 ONNX 模型不能打进 worker，
+ * 按同源静态文件提供：dev 由中间件直出，build 拷到 out/renderer/vfp/。
+ * 中间件只按白名单精确匹配，请求路径不参与拼接，天然挡住路径穿越。
+ */
+function vfpRuntimePlugin(): Plugin {
+  return {
+    name: 'vt-vfp-runtime',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0];
+        if (!url.startsWith('/vfp/')) return next();
+        const name = url.slice('/vfp/'.length);
+        const file = VFP_FILES.find((entry) => entry.url === name);
+        if (!file) return next();
+        const type = VFP_MIME[extname(name)];
+        if (!type) return next();
+        res.setHeader('Content-Type', type);
+        res.end(readFileSync(file.source));
+      });
+    },
+    writeBundle(options) {
+      if (!options.dir) return;
+      for (const file of VFP_FILES) {
+        const target = join(options.dir, 'vfp', file.url);
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(file.source, target);
+      }
+    },
+  };
+}
+
 // 一次配置、三份独立构建（main / preload / renderer），产物各自落进 out/{main,preload,renderer}。
 export default defineConfig({
   // 主进程与 preload 把 dependencies 外部化：只有 renderer 才做打包
@@ -135,6 +205,7 @@ export default defineConfig({
       tailwindcss(),
       cspPlugin(),
       essentiaRuntimePlugin(),
+      vfpRuntimePlugin(),
     ],
   },
 });

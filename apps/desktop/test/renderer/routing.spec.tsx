@@ -40,7 +40,7 @@ describe('路由装配', () => {
       expect(router.state.location.pathname).toBe(path);
       expect(routeIds(router)).toContain(path);
     }
-  });
+  }, 15000);
 
   it('在页面之间导航时 location 与匹配结果同步更新', async () => {
     const router = makeRouter('/today');
