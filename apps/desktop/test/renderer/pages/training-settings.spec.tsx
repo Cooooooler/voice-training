@@ -48,9 +48,10 @@ describe('SettingsPage', () => {
     expect(screen.getByText('设置')).toBeInTheDocument();
     expect(screen.getByText('训练设置')).toBeInTheDocument();
     expect(screen.getByText('开始日期')).toBeInTheDocument();
-    expect(
-      screen.getByDisplayValue(vtStore.state.profile.startDate),
-    ).toBeInTheDocument();
+    const startButton = screen.getByRole('button', {
+      name: /开始日期/,
+    });
+    expect(startButton).toHaveTextContent(vtStore.state.profile.startDate);
     expect(screen.getByText('训练日')).toBeInTheDocument();
     for (const day of [
       /^周\s*日$/,
@@ -172,6 +173,26 @@ describe('SettingsPage', () => {
     expect(
       await screen.findByText('已按当前分数重建全部日程（打卡记录保留）'),
     ).toBeInTheDocument();
+  });
+
+  it('点击开始日期按钮打开日历，选中日期后更新并关闭弹层', async () => {
+    const user = userEvent.setup();
+    installVt();
+    renderPage(<SettingsPage />);
+
+    const trigger = screen.getByRole('button', { name: /开始日期/ });
+    expect(trigger).toHaveTextContent('2026-01-05');
+    await user.click(trigger);
+
+    const dialog = await screen.findByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /2026年1月15日/ }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(trigger).toHaveTextContent('2026-01-15');
   });
 
   it('训练日按钮可切换并保存到 profile', async () => {

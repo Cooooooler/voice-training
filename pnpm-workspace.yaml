@@ -7,10 +7,8 @@ onlyBuiltDependencies:
   - electron
 
 # 跨包共享依赖的单一版本源：同一个库在 apps/desktop 与 packages/* 里只能有一个版本，
-# 否则 antd/react 的类身份与 Context 会分裂。
+# 否则 React 的类身份与 Context 会分裂。
 catalog:
-  '@ant-design/icons': ^6.3.4
-  '@ant-design/pro-components': 3.1.14-6
   '@antv/g2': ^5.4.9
   '@antv/g-svg': ^2.1.4
   '@tailwindcss/vite': ^4.3.5
@@ -23,7 +21,6 @@ catalog:
   '@types/react-dom': ^19
   '@vitest/coverage-v8': ^5.1.2
   ahooks: ^3.9.7
-  antd: ^6.7.3
   clsx: ^2.1.1
   dayjs: ^1.11.23
   jsdom: ^31.2.0

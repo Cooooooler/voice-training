@@ -1,5 +1,4 @@
 import type { HarmonicsSummary } from '@vt/core';
-import { Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { HarmonicDetailCards } from './harmonics/HarmonicDetailCards';
 import { HarmonicsChart } from './harmonics/HarmonicsChart';
@@ -18,9 +17,9 @@ export function HarmonicsReport({
 }: Readonly<HarmonicsReportProps>): ReactNode {
   if (!hasHarmonicsData(summary)) {
     return (
-      <Typography.Text type="secondary">
+      <p className="text-[13px] text-muted-foreground">
         没有检测到稳定的浊音谐波（需要持续发声的片段）。
-      </Typography.Text>
+      </p>
     );
   }
   return (

@@ -1,6 +1,9 @@
+import { Card, CardContent } from '@/components/ui/card';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
 import { setNote } from '@/lib/store';
-import { Card, Input, Typography } from 'antd';
 import type { ReactNode } from 'react';
+import { useId } from 'react';
 
 export interface NoteCardProps {
   viewDate: string;
@@ -11,18 +14,26 @@ export function NoteCard({
   viewDate,
   note,
 }: Readonly<NoteCardProps>): ReactNode {
+  const fieldId = useId();
   return (
-    <Card>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        今日备注：闷 / 挤 / 疼 / 气短 / 感觉不错
-      </Typography.Text>
-      <Input.TextArea
-        rows={3}
-        style={{ marginTop: 6 }}
-        value={note}
-        onChange={(e) => setNote(viewDate, e.target.value)}
-        placeholder="疼或哑一定要写下来，下次训练前先看这行。"
-      />
+    <Card className="py-4">
+      <CardContent>
+        <Field className="gap-2">
+          <FieldLabel
+            htmlFor={fieldId}
+            className="text-[13px] font-medium text-foreground"
+          >
+            今日备注：闷 / 挤 / 疼 / 气短 / 感觉不错
+          </FieldLabel>
+          <Textarea
+            id={fieldId}
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(viewDate, e.target.value)}
+            placeholder="疼或哑一定要写下来，下次训练前先看这行。"
+          />
+        </Field>
+      </CardContent>
     </Card>
   );
 }

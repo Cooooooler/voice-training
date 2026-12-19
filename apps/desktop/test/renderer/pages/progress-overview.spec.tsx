@@ -29,7 +29,7 @@ describe('ProgressPage', () => {
     navigate.mockReset();
   });
 
-  /** antd Statistic 没有把标题和值关联起来的语义，用应用自己的 testid 读整段可见文本 */
+  /** 用应用自己的 testid 读统计块整段可见文本（去掉空白） */
   function statText(label: string): string {
     return (
       screen.getByTestId('stat-' + label).textContent?.replace(/\s/g, '') ?? ''
@@ -133,6 +133,44 @@ describe('ProgressPage', () => {
     expect(screen.getByText('45 ↓5')).toBeInTheDocument();
     expect(screen.getByText('55 ↑5')).toBeInTheDocument();
     expect(screen.getByText('65 ↑5')).toBeInTheDocument();
+  });
+
+  it('分页为页码式 Pagination：当前页高亮、点击页码切页、首页禁用上一页', async () => {
+    const user = userEvent.setup();
+    const initial = stateWithPlan();
+    resetStores(initial);
+    renderPage(<ProgressPage />);
+
+    const plan = initial.plan;
+    expect.assert(plan, 'plan should exist');
+    const nav = screen.getByRole('navigation', { name: '分页' });
+    expect(within(nav).getByRole('link', { name: '1' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(nav).getByRole('link', { name: '上一页' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(
+      within(nav).getByRole('link', { name: '下一页' }),
+    ).not.toHaveAttribute('aria-disabled');
+    expect(within(nav).getAllByRole('link').length).toBeGreaterThanOrEqual(8);
+    expect(screen.getByText(plan.weeks[0].days[0].date)).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('link', { name: '2' }));
+    expect(within(nav).getByRole('link', { name: '2' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(nav).getByRole('link', { name: '1' })).not.toHaveAttribute(
+      'aria-current',
+    );
+    const secondPageFirst =
+      plan.weeks.flatMap((w) => w.days.map((d) => d.date))[15] ?? '';
+    expect(secondPageFirst).not.toBe('');
+    expect(screen.getByText(secondPageFirst)).toBeInTheDocument();
+    expect(screen.queryByText(plan.weeks[0].days[0].date)).toBeNull();
   });
 
   it('完成当天全部打卡后累计统计、明细与热力图比例更新', async () => {

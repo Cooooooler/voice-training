@@ -16,6 +16,7 @@
     "lint:ci": "eslint eslint.config.mjs eslint.base.mjs scripts commitlint.config.js .versionrc.js lint-staged.config.mjs vitest.config.mts vitest.shared.mts --max-warnings 0 && turbo run lint:ci",
     "prepare": "husky",
     "preview": "turbo run preview",
+    "sonar:local": "node scripts/sonar-local.mjs",
     "test": "turbo run test",
     "test:audit": "node scripts/audit-tests.mjs --fail",
     "test:cov": "turbo run test:cov",

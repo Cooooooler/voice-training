@@ -1,5 +1,4 @@
 import { cn } from '@/lib/cn';
-import { Typography } from 'antd';
 import {
   createContext,
   use,
@@ -23,32 +22,36 @@ export function SectionRoot({
       <section
         data-slot="section"
         aria-labelledby={headingId}
-        className={cn('flex flex-col gap-2', className)}
+        className={cn('flex flex-col gap-2.5', className)}
         {...props}
       />
     </SectionContext>
   );
 }
 
-export type SectionTitleProps = Omit<
-  ComponentProps<typeof Typography.Title>,
-  'id'
->;
+export type SectionTitleProps = Omit<ComponentProps<'h3'>, 'id'> & {
+  level?: 2 | 3 | 4 | 5 | 6;
+};
 
 export function SectionTitle({
-  style,
+  level = 3,
+  className,
   ...props
 }: SectionTitleProps): ReactNode {
   const headingId = use(SectionContext);
   if (!headingId) {
     throw new Error('Section.Title 必须在 <Section.Root> 内使用');
   }
+  const Tag = ('h' + level) as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
   return (
-    <Typography.Title
+    <Tag
       {...props}
       id={headingId}
-      level={props.level ?? 5}
-      style={{ margin: 0, ...style }}
+      data-slot="section-title"
+      className={cn(
+        'vt-display m-0 text-[16px] font-semibold text-foreground',
+        className,
+      )}
     />
   );
 }

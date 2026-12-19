@@ -1,8 +1,10 @@
 import { G2Chart } from '@/components/charts/G2Chart';
-import type { G2Spec } from '@antv/g2';
+import { LiveG2Chart } from '@/components/charts/LiveG2Chart';
+import { ROUGH_STYLE } from '@/components/charts/rough';
+import { Chart, type G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 function barSpec(x: string, y: number): G2Spec {
   return {
@@ -12,7 +14,7 @@ function barSpec(x: string, y: number): G2Spec {
         type: 'interval',
         data: [{ x, y }],
         encode: { x: 'x', y: 'y' },
-        style: { fill: '#8f8ff0' },
+        style: { fill: '#8f8ff0', stroke: '#8f8ff0', ...ROUGH_STYLE },
       },
     ],
   };
@@ -61,5 +63,203 @@ describe('G2Chart', () => {
     expect(host.style.aspectRatio).toBe('12 / 7');
     expect(host.style.height).toBe('');
     expect(container).toBeTruthy();
+  });
+
+  it('容器尺寸变化时调用 changeSize，忽略无效尺寸并在卸载后停止校正', async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    class CapturingResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', CapturingResizeObserver);
+    let proto = Chart.prototype as object | null;
+    while (
+      proto &&
+      !Object.prototype.hasOwnProperty.call(proto, 'changeSize')
+    ) {
+      proto = Object.getPrototypeOf(proto) as object | null;
+    }
+    const changeSize = vi
+      .spyOn(
+        proto as { changeSize: (w: number, h: number) => Promise<unknown> },
+        'changeSize',
+      )
+      .mockResolvedValue(undefined);
+    try {
+      const { unmount } = renderPage(
+        <G2Chart
+          spec={barSpec('H4', -12)}
+          ariaLabel="自适应柱图"
+          height={160}
+        />,
+      );
+      await screen.findByText('H4');
+      expect(callbacks.length).toBeGreaterThan(0);
+
+      const notify = (
+        entries: Array<{ contentRect: { width: number; height: number } }>,
+      ): void => {
+        for (const cb of [...callbacks]) {
+          cb(entries as unknown as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      };
+
+      notify([{ contentRect: { width: 320, height: 160 } }]);
+      expect(changeSize).toHaveBeenCalledWith(320, 160);
+
+      changeSize.mockClear();
+      notify([]);
+      notify([{ contentRect: { width: 0, height: 160 } }]);
+      notify([{ contentRect: { width: 320, height: 0 } }]);
+      changeSize.mockClear();
+      changeSize.mockRejectedValueOnce(new Error('resize failed'));
+      notify([{ contentRect: { width: 300, height: 150 } }]);
+      await Promise.resolve();
+
+      unmount();
+      changeSize.mockClear();
+      notify([{ contentRect: { width: 300, height: 150 } }]);
+    } finally {
+      vi.unstubAllGlobals();
+      changeSize.mockRestore();
+    }
+  });
+
+  it('LiveG2Chart 复用实例并在容器尺寸变化时校正、卸载后停止', async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    class CapturingResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', CapturingResizeObserver);
+    let proto = Chart.prototype as object | null;
+    while (
+      proto &&
+      !Object.prototype.hasOwnProperty.call(proto, 'changeSize')
+    ) {
+      proto = Object.getPrototypeOf(proto) as object | null;
+    }
+    const changeSize = vi
+      .spyOn(
+        proto as { changeSize: (w: number, h: number) => Promise<unknown> },
+        'changeSize',
+      )
+      .mockResolvedValue(undefined);
+    try {
+      const { rerender, unmount } = renderPage(
+        <LiveG2Chart
+          spec={barSpec('L1', -10)}
+          ariaLabel="实时音量曲线"
+          height={140}
+        />,
+      );
+      await screen.findByText('L1');
+      expect(callbacks.length).toBeGreaterThan(0);
+
+      const notify = (
+        entries: Array<{ contentRect: { width: number; height: number } }>,
+      ): void => {
+        for (const cb of [...callbacks]) {
+          cb(entries as unknown as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      };
+
+      notify([{ contentRect: { width: 420, height: 140 } }]);
+      expect(changeSize).toHaveBeenCalledWith(420, 140);
+
+      changeSize.mockClear();
+      notify([]);
+      notify([{ contentRect: { width: 0, height: 140 } }]);
+      notify([{ contentRect: { width: 420, height: 0 } }]);
+      expect(changeSize).not.toHaveBeenCalled();
+
+      rerender(
+        <LiveG2Chart
+          spec={barSpec('L2', -8)}
+          ariaLabel="实时音量曲线"
+          height={140}
+        />,
+      );
+      expect(await screen.findByText('L2')).toBeInTheDocument();
+
+      changeSize.mockRejectedValueOnce(new Error('resize failed'));
+      notify([{ contentRect: { width: 360, height: 120 } }]);
+      expect(changeSize).toHaveBeenCalledWith(360, 120);
+      await Promise.resolve();
+
+      unmount();
+      changeSize.mockClear();
+      notify([{ contentRect: { width: 360, height: 120 } }]);
+      expect(changeSize).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      changeSize.mockRestore();
+    }
+  });
+
+  it('ROUGH_STYLE 是一套固定的手绘参数，供挂载点与各 spec 共用', () => {
+    expect(ROUGH_STYLE.fillStyle).toBe('hachure');
+    expect(ROUGH_STYLE.roughness).toBeGreaterThanOrEqual(0.8);
+    expect(ROUGH_STYLE.roughness).toBeLessThanOrEqual(1.2);
+    expect(ROUGH_STYLE.hachureGap).toBeGreaterThanOrEqual(4);
+    expect(ROUGH_STYLE.hachureGap).toBeLessThanOrEqual(6);
+    expect(ROUGH_STYLE.fillWeight).toBeGreaterThanOrEqual(1);
+    expect(ROUGH_STYLE.fillWeight).toBeLessThanOrEqual(1.5);
+    expect(Number.isInteger(ROUGH_STYLE.seed)).toBe(true);
+    expect(ROUGH_STYLE.seed).toBeGreaterThan(0);
+  });
+
+  it('G2Chart 与 LiveG2Chart 都把手绘插件注册到 Renderer 并渲染 rough 路径', async () => {
+    const staticView = renderPage(
+      <G2Chart
+        spec={barSpec('R1', -10)}
+        ariaLabel="手绘静态柱图"
+        height={140}
+      />,
+    );
+    const liveView = renderPage(
+      <LiveG2Chart
+        spec={barSpec('R2', -8)}
+        ariaLabel="手绘实时柱图"
+        height={140}
+      />,
+    );
+    const staticHost = screen.getByRole('figure', { name: '手绘静态柱图' });
+    const liveHost = screen.getByRole('figure', { name: '手绘实时柱图' });
+    await waitFor(() => {
+      expect(
+        staticHost.querySelector('g.element[data-wrapgroup]'),
+      ).not.toBeNull();
+      expect(
+        liveHost.querySelector('g.element[data-wrapgroup]'),
+      ).not.toBeNull();
+    });
+    for (const host of [staticHost, liveHost]) {
+      const wrapper = host.querySelector('g.element[data-wrapgroup]');
+      expect(wrapper).not.toBeNull();
+      const roughPaths = Array.from(wrapper?.querySelectorAll('path') ?? []);
+      // rough.js 的 hachure 填充与轮廓各自是一条 path，且都是手绘曲线（C 命令）
+      expect(roughPaths.length).toBeGreaterThanOrEqual(2);
+      expect(
+        roughPaths.some((path) => (path.getAttribute('d') ?? '').includes('C')),
+      ).toBe(true);
+      expect(
+        roughPaths.some(
+          (path) =>
+            path.getAttribute('fill') !== 'none' ||
+            path.getAttribute('stroke') === 'rgba(143,143,240,0.95)',
+        ),
+      ).toBe(true);
+    }
+    staticView.unmount();
+    liveView.unmount();
   });
 });

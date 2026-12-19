@@ -1,5 +1,8 @@
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { SpringPop } from '@/components/ui/SpringMotion';
+import { cn } from '@/lib/cn';
 import type { Exercise } from '@vt/shared';
-import { Card, Checkbox, Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 import { useCountdown } from '../hooks/useCountdown';
 import { ExerciseGuide } from './exercise/ExerciseGuide';
@@ -40,7 +43,6 @@ export default function ExerciseCard({
   onTimerToggle,
   onTimerFinish,
 }: Readonly<ExerciseCardProps>): ReactNode {
-  const { token } = theme.useToken();
   const { display, finished } = useCountdown({
     minutes,
     active: timing,
@@ -50,28 +52,32 @@ export default function ExerciseCard({
 
   return (
     <Card
-      variant="outlined"
-      style={{
-        opacity: done && !timing ? 0.62 : 1,
-        background: done ? token.colorFillQuaternary : token.colorBgContainer,
-      }}
+      className={cn(
+        'gap-0 border-border bg-card py-0 shadow-none transition-[background-color,border-color,box-shadow] duration-(--vt-dur-state) ease-out',
+        done && 'bg-muted',
+        timing && 'border-primary ring-1 ring-primary',
+      )}
     >
-      <div className="flex items-start gap-3" data-state={state}>
-        <Checkbox
-          checked={done}
-          onChange={(e) => onDoneChange(e.target.checked)}
-          aria-label={'完成：' + ex.title}
-          style={{ marginTop: 3 }}
-        />
-        <div className="min-w-0 flex-1">
-          <ExerciseMeta ex={ex} minutes={minutes} done={done} />
-          <Typography.Paragraph
-            type="secondary"
-            style={{ margin: '4px 0 2px', fontSize: 13 }}
-          >
-            {ex.why}
-          </Typography.Paragraph>
-          <ExerciseGuide ex={ex} />
+      <div className="flex items-start gap-3 px-4 py-3" data-state={state}>
+        <SpringPop active={done} className="mt-[3px] inline-flex">
+          <Checkbox
+            checked={done}
+            onCheckedChange={(checked) => onDoneChange(checked === true)}
+            aria-label={'完成：' + ex.title}
+          />
+        </SpringPop>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <CardHeader className="gap-0 p-0">
+            <CardTitle className="text-[16px] leading-snug">
+              <ExerciseMeta ex={ex} minutes={minutes} done={done} />
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
+              {ex.why}
+            </p>
+            <ExerciseGuide ex={ex} />
+          </CardContent>
         </div>
         <ExerciseTimerButton
           timing={timing}

@@ -1,5 +1,5 @@
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
-import { Skeleton } from 'antd';
 import type { ComponentProps, ReactNode } from 'react';
 
 export type LoadingStateProps = Omit<ComponentProps<'output'>, 'children'> & {
@@ -21,9 +21,22 @@ export function LoadingState({
       {...props}
       aria-label={label}
       aria-busy="true"
-      className={cn('block', className)}
+      className={cn('flex w-full flex-col gap-2.5', className)}
     >
-      <Skeleton active paragraph={{ rows }} />
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-9 rounded-lg" />
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-1/3" />
+          <Skeleton className="h-3 w-1/5" />
+        </div>
+      </div>
+      {Array.from({ length: Math.max(1, rows) }, (_, i) => (
+        <Skeleton
+          key={i}
+          className="h-12 w-full rounded-lg"
+          style={{ opacity: Math.max(0.35, 1 - i * 0.08) }}
+        />
+      ))}
     </output>
   );
 }

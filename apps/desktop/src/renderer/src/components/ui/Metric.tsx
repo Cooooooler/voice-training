@@ -1,6 +1,4 @@
 import { cn } from '@/lib/cn';
-import { FONT_MONO } from '@/theme';
-import { theme, Typography } from 'antd';
 import { createContext, use, type ComponentProps, type ReactNode } from 'react';
 
 /** 指标数值字号档位：sm 用于分析报告，md 用于实时监测 */
@@ -9,47 +7,43 @@ export type MetricSize = 'sm' | 'md';
 const MetricSizeContext = createContext<MetricSize>('sm');
 
 export type MetricRootProps = ComponentProps<'div'> & {
-  /** 数值字号档位，默认 sm（fontSizeHeading5） */
+  /** 数值字号档位，默认 sm */
   size?: MetricSize;
 };
 
 export function MetricRoot({
   size = 'sm',
   className,
-  style,
   ...props
 }: MetricRootProps): ReactNode {
-  const { token } = theme.useToken();
   return (
     <MetricSizeContext value={size}>
       <div
         data-slot="metric"
-        className={cn(className)}
-        style={{
-          background: token.colorFillQuaternary,
-          borderRadius: token.borderRadiusLG,
-          padding: token.paddingSM,
-          ...style,
-        }}
+        className={cn(
+          'flex min-w-0 flex-col gap-1 rounded-lg bg-muted/60 px-3 py-2.5',
+          className,
+        )}
         {...props}
       />
     </MetricSizeContext>
   );
 }
 
-export type MetricLabelProps = ComponentProps<typeof Typography.Text>;
+export type MetricLabelProps = ComponentProps<'span'>;
 
 export function MetricLabel({
-  type = 'secondary',
-  style,
+  className,
   ...props
 }: MetricLabelProps): ReactNode {
-  const { token } = theme.useToken();
   return (
-    <Typography.Text
+    <span
+      data-slot="metric-label"
+      className={cn(
+        'text-[12px] leading-snug text-muted-foreground',
+        className,
+      )}
       {...props}
-      type={type}
-      style={{ fontSize: token.fontSizeSM, ...style }}
     />
   );
 }
@@ -58,22 +52,17 @@ export type MetricValueProps = ComponentProps<'div'>;
 
 export function MetricValue({
   className,
-  style,
   ...props
 }: MetricValueProps): ReactNode {
-  const { token } = theme.useToken();
   const size = use(MetricSizeContext);
   return (
     <div
       data-slot="metric-value"
-      className={cn(className)}
-      style={{
-        fontFamily: FONT_MONO,
-        fontSize:
-          size === 'md' ? token.fontSizeHeading4 : token.fontSizeHeading5,
-        fontWeight: 600,
-        ...style,
-      }}
+      className={cn(
+        'vt-num leading-tight font-semibold text-foreground',
+        size === 'md' ? 'text-[22px]' : 'text-[18px]',
+        className,
+      )}
       {...props}
     />
   );

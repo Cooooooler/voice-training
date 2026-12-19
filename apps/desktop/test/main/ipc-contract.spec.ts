@@ -4,11 +4,13 @@ import { describe, expect, vi } from 'vitest';
 import { registerIpc } from '../../src/main/ipc';
 import { test as it } from './main-fixture';
 
-// 主进程才有的 electron 对象：只打桩 ipc.ts 真正碰到的四个入口
+// 主进程才有的 electron 对象：只打桩 ipc.ts 真正碰到的入口
 const electronMock = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
   saveDialog: vi.fn(),
   openPath: vi.fn(async (_dir: string) => ''),
+  overlay: vi.fn(),
+  fromWebContents: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -17,6 +19,9 @@ vi.mock('electron', () => ({
       name === 'downloads' ? 'downloads-dir' : 'user-data-dir',
     getAppPath: () => 'app-path-dir',
     getVersion: () => '9.9.9',
+  },
+  BrowserWindow: {
+    fromWebContents: electronMock.fromWebContents,
   },
   dialog: { showSaveDialog: electronMock.saveDialog },
   ipcMain: {
@@ -38,16 +43,31 @@ function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
   return Promise.resolve(handler({}, ...args) as T);
 }
 
+function callFrom<T = unknown>(
+  channel: string,
+  sender: unknown,
+  ...args: unknown[]
+): Promise<T> {
+  const handler = electronMock.handlers.get(channel);
+  expect.assert(handler, '未注册的通道：' + channel);
+  return Promise.resolve(handler({ sender }, ...args) as T);
+}
+
 it.beforeEach(({ dataRoot }) => {
   root = dataRoot;
   electronMock.handlers.clear();
   electronMock.saveDialog.mockReset();
   electronMock.openPath.mockClear();
+  electronMock.overlay.mockReset();
+  electronMock.fromWebContents.mockReset();
+  electronMock.fromWebContents.mockReturnValue({
+    setTitleBarOverlay: electronMock.overlay,
+  });
   registerIpc();
 });
 
 describe('registerIpc', () => {
-  it('注册全部 10 条通道', () => {
+  it('注册全部 11 条通道', () => {
     expect([...electronMock.handlers.keys()].sort()).toEqual([
       'app:info',
       'data:export',
@@ -59,6 +79,7 @@ describe('registerIpc', () => {
       'rec:save',
       'state:load',
       'state:save',
+      'window:titlebar-theme',
     ]);
   });
 
@@ -248,6 +269,67 @@ describe('registerIpc', () => {
     expect(await call('rec:openFolder')).toEqual({
       ok: false,
       error: '磁盘不可用',
+    });
+  });
+
+  it('window:titlebar-theme 按明暗主题调用 setTitleBarOverlay', async () => {
+    const sender = { id: 1 };
+    expect(await callFrom('window:titlebar-theme', sender, 'light')).toEqual({
+      ok: true,
+    });
+    expect(electronMock.fromWebContents).toHaveBeenLastCalledWith(sender);
+    expect(electronMock.overlay).toHaveBeenLastCalledWith({
+      color: '#F8F3EA',
+      symbolColor: '#5C5449',
+      height: 40,
+    });
+
+    expect(await callFrom('window:titlebar-theme', sender, 'dark')).toEqual({
+      ok: true,
+    });
+    expect(electronMock.overlay).toHaveBeenLastCalledWith({
+      color: '#201D19',
+      symbolColor: '#B3A898',
+      height: 40,
+    });
+  });
+
+  it('window:titlebar-theme 拒绝非法 mode，返回失败信封且不碰窗口', async () => {
+    for (const bad of ['system', 'Light', '', null, undefined, 1]) {
+      const res = await callFrom<{ ok: boolean; error?: string }>(
+        'window:titlebar-theme',
+        {},
+        bad,
+      );
+      expect(res.ok).toBe(false);
+      expect(res.error).toBeTruthy();
+    }
+    expect(electronMock.fromWebContents).not.toHaveBeenCalled();
+    expect(electronMock.overlay).not.toHaveBeenCalled();
+  });
+
+  it('window:titlebar-theme 找不到窗口仍返回 ok，不抛错', async () => {
+    electronMock.fromWebContents.mockReturnValueOnce(null);
+    expect(await callFrom('window:titlebar-theme', {}, 'dark')).toEqual({
+      ok: true,
+    });
+    expect(electronMock.overlay).not.toHaveBeenCalled();
+  });
+
+  it('window:titlebar-theme 窗口不支持 overlay 时静默成功', async () => {
+    electronMock.fromWebContents.mockReturnValueOnce({});
+    expect(await callFrom('window:titlebar-theme', {}, 'light')).toEqual({
+      ok: true,
+    });
+  });
+
+  it('window:titlebar-theme 在 overlay 抛错时返回失败信封', async () => {
+    electronMock.overlay.mockImplementationOnce(() => {
+      throw new Error('overlay unavailable');
+    });
+    expect(await callFrom('window:titlebar-theme', {}, 'dark')).toEqual({
+      ok: false,
+      error: 'overlay unavailable',
     });
   });
 });

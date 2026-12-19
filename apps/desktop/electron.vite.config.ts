@@ -11,7 +11,7 @@ import type { Plugin } from 'vite';
 /**
  * 打包后渲染进程走 file://，响应头拦不到，CSP 只能写进 HTML 的 <meta>；
  * 开发期同一个 meta 也必须生效，所以放宽只针对 dev server 这一种 ctx。
- * 除 style-src 的 'unsafe-inline'（antd cssinjs / Tailwind 注入 <style>）与
+ * 除 style-src 的 'unsafe-inline'（Tailwind / Radix 注入 <style>）与
  * media-src / connect-src 的 blob:（录音试听与 wavesurfer 读取 objectURL）外，
  * 全部锁到本进程自己的资源。script-src 必须放开 'unsafe-eval' 与
  * 'wasm-unsafe-eval'：essentia.js 的 Emscripten/embind 运行时用 new Function

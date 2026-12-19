@@ -1,4 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router';
-import ProgressPage from '../pages/ProgressPage';
+import { createFileRoute, lazyRouteComponent } from '@tanstack/react-router';
 
-export const Route = createFileRoute('/progress')({ component: ProgressPage });
+export const Route = createFileRoute('/progress')({
+  component: lazyRouteComponent(() => import('../pages/ProgressPage')),
+});

@@ -9,7 +9,7 @@ import { ThemeProvider } from './theme';
 
 dayjs.locale('zh-cn');
 
-// Provider 嵌套：Theme（antd ConfigProvider + 明暗）→ RouterProvider
+// ThemeProvider 自带明暗 + CSS 变量、TooltipProvider 与 toast/确认框宿主
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>

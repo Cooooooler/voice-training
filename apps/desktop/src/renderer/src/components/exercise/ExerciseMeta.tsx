@@ -1,8 +1,8 @@
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
 import { catColor, useTheme } from '@/theme';
 import { CATS } from '@vt/core';
 import type { Exercise } from '@vt/shared';
-import { Typography, theme } from 'antd';
 import type { ComponentProps, ReactNode } from 'react';
 
 export type ExerciseMetaProps = Omit<ComponentProps<'div'>, 'children'> & {
@@ -19,7 +19,6 @@ export function ExerciseMeta({
   className,
   ...props
 }: Readonly<ExerciseMetaProps>): ReactNode {
-  const { token } = theme.useToken();
   const { resolvedTheme: mode } = useTheme();
   const dot = catColor(ex.cat, mode);
   return (
@@ -29,28 +28,26 @@ export function ExerciseMeta({
     >
       <span
         aria-hidden="true"
-        className="h-2 w-2 flex-none"
-        style={{ borderRadius: '50%', background: dot }}
+        className="size-2 flex-none rounded-full"
+        style={{ background: dot }}
       />
-      <Typography.Text
-        strong
-        style={{ color: done ? token.colorTextSecondary : undefined }}
+      <span
+        className={cn(
+          'vt-display text-[16px] leading-snug font-semibold transition-colors duration-(--vt-dur-state) ease-out',
+          done ? 'text-muted-foreground' : 'text-foreground',
+        )}
       >
         {ex.title}
-      </Typography.Text>
-      <span
-        className="px-[6px]"
-        style={{
-          fontSize: 11,
-          lineHeight: '18px',
-          borderRadius: 999,
-          border: '1px solid ' + token.colorBorderSecondary,
-          color: token.colorTextSecondary,
-        }}
+      </span>
+      <Badge
+        variant="secondary"
+        className="vt-num px-2 text-[12px] leading-tight font-normal"
       >
         {minutes}′
+      </Badge>
+      <span className="text-[12px] leading-tight text-muted-foreground">
+        {CATS[ex.cat].name}
       </span>
-      <span style={{ fontSize: 12, color: dot }}>{CATS[ex.cat].name}</span>
     </div>
   );
 }

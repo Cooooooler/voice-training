@@ -1,5 +1,4 @@
-import { HEAT, type ColorMode } from '@/theme';
-import { theme } from 'antd';
+import { HEAT, useTheme, type ColorMode } from '@/theme';
 import type { CSSProperties, ReactNode } from 'react';
 
 export type HeatmapLegendProps = {
@@ -15,14 +14,14 @@ interface LegendItem {
 export function HeatmapLegend({
   mode,
 }: Readonly<HeatmapLegendProps>): ReactNode {
-  const { token } = theme.useToken();
+  const { tokens } = useTheme();
   const heat = HEAT[mode];
   const items: LegendItem[] = [
     {
       label: '未做',
       swatch: {
         background: heat.empty,
-        border: '1px solid ' + token.colorBorderSecondary,
+        border: '1px solid ' + tokens.colorBorderSecondary,
       },
     },
     {
@@ -37,7 +36,7 @@ export function HeatmapLegend({
       label: '非训练日',
       swatch: {
         background: heat.off,
-        border: '1px dashed ' + token.colorBorderSecondary,
+        border: '1px dashed ' + tokens.colorBorderSecondary,
       },
     },
   ];
@@ -46,7 +45,7 @@ export function HeatmapLegend({
     <ul
       aria-label="图例"
       className="m-0 mt-3 flex list-none flex-wrap items-center gap-[14px] p-0"
-      style={{ fontSize: 11, color: token.colorTextTertiary }}
+      style={{ fontSize: 11, color: tokens.colorTextTertiary }}
     >
       {items.map((item) => (
         <li key={item.label} className="flex items-center gap-[5px]">

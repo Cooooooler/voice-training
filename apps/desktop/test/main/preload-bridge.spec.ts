@@ -117,6 +117,12 @@ const invocations: Invocation[] = [
     channel: 'data:export',
     args: ['{"a":1}', 'vt-state.json'],
   },
+  {
+    name: 'window.setTitleBarTheme',
+    run: () => api.window.setTitleBarTheme('dark'),
+    channel: 'window:titlebar-theme',
+    args: ['dark'],
+  },
 ];
 
 describe('preload 桥', () => {

@@ -1,9 +1,18 @@
-import { vtStore } from '@/lib/store';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Progress } from '@/components/ui/progress';
+import { SpringStagger } from '@/components/ui/SpringMotion';
 import {
-  PageContainer,
-  ProTable,
-  type ProColumns,
-} from '@ant-design/pro-components';
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { vtStore } from '@/lib/store';
 import { useNavigate } from '@tanstack/react-router';
 import { useStore } from '@tanstack/react-store';
 import {
@@ -14,11 +23,12 @@ import {
   todayISO,
 } from '@vt/core';
 import type { Scores, VTState } from '@vt/shared';
-import { Button, Card, Progress, Statistic, theme, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import RadarScores from '../components/charts/RadarScores';
 import DimBars from '../components/DimBars';
 import Heatmap, { type HeatCell, type HeatColumn } from '../components/Heatmap';
-import { HEAT, useTheme } from '../theme';
+import { PaginationBar } from '../components/PaginationBar';
+import { useTheme } from '../theme';
 
 /** 逐日明细一行：一个训练日的完成情况与当天备注（date 做 rowKey） */
 interface DayRow {
@@ -31,6 +41,8 @@ interface DayRow {
   minutes: number;
   note: string;
 }
+
+const PAGE_SIZE = 15;
 
 function previousScores(state: VTState): Scores | null {
   if (state.assessments.length < 2) return null;
@@ -46,27 +58,24 @@ export default function ProgressPage(): ReactNode {
   const today = todayISO();
   const navigate = useNavigate();
   const { resolvedTheme: mode } = useTheme();
-  const { token } = theme.useToken();
-  const heat = HEAT[mode];
+  const [page, setPage] = useState(1);
   const plan = state.plan;
 
   if (!plan) {
     return (
-      <PageContainer title="进度" subTitle="还没有训练路线">
+      <div>
+        <PageHeader title="进度" subTitle="还没有训练路线" />
         <Card>
-          <div className="flex flex-col items-start gap-3">
-            <Typography.Text type="secondary">
+          <CardContent className="flex flex-col items-start gap-3">
+            <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
               还没有路线，先去「复评」做基线。
-            </Typography.Text>
-            <Button
-              type="primary"
-              onClick={() => void navigate({ to: '/assess' })}
-            >
+            </p>
+            <Button onClick={() => void navigate({ to: '/assess' })}>
               去做基线
             </Button>
-          </div>
+          </CardContent>
         </Card>
-      </PageContainer>
+      </div>
     );
   }
 
@@ -134,144 +143,200 @@ export default function ProgressPage(): ReactNode {
     }),
   );
 
-  const dayColumns: ProColumns<DayRow>[] = [
-    {
-      title: '日期',
-      dataIndex: 'date',
-      valueType: 'date',
-      render: (_, r) => (r.date === today ? r.date + ' · 今天' : r.date),
-    },
-    {
-      title: '周次',
-      dataIndex: 'week',
-      valueType: 'digit',
-      render: (_, r) => 'W' + r.week,
-    },
-    {
-      title: '阶段',
-      dataIndex: 'phase',
-      render: (_, r) => r.phase || '—',
-    },
-    {
-      title: '完成项',
-      dataIndex: 'done',
-      valueType: 'digit',
-      render: (_, r) => (r.total ? r.done + '/' + r.total : '—'),
-    },
-    {
-      title: '进度',
-      dataIndex: 'ratio',
-      valueType: 'progress',
-      render: (_, r) =>
-        r.total ? (
-          <Progress
-            percent={Math.round(r.ratio * 100)}
-            size="small"
-            strokeColor={heat.full}
-            railColor={heat.track}
-          />
-        ) : (
-          '—'
-        ),
-    },
-    {
-      title: '分钟',
-      dataIndex: 'minutes',
-      valueType: 'digit',
-      render: (_, r) => (r.minutes ? r.minutes + '′' : '—'),
-    },
-    {
-      title: '备注',
-      dataIndex: 'note',
-      render: (_, r) => r.note || '—',
-    },
-  ];
+  const pageCount = Math.max(1, Math.ceil(dayRows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = dayRows.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
 
   return (
-    <PageContainer
-      title="进度"
-      subTitle={'12 周 · ' + doneDays + '/' + totalDays + ' 天完整打卡'}
-    >
-      <div className="flex flex-col gap-[14px]">
-        <Card title="12 周打卡热力图">
-          <Heatmap columns={columns} mode={mode} />
+    <div>
+      <PageHeader
+        title="进度"
+        subTitle={'12 周 · ' + doneDays + '/' + totalDays + ' 天完整打卡'}
+      />
+      <SpringStagger className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {totals.map((t) => (
+            <Card
+              key={t.label}
+              className="gap-0 py-3"
+              data-testid={'stat-' + t.label}
+            >
+              <CardContent className="flex flex-col gap-1 px-4">
+                <span className="text-[12px] text-muted-foreground">
+                  {t.label}
+                </span>
+                <span className="vt-num text-[20px] leading-tight font-semibold text-foreground">
+                  {t.value}
+                </span>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="vt-display text-[16px]">
+              12 周打卡热力图
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Heatmap columns={columns} mode={mode} />
+          </CardContent>
         </Card>
 
-        <Card title="五维变化">
-          <div className="flex flex-col gap-[10px]">
-            <DimBars
-              scores={state.scores ?? {}}
-              prev={prevScores}
-              mode={mode}
-            />
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {state.assessments.length
-                ? '来自 ' +
-                  state.assessments.length +
-                  ' 次评估；分数越低，未来两周该维度的练习权重越高。'
-                : '还没有评估记录。'}
-            </Typography.Text>
-          </div>
-        </Card>
-
-        <Card title="累计">
-          <div className="flex flex-wrap gap-[10px]">
-            {totals.map((t) => (
-              <div
-                key={t.label}
-                className="min-w-[120px] flex-1 px-3 py-[10px]"
-                style={{
-                  borderRadius: token.borderRadiusLG,
-                  background: token.colorFillQuaternary,
-                }}
-              >
-                <Statistic
-                  title={t.label}
-                  value={t.value}
-                  data-testid={'stat-' + t.label}
+        <Card>
+          <CardHeader>
+            <CardTitle className="vt-display text-[16px]">五维变化</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col gap-[10px]">
+              <div className="grid items-center gap-6 md:grid-cols-[minmax(240px,320px)_1fr]">
+                <RadarScores
+                  scores={state.scores ?? {}}
+                  prev={prevScores}
+                  mode={mode}
+                />
+                <DimBars
+                  scores={state.scores ?? {}}
+                  prev={prevScores}
+                  mode={mode}
                 />
               </div>
-            ))}
-          </div>
+              <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">
+                {state.assessments.length
+                  ? '来自 ' +
+                    state.assessments.length +
+                    ' 次评估；分数越低，未来两周该维度的练习权重越高。'
+                  : null}
+              </p>
+              {state.assessments.length ? null : (
+                <Empty className="border-0 p-0 md:p-0">
+                  <EmptyHeader>
+                    <EmptyDescription className="text-[12px] leading-relaxed">
+                      还没有评估记录。
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </div>
+          </CardContent>
         </Card>
 
-        <Card title="逐日明细">
-          <ProTable<DayRow>
-            ghost
-            rowKey="date"
-            columns={dayColumns}
-            dataSource={dayRows}
-            search={false}
-            options={false}
-            pagination={{ pageSize: 15, showSizeChanger: false }}
-            locale={{ emptyText: '还没有排期。' }}
-          />
-        </Card>
-
-        <Card title="每周为什么这样排">
-          <div className="flex flex-col gap-3">
-            {plan.weeks.map((w) => (
-              <div
-                key={w.index}
-                className="pl-[10px]"
-                style={{
-                  borderLeft: '3px solid ' + token.colorBorderSecondary,
-                }}
-              >
-                <Typography.Text strong style={{ fontSize: 12.5 }}>
-                  W{w.index} · {w.phase}
-                </Typography.Text>
-                <Typography.Paragraph
-                  type="secondary"
-                  style={{ margin: '2px 0 0', fontSize: 13 }}
-                >
-                  {w.why}
-                </Typography.Paragraph>
+        <Card>
+          <CardHeader>
+            <CardTitle className="vt-display text-[16px]">逐日明细</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {dayRows.length === 0 ? (
+              <Empty className="border-0 p-0 md:p-0">
+                <EmptyHeader>
+                  <EmptyDescription className="text-[13px]">
+                    还没有排期。
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        日期
+                      </TableHead>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        周次
+                      </TableHead>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        阶段
+                      </TableHead>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        完成项
+                      </TableHead>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        进度
+                      </TableHead>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        分钟
+                      </TableHead>
+                      <TableHead className="text-[12px] text-muted-foreground">
+                        备注
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pageRows.map((r) => (
+                      <TableRow key={r.date}>
+                        <TableCell className="vt-num text-[13px]">
+                          {r.date === today ? r.date + ' · 今天' : r.date}
+                        </TableCell>
+                        <TableCell className="vt-num text-[13px]">
+                          {'W' + r.week}
+                        </TableCell>
+                        <TableCell className="text-[13px]">
+                          {r.phase || '—'}
+                        </TableCell>
+                        <TableCell className="vt-num text-[13px]">
+                          {r.total ? r.done + '/' + r.total : '—'}
+                        </TableCell>
+                        <TableCell>
+                          {r.total ? (
+                            <Progress
+                              value={Math.round(r.ratio * 100)}
+                              aria-label="进度"
+                              aria-valuenow={Math.round(r.ratio * 100)}
+                              className="w-24"
+                            />
+                          ) : (
+                            <span className="text-[13px] text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="vt-num text-[13px]">
+                          {r.minutes ? r.minutes + '′' : '—'}
+                        </TableCell>
+                        <TableCell className="text-[13px] whitespace-normal">
+                          {r.note || '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <PaginationBar
+                  page={currentPage}
+                  pageCount={pageCount}
+                  onPageChange={setPage}
+                />
               </div>
-            ))}
-          </div>
+            )}
+          </CardContent>
         </Card>
-      </div>
-    </PageContainer>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="vt-display text-[16px]">
+              每周为什么这样排
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col gap-3">
+              {plan.weeks.map((w) => (
+                <div key={w.index} className="border-l border-border pl-2.5">
+                  <p className="m-0 text-[13px] font-semibold text-foreground">
+                    W{w.index} · {w.phase}
+                  </p>
+                  <p className="m-0 mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                    {w.why}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </SpringStagger>
+    </div>
   );
 }

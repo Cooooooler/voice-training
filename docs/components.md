@@ -1,64 +1,78 @@
 # 组件层
 
-本文记录 voice-training 渲染进程的组件设计约定（参考 `building-components` skill），以及 2.1 组件层改造后的公共原语与目录边界。测试口径见 [`docs/testing.md`](./testing.md)，仓库总体约定见根 `AGENTS.md`。
+本文记录 voice-training 渲染进程的组件目录边界与组合约定。设计系统（色板、字体、shadcn 用法、反馈原语）见 [`design-system.md`](./design-system.md)；测试口径见 [`testing.md`](./testing.md)；仓库总体约定见根 `AGENTS.md`。
 
-## 1. 目标与边界
+## 1 边界
 
-- **保留 antd 6 + ProComponents 作为基座**：不引入 Radix / Base UI / shadcn / styled-components；复杂交互（Collapse、Tabs、Drawer、ProTable、Select、Slider）继续用官方组件保证键盘与读屏行为。
-- **行为、数据、文案与视觉保持现状**：不动 `VTState` / `VTApi` / IPC / 课程与安全内容；组件改造只做结构拆分、组合 API、类型与无障碍补强。
-- **组件层是应用内契约，不是 npm 包**：不建 registry / 文档站 / 发布配置；共享原语放在 `apps/desktop/src/renderer/src/components/ui/`。
+- **UI 基座是 shadcn/ui + Tailwind 4**：registry 组件源码落在 `apps/desktop/src/renderer/src/components/ui/`，由 shadcn CLI 生成后按需调整；不再有 antd / ProComponents / @ant-design/icons 依赖。
+- **行为、数据、文案与无障碍契约保持现状**：不动 `VTState` / `VTApi` / IPC / 课程与安全内容；视觉层按「暖石 · 编辑感」主题与 View Transition 方案更新。
+- **组件层是应用内契约，不是 npm 包**：不建 registry / 文档站 / 发布配置。
 
-## 2. 分层与目录
+## 2 分层与目录
 
 | 层 | 位置 | 职责 |
 | --- | --- | --- |
-| 共享原语 | `components/ui/` | 无业务语义的组合积木：`Metric`、`Section`、`Meter`、`LoadingState` |
-| 图表挂载点 | `components/charts/G2Chart.tsx` | 唯一 AntV G2 挂载点；`figure` + `aria-label`，props 透传原生 figure 属性 |
-| 工具 | `lib/cn.ts` | `cn(...inputs)` = clsx + tailwind-merge，合并条件类名并解析 Tailwind 冲突 |
-| 字体/颜色 token | `theme/` | `FONT_MONO`、`catColor`、`HEAT`、`PITCH_PALETTE`、`HARMONICS_PALETTE`、`VOLUME_PALETTE`、`SPECTRUM_PALETTE`、`PAGE_VARS`、antd token；业务组件不写十六进制 |
+| shadcn 原语 | `components/ui/*.tsx` | CLI 生成的 registry 组件（button、card、dialog、sheet、tabs、table、select、slider、progress、field、empty 等） |
+| 应用原语 | `components/ui/` | `PageHeader`、`Metric`、`Section`、`Meter`、`LoadingState`、`Motion`、`confirm`（确认框宿主） |
+| 图表挂载点 | `components/charts/` | AntV G2 挂载点：`G2Chart.tsx`（静态图，spec 变化重建）与 `LiveG2Chart.tsx`（实时图，复用同一 Chart 实例增量重渲染）；`figure` + `aria-label`，props 透传原生 figure 属性 |
+| 工具 | `lib/cn.ts`、`lib/utils.ts` | `cn(...inputs)` = clsx + tailwind-merge；`utils.ts` 只重导出 `cn` 供 shadcn 组件使用 |
+| 主题 | `theme/` | `COLOR_CARD`、`CAT_LIGHT/DARK`、`catColor`、`HEAT`、`PITCH_PALETTE`、`HARMONICS_PALETTE`、`VOLUME_PALETTE`、`SPECTRUM_PALETTE`、`SPECTROGRAM_PALETTE`、`PAGE_VARS`、`UI_VARS`、`TOKENS`、`FONT_MONO/SANS/SERIF`、`buildG2Theme`；业务组件不写十六进制 |
 | 业务组件 | `components/*.tsx` + 同名子目录 | 组合原语；子目录放仅该组件使用的部件（如 `exercise/`、`heatmap/`、`harmonics/`、`analysis/`） |
-| 页面局部组件 | `pages/today/`、`pages/realtime/`、`pages/record/` | 只服务单个页面；页面文件只保留订阅、状态与组装 |
+| 页面 | `pages/*.tsx` + 子目录 | 页面文件保留订阅、状态与组装；`pages/today/`、`pages/realtime/`、`pages/record/` 放页面局部组件 |
 
 提升规则：只被一个业务组件使用的部件放该组件的子目录；被两个及以上功能复用、且语义稳定后才提升到 `components/ui/`。
 
-## 3. 设计约定
+## 3 约定
 
 ### 3.1 单一元素与原生 props
 
 - 每个部件只渲染一个元素（或其直接包装），避免「一个大 props 对象渲染整棵 DOM」。
-- 优先从原生元素推导 props：`ComponentProps<'div'>` / `Omit<ComponentProps<'ol'>, 'children'>`；包装 antd 的界面组件用 `ComponentProps<typeof Button>` 并 `Omit` 被接管的字段。
+- 优先从原生元素推导 props：`ComponentProps<'div'>` / `Omit<ComponentProps<'ol'>, 'children'>`；包装 shadcn 组件时用 `ComponentProps<typeof Button>` 并 `Omit` 被接管的字段。
 - 导出每个部件的 props 类型；`className` / `style` / `data-*` / 事件处理应能透传到根元素。
 
 ### 3.2 组合（Compound）而非开关膨胀
 
-- 具有协作关系的部件用命名空间对象导出：`Metric.Root/Label/Value/Hint`、`Section.Root/Title/Content`。
+- 具有协作关系的部件用命名空间对象导出：`Metric.Root/Label/Value/Hint`、`Section.Root/Title/Content`；shadcn 组件按 `Card.Header/Title/Description/Action/Content/Footer` 组合使用。
 - 状态通过 React Context 传递（如 `Metric.Root` 的 `size`、`Section.Root` 自动生成的标题 id）；不要为样式状态增加 `xxxClassName` 系列 props。
-- 状态暴露为 data 属性：`data-state`（`ExerciseCard` 的 `idle | done | timing`）、`data-orientation`（`Meter`）、`data-slot`（结构性部件标识），外部可用 CSS/Tailwind 选择器定制。
+- 状态暴露为 data 属性：`data-state`（`ExerciseCard` 的 `idle | done | timing`）、`data-orientation`（`Meter`）、`data-slot`（结构性部件标识）、`data-invalid`（表单校验态）。
 
 ### 3.3 样式与 token
 
-- 颜色、字号、行高、圆角、阴影只来自 `theme.useToken()`、`catColor()`、`HEAT`、`PAGE_VARS`。
-- 等宽读数统一用 `FONT_MONO`；不要在组件里另写字体栈。
-- Tailwind 只用于布局（flex/grid/gap/尺寸/间距/定位）；不写 `text-xs/sm`、调色板类或业务十六进制。
-- antd 样式未分层，会压过 `@layer utilities`；改 antd/Pro 组件的盒模型时用行内 `style` 或外层原生 `div`。
-- 需要 `className` 合并时统一走 `cn`；不要直接 import clsx/twMerge。
+- 颜色、字号、圆角、阴影来自 `styles.css` 的 shadcn CSS 变量（`background/card/foreground/muted/primary/border/ring/destructive` 等）与 `@/theme` 的 `catColor` / `HEAT` / `*_PALETTE` / `TOKENS`。
+- 两张色卡（浅色 `F4EFE6 / FBF8F2 / 221F1A / A4442A`，深色 `1C1916 / 232019 / EDE6DA / D9784F`）是主题起点，完整表见 `docs/design-system.md` §1。`COLOR_CARD` 保留原色，`PAGE_VARS` / `UI_VARS` 负责外壳变量映射；组件里不写十六进制。
+- 主按钮与选中态使用 `bg-primary text-primary-foreground`；页面底色、导航、表面、描边、图表与热力图都从同一色板派生。
+- 读数统一加 `vt-num`（tabular-nums + 紧字距）；标题统一加 `vt-display`（字重 600 落到 500 + 紧字距 + 平衡换行）。全站字体是 Maple Mono CN，不要在组件里另写字体栈——需要新字重先改 `styles.css` 的 `@import` 与 `theme/tokens.ts`。
+- Tailwind 只用于布局与语义色类；不写 `text-xs/sm`、调色板类或业务十六进制；条件类名走 `cn`。
 
 ### 3.4 无障碍基线
 
 - 语义 HTML 优先：`section` + `aria-labelledby`（`Section` 自动接线）、`figure`、`output`（隐式 `role=status`）、`ol/ul` 列表、`fieldset` 分组（隐式 `role=group`）。
-- 读数条/柱用 `Meter`：视觉轨 `aria-hidden`，语义由原生 `<meter>`（隐式 `role=meter`、`aria-valuemin/max/now/valuetext`）提供；进度条给 `Progress` 传 `aria-label`。
-- 图标按钮必须有可访问名称；纯装饰色点/色块加 `aria-hidden="true"`。
-- 图表（G2 / SVG）提供 `role="img"` 或 `<figure aria-label>`；声谱图/波形容器用 `<figure aria-label>`，热力图另配 `sr-only` 分组文本，象限图用 `<title>/<desc>` + `aria-describedby`。禁止在通用 `div` 上使用可对应的原生角色（如 `role="list"`/`role="meter"`），改用原生标签。
-- 加载态统一用 `LoadingState`（`<output aria-label="加载中" aria-busy>`）；异步分析等过程用 `role="status"`。
-- 过渡/动画尊重 `prefers-reduced-motion`（`styles.css` 的全局降级规则）；`Meter` 的实时过渡可用 `live` 显式开启。
-- 键盘与焦点：交互控件全部交给 antd 原生组件（Button/Checkbox/Tabs/Collapse/Drawer/Dropdown），不自造可点击 `div`。
+- 读数条/柱用 `Meter`：视觉轨 `aria-hidden`，语义由原生 `<meter>`（隐式 `role=meter`、`aria-valuemin/max/now/valuetext`）提供；进度条给 shadcn `Progress` 传 `aria-label`。
+- 图标按钮必须有可访问名称；纯装饰图标与色块加 `aria-hidden="true"`。
+- 图表（G2 / SVG）提供 `role="img"` 或 `<figure aria-label>`；声谱图/波形容器用 `<figure aria-label>`，热力图另配 `sr-only` 分组文本，象限图用 `<title>/<desc>` + `aria-describedby`。禁止在通用 `div` 上使用可对应的原生角色，改用原生标签。
+- 加载态统一用 `LoadingState`（`<output aria-label="加载中" aria-busy>` + shadcn `Skeleton`）；异步分析等过程用 `role="status"`。
+- 过渡/动画尊重 `prefers-reduced-motion`（`styles.css` 的全局降级规则）；实时读数条的过渡只用 `transform/opacity` 或 SVG 属性。
+- 键盘与焦点：交互控件全部交给 shadcn/Radix 原生组件（Button / Checkbox / Tabs / Collapsible / Select / Slider / Dialog / Sheet / DropdownMenu / AlertDialog），不自造可点击 `div`。
 
 ### 3.5 状态
 
 - 应用状态唯一来源是 TanStack Store（`vtStore`/`vtMeta`），组件内局部 UI 状态用 `useState`。
 - 受控/非受控：共享原语本身保持无状态；需要受控的部件显式接收 value/onChange（如 `Meter` 的 `value`），不引入额外可控状态 Hook。
 
-## 4. 共享原语 API
+### 3.6 反馈（toast / confirm）
+
+- 轻提示统一走 sonner：`import { toast } from 'sonner'` → `toast.success/error/info/warning`。`<Toaster />` 挂在应用根与测试 `renderPage` 中。
+- 破坏性确认统一走 `confirmDialog(options)`（`@/components/ui/confirm`）；宿主 `<ConfirmHost />` 挂在应用根与测试 `renderPage` 中。回调内 `async` 逻辑由调用方自行处理错误提示。
+
+## 4 共享原语 API
+
+### PageHeader
+
+```tsx
+<PageHeader title="今日" subTitle="第 2 周 · 放松与感知" extra={<Button>…</Button>} />
+```
+
+- 原生 `header` + `h1.vt-display.text-[30px]`；`subTitle` 渲染为 `p`；`extra` 渲染在右侧。六个页面最外层都用它。
 
 ### Metric
 
@@ -70,23 +84,23 @@
 </Metric.Root>
 ```
 
-- `Metric.Root`：`div`；背景 `colorFillQuaternary`、`borderRadiusLG`、`paddingSM`；`size` 为 `'sm'`（默认，数值 `fontSizeHeading5`）或 `'md'`（`fontSizeHeading4`）。
-- `Metric.Label` / `Metric.Hint`：antd `Typography.Text`，默认 `type="secondary"`、`fontSizeSM`，可覆盖 `type/style`。
-- `Metric.Value`：`div`，`FONT_MONO`、`fontWeight: 600`，字号继承 `Metric.Root` 的档位。
-- 使用位置：实时页音量卡（`md`）、声音分析报告卡（`sm`）、谐波详情卡（Root/Label/Hint，数值因原字号为 `fontSizeLG` 仍用 `Typography.Text` 保持视觉不变）。
+- `Metric.Root`：`div[data-slot=metric]`；`rounded-lg bg-muted/60 px-3 py-2.5`；`size` 为 `'sm'`（默认，数值 18px）或 `'md'`（22px）。
+- `Metric.Label` / `Metric.Hint`：原生 `span`，`text-[12px] text-muted-foreground`；提示语义用 `className`（例如 `text-destructive`）。
+- `Metric.Value`：`div.vt-num.font-semibold`，字号继承 `Metric.Root` 档位。
+- 使用位置：实时页音量卡（md）、声音分析报告卡（sm）、谐波详情卡（Root/Label/Hint）。
 
 ### Section
 
 ```tsx
 <Section.Root>
-  <Section.Title>谐波</Section.Title>
+  <Section.Title level={3}>谐波</Section.Title>
   <Section.Content>…</Section.Content>
 </Section.Root>
 ```
 
-- `Section.Root`：`section`，`flex flex-col gap-2`；用 `useId` 生成标题 id 并设置 `aria-labelledby`（调用方显式传入的 `aria-labelledby` 优先）。
-- `Section.Title`：antd `Typography.Title`，默认 `level={5}`、`margin: 0`；必须在 `Section.Root` 内使用，id 由上下文接管（不可覆盖）。
-- `Section.Content`：`div`，`flex flex-col gap-2`。
+- `Section.Root`：`section.flex.flex-col.gap-2.5`；用 `useId` 生成标题 id 并设置 `aria-labelledby`（调用方显式传入的 `aria-labelledby` 优先）。
+- `Section.Title`：原生标题 `h2|h3|h4`（`level` 2/3/4，默认 3），`vt-display text-[16px]`；必须在 `Section.Root` 内使用，id 由上下文接管（不可覆盖）。
+- `Section.Content`：`div.flex.flex-col.gap-2`。
 
 ### Meter
 
@@ -104,10 +118,9 @@
 ```
 
 - 渲染两个兄弟节点：视觉轨 `div[data-slot="meter-visual"][aria-hidden="true"]`（含 fill/marker，承接 `className`/`style`），以及原生 `<meter data-slot="meter" class="sr-only" min=0 max=100 value=…>`；可访问名称用 `aria-label`（必填），数值用 `aria-valuemin/max/now/valuetext`（缺省为百分比，`value=null` 时为「暂无读数」）。测试用 `getByRole('meter')` 查原生 `<meter>`，视觉样式查其前一个兄弟节点。
-- `value: number | null`：0–100 百分比，越界自动钳制；`orientation: 'horizontal' | 'vertical'`（默认横向；纵向柱形用于谐波）；`fill` 默认 `colorPrimary`；`track` 不传则不画轨道。
-- `radius` 默认 6（纵向谐波传入 8 保持原有圆角）；`live` 开启 120ms 尺寸过渡（遵守全局 reduced-motion 降级）。
-- `marker`（0–100）在横向轨道上画 2px 峰值参考线，颜色由 `markerColor` 指定（默认 `colorTextSecondary`）。
-  - 使用位置：录音页实时音高条。
+- `value: number | null`：0–100 百分比，越界自动钳制；`orientation: 'horizontal' | 'vertical'`（默认横向）；`fill` 默认 `var(--primary)`；`track` 不传则不画轨道。
+- `radius` 默认 6；`live` 开启 120ms 过渡（遵守全局 reduced-motion 降级）。
+- `marker`（0–100）在轨道上画 2px 峰值参考线，颜色由 `markerColor` 指定（默认 `var(--muted-foreground)`）。
 
 ### LoadingState
 
@@ -115,37 +128,64 @@
 <LoadingState rows={8} />
 ```
 
-- `<output aria-label="加载中" aria-busy="true" className="block">` + `Skeleton active`；`label`（默认「加载中」）与 `rows`（默认 6）可覆盖，其余 `output` 原生属性透传。
+- `<output aria-label="加载中" aria-busy="true">` + 头部两块骨架 + `rows` 块 `Skeleton`；`label`（默认「加载中」）与 `rows`（默认 6）可覆盖，其余 `output` 原生属性透传。
 - 使用位置：`AppShell`（rows=8）、今日页 `LoadingView`（rows=6）。
 
-### G2Chart
+### confirm
 
-- `G2ChartProps = Omit<ComponentProps<'figure'>, 'children'> & { spec; ariaLabel; height? }`；其余 figure 属性透传（如 `aria-describedby`、`data-*`）。
-- 保持 `ariaLabel` 必填；容器 `margin: 0; width: 100%`，`height` 不传时由 `style`（如 `aspectRatio`）决定；spec 引用变化会重建图表。
+```tsx
+confirmDialog({
+  title: '删除录音',
+  description: '删除 ' + rel + ' ？',
+  confirmLabel: '删除',
+  cancelLabel: '取消',
+  destructive: true,
+  onConfirm: async () => { … },
+});
+```
 
-## 5. 业务组件与页面拆分
+- 模块级命令式 API，由 `<ConfirmHost />` 渲染单个受控 `Dialog`；确认按钮文本是 `confirmLabel`，`destructive` 时用 `variant="destructive"`。`onConfirm` 抛出的错误由调用方在内部捕获并 toast。
+
+### Motion
+
+- 动画配方集中在 `styles.css`（fade、slide、nav-forward/nav-back、swap、持久元素隔离与 reduced-motion）。
+- `SwapTransition`：同一区域内容替换（如实时页受控 Tabs）时整块快照交叉淡化；`RevealTransition`：异步内容抵达/错误提示的纵向揭示（分析抽屉、麦克风错误、今日页错误条）；`DirectionalTransition`：按 `nav-forward` / `nav-back` 类型切换有序内容（今日页按天切换）。
+- `startDirectionalTransition(direction, update)` 在同一个 `startTransition` 里调用 `addTransitionType` 并提交状态更新；`DirectionalTransition` 必须配 `key` 变化才能同时触发退出与进入。
+- 路由切换由 TanStack Router 的 `defaultViewTransition` 打上 `route` 类型并触发原生 View Transition；CSS 只对 `html:active-view-transition-type(route)` 的 root 快照套 fade 配方。页内状态变化使用 React `<ViewTransition>`。
+- 自绘壳层的固定页头与侧栏通过 `view-transition-name` 单独成组（页头按 backdrop-filter 配方隐藏旧快照），不随页面内容淡入淡出；侧栏折叠只切换布局宽度，不给宽度做逐帧过渡。
+
+### G2Chart / LiveG2Chart
+
+- `G2ChartProps = Omit<ComponentProps<'figure'>, 'children'> & { spec; ariaLabel; height? }`；其余 figure 属性透传。容器 `margin: 0; width: 100%`，`height` 不传时由 `style`（如 `aspectRatio`）决定；spec 引用变化会重建图表。
+- `LiveG2Chart` 与 `G2Chart` 同 props 形状；只创建一个 Chart 实例，spec 变化时调用 `chart.options(spec)` + `chart.render()` 增量更新，供实时页约 70ms 一帧的数据使用。
+
+## 5 业务组件与页面拆分
 
 | 模块 | 现状 |
 | --- | --- |
 | `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state` |
-| `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变 |
-| `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 `role=progressbar` 节点） |
-| `SpectrogramView.tsx` | 波形/声谱图容器改为 `<figure className="m-0" aria-label>`；wavesurfer 生命周期与 props 不变 |
+| `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变；颜色取 `HEAT` 与 `TOKENS` |
+| `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 progressbar 节点） |
+| `SpectrogramView.tsx` | 波形/声谱图容器为 `<figure aria-label>`；wavesurfer 生命周期与 props 不变；颜色取 `tokens` |
 | `HarmonicsReport.tsx` | 拆为 `harmonics/spec.ts`、`HarmonicsChart`、`HarmonicDetailCards`、`HarmonicsQuadrant`；原导出（`buildHarmonicsSpec`、`formatSignedDb`、类型与组件）重导出；象限图 `<title>/<desc>/aria-describedby` |
-| `AudioAnalysisDrawer.tsx` | 拆为 `analysis/spectrum.ts`（`buildSpectrumSpec`）、`SpectrumChart`、`AnalysisReport`；`Metric`/`Section` 接入；加载态 `role=status` + `aria-live=polite` |
-| `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；接入 `Metric`/`FONT_MONO`；音高面板为 50–450 Hz 音区色带 + 约 10 秒滚动轨迹图（`PITCH_PALETTE`）；谐波面板为 H1–H5 电平柱图 + 发声象限 + 结论横幅 + 摘要（保留最近一次浊音帧结果到下次检测，`HARMONICS_PALETTE`）；音量面板为 10–100 dB 相对刻度 + 最近约 10 秒滚动 RMS 轨迹图（`VOLUME_PALETTE`），保留当前 RMS/峰值读数；频谱面板为 0–4 kHz ERB 感知频率轴 + 0–100 dB 相对刻度（幅度 dB + 100），浅蓝填充为逐频点峰值保持包络（每帧衰减 0.5 dB，频带膨胀 + 滑动平均平滑），红线为当前帧频谱，红点与「Hz」标签标记当前基频（`SPECTRUM_PALETTE`）；声谱面板为 100–3000 Hz ERB 纵轴 + 右侧频率刻度，Canvas 热图以 plasma 色带显示最近约 7 秒的能量（时间横向滚动、最新帧靠右），SVG 叠加红色基频折线与蓝色采样点（`SPECTROGRAM_PALETTE`） |
-| `pages/TodayPage.tsx` | 11 个局部组件与 `findNextAfter`/`daySubTitle` 拆到 `pages/today/`；`LoadingView` 接入 `LoadingState` |
-| `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |
+| `AudioAnalysisDrawer.tsx` | 拆为 `analysis/spectrum.ts`（`buildSpectrumSpec`）、`SpectrumChart`、`AnalysisReport`；用 shadcn `Sheet`（side=right，Title 必填）；`Metric`/`Section` 接入；加载态 `role=status` + `aria-live=polite` |
+| `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；Tabs 用 shadcn `Tabs` + `SwapTransition` |
+| `pages/TodayPage.tsx` | 局部组件与 `findNextAfter`/`daySubTitle` 在 `pages/today/`；`LoadingView` 接入 `LoadingState` |
+| `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`（shadcn `Table` + 客户端分页）、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |
+| `pages/SettingsPage.tsx` | 表单用 shadcn `Field`/`Label`/`Input` + `ToggleGroup`；`confirmDialog` 处理重建确认 |
+| `pages/ProgressPage.tsx` | 统计卡、`Heatmap`、`DimBars`、shadcn `Table` 逐日明细（客户端分页）、`Pagination` |
+| `pages/AssessPage.tsx` | `Collapsible` 基线文本、`Slider` 五项自评、`Checkbox` 场景多选、shadcn `Table` 复评历史 |
 
-## 6. 测试与验收
+## 6 测试与验收
 
 - 共享原语的行为（aria、分支、样式数值）由 `test/renderer/components/ui-primitives.spec.tsx` 覆盖；业务组件新增行为并入对应能力域 spec（如 `practice-card.spec.tsx`、`realtime-monitor.spec.tsx`）。
 - 新能力域需要独立 spec 时，文件名不得与任何 `src` 文件名同 stem（非影子），且 ≥40 行、≥3 个 `it`、≤450 行。
 - 覆盖率：`components/**` lines/statements/functions ≥ 98%、branches ≥ 95%；`pages/**` lines 92 / statements 91 / functions 90 / branches 72。新增源文件自动进分母。
 - 提交前统一跑 `pnpm check`（lint:ci + format:check + typecheck + test:audit + test:cov）与 `pnpm build`。
 
-## 7. 与 building-components skill 的取舍
+## 7 与 building-components skill 的取舍
 
 - 采纳：组合优于继承（Root/部件 + Context）、单一元素封装与原生 props 扩展、`cn`（clsx + tailwind-merge）、语义化 token、data-state/data-slot、语义 HTML + ARIA + 读屏文本、reduced-motion。
-- 未采纳：`asChild`/`Slot` 与多态 `as`（当前交互控件已由 antd 提供多态与键盘行为，自建 Slot 收益低）、CVA（本仓样式来自 antd token，不用 Tailwind 变体类表）、npm 发布 / registry / 独立文档站（桌面应用内组件层）。
+- 改用 shadcn/Radix 提供多态与键盘行为（`asChild`、Dialog/Sheet/Select/Tabs 等），不再自建无障碍控件。
+- 未采纳：CVA 业务样式表（业务样式仍以语义 token + Tailwind 布局为主，CVA 只出现在 CLI 生成的 shadcn 原语里）、npm 发布 / registry / 独立文档站（桌面应用内组件层）。
 - 后续新增组件按本文件约定执行；若需改变约定，先更新本文件并在 PR 中说明理由。

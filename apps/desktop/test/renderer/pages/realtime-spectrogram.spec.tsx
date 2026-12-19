@@ -5,11 +5,33 @@ import {
   spectrogramDisplayLevel,
   spectrogramFrequencyRatio,
 } from '@/lib/realtime-analysis';
+import RealtimePage from '@/pages/RealtimePage';
 import { SpectrogramPanel } from '@/pages/realtime/SpectrogramPanel';
-import { SPECTROGRAM_PALETTE } from '@/theme';
+import { SPECTROGRAM_PALETTE, ThemeProvider } from '@/theme';
 import { renderPage } from '@test/support/utils';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/hooks/useRealtimeAudio', () => ({
+  useRealtimeAudio: () => ({
+    running: false,
+    error: null,
+    hz: null,
+    pitchHistory: [],
+    volumeHistory: [],
+    rmsDb: null,
+    peakDb: null,
+    harmonicsSummary: null,
+    spectrumDb: [],
+    spectrumPeakDb: [],
+    history: [],
+    sampleRate: 48000,
+    fftSize: 2048,
+    start: vi.fn(),
+    stop: vi.fn(),
+  }),
+}));
 
 const RAMP = buildSpectrogramRamp(SPECTROGRAM_PALETTE.stops);
 const FRAME_WIDTH = 900 / SPECTROGRAM_ROWS;
@@ -185,10 +207,12 @@ describe('SpectrogramPanel', () => {
       figure.querySelectorAll('[data-slot="spectrogram-pitch-point"]'),
     ).toHaveLength(3);
     view.rerender(
-      <SpectrogramPanel
-        history={[row([0.1]), row([0.2]), row([0.3]), row([0.4])]}
-        pitchHistory={[null, 180, null, 220]}
-      />,
+      <ThemeProvider>
+        <SpectrogramPanel
+          history={[row([0.1]), row([0.2]), row([0.3]), row([0.4])]}
+          pitchHistory={[null, 180, null, 220]}
+        />
+      </ThemeProvider>,
     );
     const updated = screen.getByRole('figure', { name: '实时声谱图' });
     expect(
@@ -214,10 +238,12 @@ describe('SpectrogramPanel', () => {
     ).not.toBeNull();
     contexts.length = 0;
     view.rerender(
-      <SpectrogramPanel
-        history={[row([]), row([Number.NaN, 0.5])]}
-        pitchHistory={[null, 190]}
-      />,
+      <ThemeProvider>
+        <SpectrogramPanel
+          history={[row([]), row([Number.NaN, 0.5])]}
+          pitchHistory={[null, 190]}
+        />
+      </ThemeProvider>,
     );
     const main = contexts[0];
     const buffer = contexts[1];
@@ -235,5 +261,26 @@ describe('SpectrogramPanel', () => {
         .getByRole('figure', { name: '实时声谱图' })
         .querySelector('[data-slot="spectrogram-waiting"]'),
     ).toBeNull();
+  });
+});
+
+describe('RealtimePage tab switching', () => {
+  it('switches realtime page tabs without starting a document view transition', async () => {
+    const user = userEvent.setup();
+    const startViewTransition = vi.fn();
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: startViewTransition,
+    });
+    try {
+      renderPage(<RealtimePage />);
+      await user.click(screen.getByRole('tab', { name: '声谱图' }));
+      expect(
+        screen.getByRole('figure', { name: '实时声谱图' }),
+      ).toBeInTheDocument();
+      expect(startViewTransition).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(document, 'startViewTransition');
+    }
   });
 });

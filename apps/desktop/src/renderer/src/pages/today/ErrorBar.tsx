@@ -1,8 +1,16 @@
-import { Alert } from 'antd';
-import type { ReactNode } from 'react';
+import { RevealTransition } from '@/components/ui/Motion';
+import { Alert, AlertTitle } from '@/components/ui/alert';
+import { useDeferredValue, type ReactNode } from 'react';
 
 export function ErrorBar({
   error,
 }: Readonly<{ error: string | null }>): ReactNode {
-  return error ? <Alert type="error" showIcon message={error} /> : null;
+  const deferredError = useDeferredValue(error);
+  return deferredError ? (
+    <RevealTransition>
+      <Alert variant="destructive">
+        <AlertTitle>{deferredError}</AlertTitle>
+      </Alert>
+    </RevealTransition>
+  ) : null;
 }

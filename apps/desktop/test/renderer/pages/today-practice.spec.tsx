@@ -199,8 +199,8 @@ describe('TodayPage', () => {
     const nextDay = findDay(plan, next);
     expect.assert(nextDay, 'next day should be in plan');
 
-    expect(screen.getByTitle('前一天')).toBeDisabled();
-    await user.click(screen.getByTitle('后一天'));
+    expect(screen.getByRole('button', { name: '前一天' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '后一天' }));
 
     expect(
       screen.getByText(`${next} ${DOW[parseISO(next).getDay()]}`),
@@ -210,9 +210,9 @@ describe('TodayPage', () => {
     expect(
       screen.getByText(`0/${nextDay.items.length} 项 · 约 ${totalMin} 分钟`),
     ).toBeInTheDocument();
-    expect(screen.getByTitle('前一天')).toBeEnabled();
+    expect(screen.getByRole('button', { name: '前一天' })).toBeEnabled();
 
-    await user.click(screen.getByTitle('前一天'));
+    await user.click(screen.getByRole('button', { name: '前一天' }));
     expect(
       screen.getByText(`${today} ${DOW[parseISO(today).getDay()]} · 今天`),
     ).toBeInTheDocument();

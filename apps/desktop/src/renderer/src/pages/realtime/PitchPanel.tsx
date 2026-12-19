@@ -9,7 +9,6 @@ import {
   type PitchSample,
 } from '@/lib/realtime-analysis';
 import { FONT_MONO, PITCH_PALETTE, useTheme } from '@/theme';
-import { Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 
 const PITCH_TICKS = Array.from(
@@ -57,8 +56,7 @@ export function PitchPanel({
   hz: number | null;
   pitchHistory: readonly (number | null)[];
 }>): ReactNode {
-  const { token } = theme.useToken();
-  const { resolvedTheme: mode } = useTheme();
+  const { resolvedTheme: mode, tokens: token } = useTheme();
   const palette = PITCH_PALETTE[mode];
   const samples = pitchHistory.slice(-PITCH_HISTORY_POINTS);
   const segments = pitchSegments(samples);
@@ -67,13 +65,13 @@ export function PitchPanel({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Typography.Text type="secondary">当前基频</Typography.Text>
-        <Typography.Text
-          strong
+        <span className="text-[13px] text-muted-foreground">当前基频</span>
+        <span
+          className="vt-num font-semibold text-foreground"
           style={{ fontFamily: FONT_MONO, fontSize: token.fontSizeHeading2 }}
         >
           {hz === null ? '—' : Math.round(hz) + ' Hz'}
-        </Typography.Text>
+        </span>
       </div>
       <svg
         viewBox={viewBox}
@@ -190,10 +188,10 @@ export function PitchPanel({
           </text>
         ) : null}
       </svg>
-      <Typography.Text type="secondary">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         滚动显示最近约 {PITCH_HISTORY_SECONDS}{' '}
         秒的音高轨迹；色带为常见音区参考， 停顿处自动断开。
-      </Typography.Text>
+      </p>
     </div>
   );
 }

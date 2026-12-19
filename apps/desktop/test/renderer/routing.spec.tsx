@@ -1,3 +1,4 @@
+import { router } from '@/router';
 import { routeTree } from '@/routeTree.gen';
 import { createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { describe, expect, it } from 'vitest';
@@ -53,5 +54,27 @@ describe('路由装配', () => {
     expect(router.state.location.pathname).toBe('/progress');
     expect(routeIds(router)).toContain('/progress');
     expect(routeIds(router)).not.toContain('/settings');
+  });
+});
+
+describe('路由动效配置', () => {
+  it('只对真实路径变化返回 route 类型，首次加载跳过 View Transition', () => {
+    const options = router.options.defaultViewTransition;
+    expect(options).toBeTypeOf('object');
+    expect.assert(options && typeof options === 'object');
+    expect.assert(typeof options.types === 'function');
+
+    const info = {
+      fromLocation: { pathname: '/today' } as never,
+      toLocation: { pathname: '/settings' } as never,
+      pathChanged: true,
+      hrefChanged: true,
+      hashChanged: false,
+    };
+    expect(options.types(info)).toEqual(['route']);
+    expect(
+      options.types({ ...info, fromLocation: undefined, pathChanged: true }),
+    ).toBe(false);
+    expect(options.types({ ...info, pathChanged: false })).toBe(false);
   });
 });

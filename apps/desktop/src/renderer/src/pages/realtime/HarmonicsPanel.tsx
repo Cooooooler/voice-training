@@ -7,13 +7,18 @@ import {
   harmonicPercent,
   harmonicQuadrantRatio,
 } from '@/lib/realtime-analysis';
-import { FONT_MONO, HARMONICS_PALETTE, catColor, useTheme } from '@/theme';
+import {
+  FONT_MONO,
+  HARMONICS_PALETTE,
+  catColor,
+  transitionOf,
+  useTheme,
+} from '@/theme';
 import {
   H1H2_PRESSED_MAX_DB,
   type HarmonicsSummary,
   type VoiceQuadrant,
 } from '@vt/core';
-import { Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 
 const HARMONIC_LABELS = ['H1', 'H2', 'H3', 'H4', 'H5'] as const;
@@ -40,15 +45,27 @@ const QUAD_HEIGHT = 330;
 const QUAD_MID_X = QUAD_LEFT + QUAD_WIDTH / 2;
 const QUAD_MID_Y = QUAD_TOP + QUAD_HEIGHT / 2;
 const QUAD_INSET = 44;
-const MOTION_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const MOTION = '260ms ' + MOTION_EASE;
-const BAR_TRANSITION =
-  'y ' + MOTION + ', height ' + MOTION + ', rx ' + MOTION + ', fill 200ms ease';
-const BADGE_TRANSITION = 'transform ' + MOTION;
-const DOT_TRANSITION =
-  'cx ' + MOTION + ', cy ' + MOTION + ', fill 200ms ease, opacity 200ms ease';
-const RING_TRANSITION = 'cx ' + MOTION + ', cy ' + MOTION + ', fill 200ms ease';
-const CURVE_TRANSITION = 'd ' + MOTION + ', stroke 200ms ease';
+// 几何位移走 move 级、颜色/透明度走 state 级，缓动都来自统一 token（theme/motion.ts）
+const GEOMETRY = (property: string): string => transitionOf(property, 'move');
+const COLOR = (property: string): string => transitionOf(property, 'state');
+const BAR_TRANSITION = [
+  GEOMETRY('y'),
+  GEOMETRY('height'),
+  GEOMETRY('rx'),
+  COLOR('fill'),
+].join(', ');
+const BADGE_TRANSITION = GEOMETRY('transform');
+const DOT_TRANSITION = [
+  GEOMETRY('cx'),
+  GEOMETRY('cy'),
+  COLOR('fill'),
+  COLOR('opacity'),
+].join(', ');
+const RING_TRANSITION = [GEOMETRY('cx'), GEOMETRY('cy'), COLOR('fill')].join(
+  ', ',
+);
+const CURVE_TRANSITION = [GEOMETRY('d'), COLOR('stroke')].join(', ');
+const FILL_TRANSITION = COLOR('fill');
 const QUAD_LABELS = [
   { x: QUAD_MID_X, y: QUAD_TOP + 30, text: '已按压', anchor: 'middle' },
   {
@@ -194,8 +211,7 @@ function bannerLabel(quadrant: VoiceQuadrant | null): string {
 export function HarmonicsPanel({
   summary,
 }: Readonly<{ summary: HarmonicsSummary | null }>): ReactNode {
-  const { token } = theme.useToken();
-  const { resolvedTheme: mode } = useTheme();
+  const { resolvedTheme: mode, tokens: token } = useTheme();
   const palette = HARMONICS_PALETTE[mode];
   const values = summary?.harmonicsDb ?? [];
   const quadrant = summary?.quadrant ?? null;
@@ -346,7 +362,7 @@ export function HarmonicsPanel({
               rx={BAR_WIDTH / 2}
               fill={bar.color}
               fillOpacity={0.22}
-              style={{ transition: 'fill 200ms ease' }}
+              style={{ transition: FILL_TRANSITION }}
             />
             {bar.db === null ? null : (
               <rect
@@ -375,7 +391,7 @@ export function HarmonicsPanel({
                 height={BADGE_HEIGHT}
                 rx={BADGE_HEIGHT / 2}
                 fill={bar.db === null ? token.colorFillSecondary : bar.color}
-                style={{ transition: 'fill 200ms ease' }}
+                style={{ transition: FILL_TRANSITION }}
               />
               <text
                 data-slot="harmonic-value"
@@ -467,7 +483,7 @@ export function HarmonicsPanel({
           padding: token.paddingSM,
           textAlign: 'center',
           fontWeight: 600,
-          transition: 'background-color 220ms ease, color 220ms ease',
+          transition: [COLOR('background-color'), COLOR('color')].join(', '),
         }}
       >
         {bannerText}
@@ -479,21 +495,24 @@ export function HarmonicsPanel({
             <Metric.Root key={card.label} className="flex flex-col gap-1">
               <Metric.Label>{card.label}</Metric.Label>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <Typography.Text strong style={{ fontSize: token.fontSizeLG }}>
+                <span
+                  className="font-semibold text-foreground"
+                  style={{ fontSize: token.fontSizeLG }}
+                >
                   {card.heading}
-                </Typography.Text>
+                </span>
                 <div className="flex flex-col items-end gap-1">
                   {card.values.map((value) => (
-                    <Typography.Text
+                    <span
                       key={value}
-                      strong
+                      className="vt-num font-semibold text-foreground"
                       style={{
                         fontFamily: FONT_MONO,
                         fontSize: token.fontSize,
                       }}
                     >
                       {value}
-                    </Typography.Text>
+                    </span>
                   ))}
                 </div>
               </div>
@@ -502,11 +521,11 @@ export function HarmonicsPanel({
           ))}
         </Section.Content>
       </Section.Root>
-      <Typography.Text type="secondary">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         柱图为 0–{LEVEL_SPAN_DB} 相对电平（{HARMONIC_MIN_DB} 至{' '}
         {HARMONIC_MAX_DB}{' '}
         dB）；显示最近一次检测到的浊音帧结果，保留到下一次检测更新；象限与摘要均为启发式参考，仅供训练对比，不构成医学诊断。
-      </Typography.Text>
+      </p>
     </div>
   );
 }

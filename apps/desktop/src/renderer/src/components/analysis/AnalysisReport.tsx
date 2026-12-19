@@ -1,7 +1,6 @@
 import { Metric } from '@/components/ui/Metric';
 import { Section } from '@/components/ui/Section';
 import type { VoiceAnalysisResult } from '@vt/core';
-import { Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { HarmonicsReport } from '../HarmonicsReport';
 import { SpectrogramView } from '../SpectrogramView';
@@ -38,14 +37,14 @@ export function AnalysisReport({
   return (
     <div className="flex flex-col gap-5">
       <Section.Root>
-        <Section.Title>谐波</Section.Title>
+        <Section.Title level={5}>谐波</Section.Title>
         <Section.Content>
           <HarmonicsReport summary={result.harmonics} />
         </Section.Content>
       </Section.Root>
 
       <Section.Root>
-        <Section.Title>音高 · 音量 · 频谱</Section.Title>
+        <Section.Title level={5}>音高 · 音量 · 频谱</Section.Title>
         <Section.Content>
           <div className="grid grid-cols-2 gap-3">
             <Metric.Root>
@@ -90,16 +89,16 @@ export function AnalysisReport({
       </Section.Root>
 
       <Section.Root>
-        <Section.Title>声谱图</Section.Title>
+        <Section.Title level={5}>声谱图</Section.Title>
         <Section.Content>
           <SpectrogramView url={sourceUrl} />
         </Section.Content>
       </Section.Root>
 
-      <Typography.Text type="secondary">
+      <p className="text-[13px] text-muted-foreground">
         谐波与象限为启发式参考指标，仅供训练对比，不构成医学诊断。分析由
         essentia.js 在本机完成。
-      </Typography.Text>
+      </p>
     </div>
   );
 }

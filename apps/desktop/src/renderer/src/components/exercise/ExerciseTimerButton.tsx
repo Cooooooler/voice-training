@@ -1,10 +1,10 @@
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { Button } from 'antd';
 import type { ComponentProps, ReactNode } from 'react';
 
 export type ExerciseTimerButtonProps = Omit<
   ComponentProps<typeof Button>,
-  'children' | 'onClick' | 'size' | 'type'
+  'children' | 'onClick' | 'size' | 'variant'
 > & {
   timing: boolean;
   finished: boolean;
@@ -29,18 +29,16 @@ export function ExerciseTimerButton({
   display,
   onToggle,
   className,
-  style,
   ...props
 }: Readonly<ExerciseTimerButtonProps>): ReactNode {
   return (
     <Button
       {...props}
-      size="small"
-      type={timing ? 'primary' : 'default'}
+      size="sm"
+      variant={timing ? 'default' : 'outline'}
       onClick={onToggle}
       aria-pressed={timing}
-      className={cn(className)}
-      style={{ minWidth: 62, fontVariantNumeric: 'tabular-nums', ...style }}
+      className={cn('min-w-[68px] tabular-nums', className)}
     >
       {timerLabel(finished, timing, display)}
     </Button>

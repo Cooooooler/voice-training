@@ -11,7 +11,6 @@ import {
   type SpectrumPoint,
 } from '@/lib/realtime-analysis';
 import { FONT_MONO, SPECTRUM_PALETTE, useTheme } from '@/theme';
-import { Typography, theme } from 'antd';
 import { useMemo, type ReactNode } from 'react';
 
 const CHART_WIDTH = 960;
@@ -78,8 +77,7 @@ export function SpectrumPanel({
   fftSize: number;
   hz: number | null;
 }>): ReactNode {
-  const { token } = theme.useToken();
-  const { resolvedTheme: mode } = useTheme();
+  const { resolvedTheme: mode, tokens: token } = useTheme();
   const palette = SPECTRUM_PALETTE[mode];
   const curves = useMemo(
     () => buildSpectrumCurves(spectrumDb, spectrumPeakDb, sampleRate, fftSize),
@@ -251,12 +249,12 @@ export function SpectrumPanel({
           </g>
         ) : null}
       </svg>
-      <Typography.Text type="secondary">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         横轴为 0–{SPECTRUM_CHART_MAX_HZ / 1000} kHz 的 ERB 感知频率刻度，纵轴 0–
         {SPECTRUM_CHART_MAX_DB} dB 为相对刻度（幅度 dB +{' '}
         {SPECTRUM_DISPLAY_OFFSET_DB}
-        ）。浅蓝填充为峰值保持包络（缓慢衰减），红线为当前帧频谱，红点标记当前检测到的基频。
-      </Typography.Text>
+        ）。淡粉填充与雾紫曲线为峰值保持包络（缓慢衰减），深紫折线为当前帧频谱，玫红圆点标记当前检测到的基频。
+      </p>
     </div>
   );
 }

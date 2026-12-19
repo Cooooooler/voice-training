@@ -15,6 +15,8 @@ interface FakeWin {
   events: Map<string, (...args: unknown[]) => void>;
   loaded: { url?: string; file?: string; opts?: unknown };
   webContents: FakeWebContents;
+  overlayCalls: Record<string, unknown>[];
+  setTitleBarOverlay: (options: Record<string, unknown>) => void;
   close: () => void;
   show: () => void;
 }
@@ -40,6 +42,7 @@ vi.mock('electron', () => {
     events = new Map<string, (...args: unknown[]) => void>();
     loaded: { url?: string; file?: string; opts?: unknown } = {};
     webContents: FakeWebContents;
+    overlayCalls: Record<string, unknown>[] = [];
 
     static getAllWindows(): FakeWin[] {
       return h.windows;
@@ -73,6 +76,9 @@ vi.mock('electron', () => {
     }
     show(): void {}
     close(): void {}
+    setTitleBarOverlay(options: Record<string, unknown>): void {
+      this.overlayCalls.push(options);
+    }
   }
 
   return {
@@ -186,6 +192,46 @@ describe('createWindow 的进程边界', () => {
     const blocked = { preventDefault: vi.fn() };
     fire(nav, blocked, 'https://evil.example/');
     expect(blocked.preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('窗口选项：隐藏原生标题栏，非 darwin 启用浅色 overlay 与 40px 高', async () => {
+    await bootApp();
+    const win = h.windows[0];
+    expect(win.options['titleBarStyle']).toBe('hidden');
+    expect(win.options['backgroundColor']).toBe('#F4EFE6');
+    expect(win.options['title']).toBe('声音训练 · 12 周');
+    expect(win.options['autoHideMenuBar']).toBe(true);
+    expect(win.options['show']).toBe(false);
+
+    const original = Object.getOwnPropertyDescriptor(process, 'platform');
+    try {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        configurable: true,
+      });
+      h.windows.length = 0;
+      await bootApp();
+      const mac = h.windows[0];
+      expect(mac.options['titleBarStyle']).toBe('hidden');
+      expect(mac.options['titleBarOverlay']).toBeUndefined();
+      expect(mac.options['trafficLightPosition']).toEqual({ x: 14, y: 12 });
+    } finally {
+      if (original) Object.defineProperty(process, 'platform', original);
+    }
+  });
+
+  it('非 darwin 带浅色 titleBarOverlay，并在建窗后同步应用 overlay 主题', async () => {
+    await bootApp();
+    const win = h.windows[0];
+    expect(win.options['titleBarOverlay']).toEqual({
+      color: '#F8F3EA',
+      symbolColor: '#5C5449',
+      height: 40,
+    });
+    expect(win.options['trafficLightPosition']).toBeUndefined();
+    expect(win.overlayCalls).toEqual([
+      { color: '#F8F3EA', symbolColor: '#5C5449', height: 40 },
+    ]);
   });
 });
 

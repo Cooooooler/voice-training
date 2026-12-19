@@ -1,3 +1,4 @@
+import { ROUGH_STYLE } from '@/components/charts/rough';
 import {
   buildG2Theme,
   catColor,
@@ -90,6 +91,7 @@ export function buildHarmonicsSpec(
           maxWidth: 44,
           radiusTopLeft: token.borderRadiusLG,
           radiusTopRight: token.borderRadiusLG,
+          ...ROUGH_STYLE,
         },
         tooltip: {
           title: { field: 'label' },

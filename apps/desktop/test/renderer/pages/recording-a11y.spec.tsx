@@ -81,8 +81,10 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     expect(visual.style.borderRadius).toBe('6px');
     expect(screen.getByText('—')).toBeInTheDocument();
     const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
-    expect(fill?.style.width).toBe('0%');
-    expect(fill?.style.transition).toContain('width 120ms linear');
+    expect(fill?.style.width).toBe('100%');
+    expect(fill?.style.transformOrigin).toBe('left');
+    expect(fill?.style.transform).toBe('scaleX(0)');
+    expect(fill?.style.transition).toContain('transform 120ms linear');
     for (const tick of ['100', '165', '220']) {
       expect(screen.getByText(tick)).toBeInTheDocument();
     }
@@ -96,9 +98,10 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     expect(meter).toHaveAttribute('aria-valuetext', '195 Hz');
     const visual = meter.previousElementSibling as HTMLElement;
     const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
-    expect(fill?.style.width).toBe('50%');
-    expect(fill?.style.background).toBe('rgb(91, 91, 214)');
-    expect(visual.style.background).toBe('rgb(238, 236, 242)');
+    expect(fill?.style.width).toBe('100%');
+    expect(fill?.style.transform).toBe('scaleX(0.5)');
+    expect(fill?.style.background).toBe('rgb(164, 68, 42)');
+    expect(visual.style.background).toBe('rgb(239, 233, 222)');
     expect(screen.getByText('195 Hz')).toBeInTheDocument();
   });
 
@@ -111,7 +114,8 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     expect(screen.getByText('—')).toBeInTheDocument();
     const visual = meter.previousElementSibling as HTMLElement;
     const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
-    expect(fill?.style.width).toBe('0%');
+    expect(fill?.style.width).toBe('100%');
+    expect(fill?.style.transform).toBe('scaleX(0)');
   });
 
   it('有统计时显示中位数与分位帧数，并可重置统计', async () => {

@@ -1,9 +1,22 @@
-import { DeleteOutlined, LineChartOutlined } from '@ant-design/icons';
-import { ProTable, type ProColumns } from '@ant-design/pro-components';
+import { PaginationBar } from '@/components/PaginationBar';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import type { RecordingItem } from '@vt/shared';
-import { Button, Card, Typography } from 'antd';
 import dayjs from 'dayjs';
-import type { ReactNode } from 'react';
+import { LineChart, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+
+const PAGE_SIZE = 10;
 
 export interface RecordingLibraryCardProps {
   items: RecordingItem[];
@@ -22,101 +35,128 @@ export function RecordingLibraryCard({
   onAnalyze,
   onDelete,
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
-  const columns: ProColumns<RecordingItem>[] = [
-    {
-      title: '文件',
-      dataIndex: 'rel',
-      copyable: true,
-      ellipsis: true,
-    },
-    {
-      title: '时间',
-      dataIndex: 'mtime',
-      valueType: 'dateTime',
-      width: 150,
-      render: (_, it) => dayjs(it.mtime).format('YYYY-MM-DD HH:mm'),
-    },
-    {
-      title: '大小',
-      dataIndex: 'size',
-      valueType: 'digit',
-      width: 90,
-      render: (_, it) => Math.round(it.size / 1024) + ' KB',
-    },
-    {
-      key: 'listen',
-      title: '试听',
-      width: 250,
-      render: (_, it) =>
-        sources[it.rel] ? (
-          <audio
-            controls
-            preload="none"
-            src={sources[it.rel]}
-            className="h-8"
-          />
-        ) : (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            无法读取
-          </Typography.Text>
-        ),
-    },
-    {
-      key: 'analyze',
-      title: '分析',
-      width: 96,
-      render: (_, it) => (
-        <Button
-          type="text"
-          size="small"
-          icon={<LineChartOutlined />}
-          onClick={() => onAnalyze(it)}
-        >
-          分析
-        </Button>
-      ),
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      width: 96,
-      render: (_, it) => (
-        <Button
-          type="text"
-          danger
-          size="small"
-          icon={<DeleteOutlined />}
-          onClick={() => onDelete(it.rel)}
-        >
-          删除
-        </Button>
-      ),
-    },
-  ];
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageItems = items.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
+
+  let content: ReactNode;
+  if (error) {
+    content = (
+      <p className="m-0 text-[13px] text-destructive">
+        读取录音列表失败：{error}
+      </p>
+    );
+  } else if (loading && items.length === 0) {
+    content = (
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <p className="m-0 text-[13px] text-muted-foreground">读取中…</p>
+      </div>
+    );
+  } else if (items.length === 0) {
+    content = (
+      <Empty className="border-0 p-6 md:p-8">
+        <EmptyHeader>
+          <EmptyDescription className="text-[13px]">
+            还没有录音。录第一段基线会存到 recordings/W01/ 下。
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  } else {
+    content = (
+      <div className="flex flex-col gap-3">
+        <Table className="text-[13px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>文件</TableHead>
+              <TableHead>时间</TableHead>
+              <TableHead>大小</TableHead>
+              <TableHead>试听</TableHead>
+              <TableHead>分析</TableHead>
+              <TableHead>操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pageItems.map((it) => (
+              <TableRow key={it.rel}>
+                <TableCell className="max-w-[220px] truncate font-medium">
+                  {it.rel}
+                </TableCell>
+                <TableCell className="vt-num text-muted-foreground">
+                  {dayjs(it.mtime).format('YYYY-MM-DD HH:mm')}
+                </TableCell>
+                <TableCell className="vt-num text-muted-foreground">
+                  {Math.round(it.size / 1024) + ' KB'}
+                </TableCell>
+                <TableCell>
+                  {sources[it.rel] ? (
+                    <audio
+                      controls
+                      preload="none"
+                      src={sources[it.rel]}
+                      className="h-8 w-full max-w-[210px]"
+                    />
+                  ) : (
+                    <span className="text-[12px] text-muted-foreground">
+                      无法读取
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onAnalyze(it)}
+                  >
+                    <LineChart
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                      className="size-4"
+                    />
+                    分析
+                  </Button>
+                </TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => onDelete(it.rel)}
+                  >
+                    <Trash2
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                      className="size-4"
+                    />
+                    删除
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <PaginationBar
+          page={safePage}
+          pageCount={totalPages}
+          onPageChange={setPage}
+        />
+      </div>
+    );
+  }
 
   return (
-    <Card title="录音库">
-      {error ? (
-        <Typography.Text type="danger">
-          读取录音列表失败：{error}
-        </Typography.Text>
-      ) : (
-        <ProTable<RecordingItem>
-          ghost
-          rowKey="rel"
-          columns={columns}
-          dataSource={items}
-          loading={loading}
-          search={false}
-          options={false}
-          pagination={{ pageSize: 10, showSizeChanger: false }}
-          locale={{
-            emptyText: loading
-              ? '读取中…'
-              : '还没有录音。录第一段基线会存到 recordings/W01/ 下。',
-          }}
-        />
-      )}
+    <Card className="gap-4 py-5">
+      <CardHeader>
+        <CardTitle className="vt-display text-[16px]">录音库</CardTitle>
+      </CardHeader>
+      <CardContent>{content}</CardContent>
     </Card>
   );
 }

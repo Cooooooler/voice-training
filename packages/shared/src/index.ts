@@ -152,4 +152,7 @@ export interface VTApi {
       suggestedName: string,
     ): Promise<Res<{ path: string }>>;
   };
+  window: {
+    setTitleBarTheme(mode: 'light' | 'dark'): Promise<Res>;
+  };
 }

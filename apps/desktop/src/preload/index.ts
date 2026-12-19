@@ -42,6 +42,10 @@ const api: VTApi = {
         Res<{ path: string }>
       >,
   },
+  window: {
+    setTitleBarTheme: (mode) =>
+      ipcRenderer.invoke('window:titlebar-theme', mode) as Promise<Res>,
+  },
 };
 
 contextBridge.exposeInMainWorld('vt', api);

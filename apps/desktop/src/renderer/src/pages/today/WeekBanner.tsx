@@ -1,5 +1,5 @@
+import { Card, CardContent } from '@/components/ui/card';
 import type { PlanDay, PlanWeek } from '@vt/shared';
-import { Card, Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 
 export interface WeekBannerProps {
@@ -11,29 +11,21 @@ export function WeekBanner({
   day,
   week,
 }: Readonly<WeekBannerProps>): ReactNode {
-  const { token } = theme.useToken();
   return (
-    <Card
-      variant="outlined"
-      style={{ borderLeft: '3px solid ' + token.colorPrimary }}
-    >
-      <Typography.Text strong>
-        第 {day.weekIndex} 周 · {week.phase}
-      </Typography.Text>
-      <div
-        className="mt-1"
-        style={{ fontSize: 13, color: token.colorTextSecondary }}
-      >
-        {week.why}
-      </div>
-      {day.replanned ? (
-        <div
-          className="mt-1"
-          style={{ fontSize: 12, color: token.colorTextTertiary }}
-        >
-          （本日练习在你最近一次复评后按新分数重排过）
+    <Card className="border-border bg-muted/60 py-4">
+      <CardContent className="flex flex-col gap-1">
+        <div className="text-[12px] font-medium tracking-wide text-muted-foreground">
+          第 {day.weekIndex} 周 · {week.phase}
         </div>
-      ) : null}
+        <div className="text-[14px] leading-relaxed text-foreground">
+          {week.why}
+        </div>
+        {day.replanned ? (
+          <div className="text-[12px] text-muted-foreground">
+            （本日练习在你最近一次复评后按新分数重排过）
+          </div>
+        ) : null}
+      </CardContent>
     </Card>
   );
 }

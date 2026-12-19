@@ -1,76 +1,75 @@
 import { ThemeProvider, useTheme, type ThemeMode } from '@/theme/ThemeProvider';
 import { ThemeSwitcher } from '@/theme/switch/theme-switcher';
 import {
+  CAT_LIGHT,
+  COLOR_CARD,
   HEAT,
   PAGE_VARS,
-  buildAntdTheme,
+  TOKENS,
   catColor,
   type ColorMode,
 } from '@/theme/tokens';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { installVt } from '@test/support/utils';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CATS } from '@vt/core';
 import type { CatKey } from '@vt/shared';
-import { theme as antdThemeApi } from 'antd';
-import { Component, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('catColor', () => {
-  it('浅色返回课程原色，深色返回不同的提亮色', () => {
+  it('浅色返回暖调分类色，深色返回提亮的同色相分类色', () => {
     const keys = Object.keys(CATS) as CatKey[];
     const light = keys.map((key) => catColor(key, 'light'));
     const dark = keys.map((key) => catColor(key, 'dark'));
 
     expect(keys.length).toBeGreaterThan(0);
-    expect(light).toEqual(keys.map((key) => CATS[key].color));
+    expect(light).toEqual(keys.map((key) => CAT_LIGHT[key]));
     expect(dark.every((color) => /^#[0-9a-f]{6}$/i.test(color))).toBe(true);
     expect(dark.some((color, index) => color !== light[index])).toBe(true);
   });
 });
 
-describe('buildAntdTheme', () => {
-  it('浅色与深色切换 algorithm 并给出结构完整、取值不同的 token', () => {
-    const light = buildAntdTheme('light');
-    const dark = buildAntdTheme('dark');
-
-    expect(light.algorithm).toBe(antdThemeApi.defaultAlgorithm);
-    expect(dark.algorithm).toBe(antdThemeApi.darkAlgorithm);
-    expect(light.algorithm).not.toBe(dark.algorithm);
+describe('TOKENS', () => {
+  it('浅色与深色各有一套完整、取值不同的图表 token', () => {
+    const light = TOKENS.light;
+    const dark = TOKENS.dark;
 
     for (const key of [
       'colorPrimary',
-      'colorInfo',
-      'colorBgLayout',
-      'colorBgContainer',
       'colorText',
+      'colorTextSecondary',
+      'colorTextTertiary',
+      'colorBorder',
+      'colorBorderSecondary',
+      'colorBgContainer',
     ] as const) {
-      const lightValue = light.token?.[key];
-      const darkValue = dark.token?.[key];
-      expect(typeof lightValue).toBe('string');
-      expect(typeof darkValue).toBe('string');
-      expect(lightValue).not.toBe('');
-      expect(darkValue).not.toBe('');
-      expect(lightValue).not.toBe(darkValue);
+      expect(typeof light[key]).toBe('string');
+      expect(typeof dark[key]).toBe('string');
+      expect(light[key]).not.toBe('');
+      expect(light[key]).not.toBe(dark[key]);
     }
 
+    expect(light.fontFamily).toBe(dark.fontFamily);
     for (const key of [
-      'borderRadius',
-      'borderRadiusLG',
       'fontSize',
-      'controlHeight',
+      'fontSizeSM',
+      'fontSizeLG',
+      'fontSizeHeading2',
+      'fontSizeHeading4',
+      'fontSizeHeading5',
+      'borderRadiusLG',
+      'paddingSM',
     ] as const) {
-      expect(typeof light.token?.[key]).toBe('number');
-      expect(typeof dark.token?.[key]).toBe('number');
+      expect(typeof light[key]).toBe('number');
+      expect(typeof dark[key]).toBe('number');
     }
 
-    expect(light.token?.colorBgLayout).toBe(PAGE_VARS.light['--vt-page-bg']);
-    expect(dark.token?.colorBgLayout).toBe(PAGE_VARS.dark['--vt-page-bg']);
-
-    expect(light.components?.Segmented?.itemSelectedBg).toBeTruthy();
-    expect(dark.components?.Segmented?.itemSelectedBg).toBeTruthy();
-    expect(light.components?.Segmented?.itemSelectedBg).not.toBe(
-      dark.components?.Segmented?.itemSelectedBg,
-    );
+    expect(light.colorText).toBe(COLOR_CARD.light.ink);
+    expect(dark.colorText).toBe(COLOR_CARD.dark.ink);
+    expect(dark.colorPrimary).toBe(COLOR_CARD.dark.ember);
+    expect(light.fontFamily).toContain('Maple Mono CN');
+    expect(dark.fontFamily).toContain('Maple Mono CN');
   });
 });
 
@@ -117,12 +116,13 @@ describe('ThemeProvider 集成', () => {
   let latestSetMode: ((mode: ThemeMode) => void) | null = null;
 
   function Probe(): ReactNode {
-    const { mode, resolvedTheme, setMode } = useTheme();
+    const { mode, resolvedTheme, setMode, tokens } = useTheme();
     latestSetMode = setMode;
     return (
       <div>
         <span data-testid="mode">{mode}</span>
         <span data-testid="resolved">{resolvedTheme}</span>
+        <span data-testid="primary">{tokens.colorPrimary}</span>
       </div>
     );
   }
@@ -138,6 +138,7 @@ describe('ThemeProvider 集成', () => {
   function resetRootElement(): void {
     const root = document.documentElement;
     root.classList.remove('dark');
+    delete root.dataset.theme;
     for (const mode of ['light', 'dark'] as const) {
       for (const key of Object.keys(PAGE_VARS[mode])) {
         root.style.removeProperty(key);
@@ -181,24 +182,6 @@ describe('ThemeProvider 集成', () => {
     );
   }
 
-  class ErrorBoundary extends Component<
-    { children: ReactNode },
-    { message: string | null }
-  > {
-    override state = { message: null as string | null };
-
-    static getDerivedStateFromError(error: Error): { message: string } {
-      return { message: error.message };
-    }
-
-    override render(): ReactNode {
-      if (this.state.message) {
-        return <span data-testid="theme-error">{this.state.message}</span>;
-      }
-      return this.props.children;
-    }
-  }
-
   beforeEach(() => {
     localStorage.clear();
     resetRootElement();
@@ -213,229 +196,197 @@ describe('ThemeProvider 集成', () => {
     localStorage.clear();
     latestSetMode = null;
     darkListeners.clear();
+    Reflect.deleteProperty(window, 'vt');
     resetRootElement();
     vi.restoreAllMocks();
   });
 
+  it('默认跟随系统：系统浅色时解析为 light 并把变量铺到根元素', () => {
+    renderProvider();
+    expect(readMode()).toBe('system');
+    expect(readResolved()).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    for (const [key, value] of Object.entries(PAGE_VARS.light)) {
+      expect(document.documentElement.style.getPropertyValue(key)).toBe(value);
+    }
+    expect(screen.getByTestId('primary').textContent).toBe(
+      TOKENS.light.colorPrimary,
+    );
+  });
+
   it.each(['light', 'dark'] as const)(
-    '读取 localStorage 裸值 %s 并同步 html 类与 --vt-* 变量',
+    'localStorage 里的 %s 裸值被直接读取为对应主题',
     (mode) => {
       localStorage.setItem('vt.theme', mode);
       renderProvider();
 
       expect(readMode()).toBe(mode);
       expect(readResolved()).toBe(mode);
-      const root = document.documentElement;
-      expect(root.classList.contains('dark')).toBe(mode === 'dark');
+      expect(document.documentElement.classList.contains('dark')).toBe(
+        mode === 'dark',
+      );
       for (const [key, value] of Object.entries(PAGE_VARS[mode])) {
-        expect(root.style.getPropertyValue(key)).toBe(value);
+        expect(document.documentElement.style.getPropertyValue(key)).toBe(
+          value,
+        );
       }
+      expect(screen.getByTestId('primary').textContent).toBe(
+        TOKENS[mode].colorPrimary,
+      );
     },
   );
 
-  it('兼容被 JSON 引号包过的历史值', () => {
+  it('兼容被 JSON 引号包过的历史值，非法值回退跟随系统', () => {
     localStorage.setItem('vt.theme', '"dark"');
     const first = renderProvider();
-    expect(readMode()).toBe('dark');
     expect(readResolved()).toBe('dark');
-    expect(document.documentElement).toHaveClass('dark');
-
     first.unmount();
-    localStorage.clear();
-    localStorage.setItem('vt.theme', ' "light" ');
-    renderProvider();
-    expect(readMode()).toBe('light');
-    expect(readResolved()).toBe('light');
-    expect(document.documentElement).not.toHaveClass('dark');
-  });
 
-  it('非法值回退 system，非法状态写回 system 自愈', async () => {
     localStorage.setItem('vt.theme', 'neon');
     renderProvider();
-
     expect(readMode()).toBe('system');
     expect(readResolved()).toBe('light');
+  });
 
-    await act(async () => {
+  it('setMode 写入 localStorage 并同步根元素类名与变量', () => {
+    renderProvider();
+    expect.assert(latestSetMode);
+
+    act(() => {
+      latestSetMode?.('dark');
+    });
+
+    expect(localStorage.getItem('vt.theme')).toBe('dark');
+    expect(readResolved()).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    for (const [key, value] of Object.entries(PAGE_VARS.dark)) {
+      expect(document.documentElement.style.getPropertyValue(key)).toBe(value);
+    }
+  });
+
+  it('system 模式订阅 prefers-color-scheme 并随系统变化切换', () => {
+    renderProvider();
+    expect(darkListeners.size).toBe(1);
+
+    act(() => {
+      systemDark = true;
+      for (const listener of darkListeners) listener();
+    });
+    expect(readResolved()).toBe('dark');
+
+    act(() => {
+      systemDark = false;
+      for (const listener of darkListeners) listener();
+    });
+    expect(readResolved()).toBe('light');
+  });
+
+  it('显式 light/dark 不订阅系统变化', () => {
+    localStorage.setItem('vt.theme', 'dark');
+    renderProvider();
+    expect(darkListeners.size).toBe(0);
+    expect(readResolved()).toBe('dark');
+  });
+
+  it('setMode 传入非法值时回退 system', () => {
+    renderProvider();
+    expect.assert(latestSetMode);
+
+    act(() => {
       latestSetMode?.('neon' as ThemeMode);
     });
 
     expect(readMode()).toBe('system');
     expect(readResolved()).toBe('light');
-    expect(localStorage.getItem('vt.theme')).toBe('system');
   });
 
-  it('system 模式下 matchMedia 变化会切换 resolvedTheme 与 html 类', async () => {
-    localStorage.setItem('vt.theme', 'system');
-    renderProvider();
-
-    expect(readMode()).toBe('system');
-    expect(readResolved()).toBe('light');
-    expect(darkListeners.size).toBe(1);
-    expect(document.documentElement).not.toHaveClass('dark');
-
-    await act(async () => {
-      systemDark = true;
-      for (const listener of [...darkListeners]) listener();
+  it('matchMedia 不可用时 system 模式回退为浅色且不抛错', () => {
+    const original = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: undefined,
     });
-    expect(readResolved()).toBe('dark');
-    expect(document.documentElement).toHaveClass('dark');
-    expect(
-      document.documentElement.style.getPropertyValue('--vt-page-bg'),
-    ).toBe(PAGE_VARS.dark['--vt-page-bg']);
-
-    await act(async () => {
-      systemDark = false;
-      for (const listener of [...darkListeners]) listener();
-    });
-    expect(readResolved()).toBe('light');
-    expect(document.documentElement).not.toHaveClass('dark');
-    expect(
-      document.documentElement.style.getPropertyValue('--vt-page-bg'),
-    ).toBe(PAGE_VARS.light['--vt-page-bg']);
-  });
-
-  it('setMode 切换明暗/system 并写回 localStorage', async () => {
-    localStorage.setItem('vt.theme', 'light');
-    renderProvider();
-
-    await act(async () => {
-      latestSetMode?.('dark');
-    });
-    expect(readMode()).toBe('dark');
-    expect(readResolved()).toBe('dark');
-    expect(localStorage.getItem('vt.theme')).toBe('dark');
-    expect(document.documentElement).toHaveClass('dark');
-
-    await act(async () => {
-      latestSetMode?.('system');
-    });
-    expect(readMode()).toBe('system');
-    expect(readResolved()).toBe('light');
-    expect(localStorage.getItem('vt.theme')).toBe('system');
-    expect(document.documentElement).not.toHaveClass('dark');
+    try {
+      renderProvider();
+      expect(readMode()).toBe('system');
+      expect(readResolved()).toBe('light');
+      act(() => {
+        latestSetMode?.('dark');
+      });
+      expect(readResolved()).toBe('dark');
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: original,
+      });
+    }
   });
 
   it('useTheme 在 Provider 外使用时抛错', () => {
-    const errorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-    render(
-      <ErrorBoundary>
-        <Probe />
-      </ErrorBoundary>,
-    );
-
-    expect(screen.getByTestId('theme-error')).toHaveTextContent(
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<Probe />)).toThrow(
       'useTheme 必须在 <ThemeProvider> 内使用',
     );
-    errorSpy.mockRestore();
+    spy.mockRestore();
+  });
+
+  it('启动渲染时把解析后的明暗同步给原生标题栏 overlay', () => {
+    localStorage.setItem('vt.theme', 'dark');
+    const api = installVt();
+
+    renderProvider();
+
+    expect(api.window.setTitleBarTheme).toHaveBeenCalledWith('dark');
+  });
+
+  it('切换主题时以新的 resolvedTheme 调用 setTitleBarTheme', () => {
+    const api = installVt();
+    renderProvider();
+    expect(api.window.setTitleBarTheme).toHaveBeenLastCalledWith('light');
+    expect.assert(latestSetMode);
+
+    act(() => {
+      latestSetMode?.('dark');
+    });
+
+    expect(api.window.setTitleBarTheme).toHaveBeenLastCalledWith('dark');
+    act(() => {
+      latestSetMode?.('light');
+    });
+    expect(api.window.setTitleBarTheme).toHaveBeenLastCalledWith('light');
+  });
+
+  it('没有 window.vt 时主题渲染与切换不抛错', () => {
+    Reflect.deleteProperty(window, 'vt');
+    renderProvider();
+
+    expect(() => {
+      act(() => {
+        latestSetMode?.('dark');
+      });
+    }).not.toThrow();
+    expect(readResolved()).toBe('dark');
   });
 });
 
-describe('ThemeSwitcher 交互', () => {
-  function Probe(): ReactNode {
-    const { mode, resolvedTheme } = useTheme();
-    return (
-      <div>
-        <span data-testid="mode">{mode}</span>
-        <span data-testid="resolved">{resolvedTheme}</span>
-        <ThemeSwitcher />
-      </div>
-    );
-  }
-
-  function renderSwitcher(): ReturnType<typeof render> {
-    return render(
+describe('ThemeSwitcher', () => {
+  it('点击开关打开主题菜单并切换为深色', async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    render(
       <ThemeProvider>
-        <Probe />
+        <ThemeSwitcher />
       </ThemeProvider>,
     );
-  }
-
-  function resetRootElement(): void {
-    const root = document.documentElement;
-    root.classList.remove('dark');
-    for (const mode of ['light', 'dark'] as const) {
-      for (const key of Object.keys(PAGE_VARS[mode])) {
-        root.style.removeProperty(key);
-      }
-    }
-  }
-
-  beforeEach(() => {
-    localStorage.clear();
-    resetRootElement();
-  });
-
-  afterEach(() => {
-    cleanup();
-    localStorage.clear();
-    resetRootElement();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('点击按钮打开下拉并展示三种主题选项', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('vt.theme', 'light');
-    renderSwitcher();
 
     await user.click(screen.getByRole('button', { name: '切换主题' }));
+    await user.click(
+      await screen.findByRole('menuitemradio', { name: /深色/ }),
+    );
 
-    expect(await screen.findByText('浅色')).toBeInTheDocument();
-    expect(screen.getByText('深色')).toBeInTheDocument();
-    expect(screen.getByText('跟随系统')).toBeInTheDocument();
-  });
-
-  it('选择「深色」会调用 setMode 并切换为深色主题', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('vt.theme', 'light');
-    renderSwitcher();
-    expect(screen.getByTestId('mode')).toHaveTextContent('light');
-
-    await user.click(screen.getByRole('button', { name: '切换主题' }));
-    await user.click(await screen.findByText('深色'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('mode')).toHaveTextContent('dark');
-    });
-    expect(screen.getByTestId('resolved')).toHaveTextContent('dark');
     expect(localStorage.getItem('vt.theme')).toBe('dark');
-    expect(document.documentElement).toHaveClass('dark');
-  });
-
-  it('选择「浅色」会从深色切回浅色', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('vt.theme', 'dark');
-    renderSwitcher();
-    expect(screen.getByTestId('mode')).toHaveTextContent('dark');
-
-    await user.click(screen.getByRole('button', { name: '切换主题' }));
-    await user.click(await screen.findByText('浅色'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('mode')).toHaveTextContent('light');
-    });
-    expect(screen.getByTestId('resolved')).toHaveTextContent('light');
-    expect(localStorage.getItem('vt.theme')).toBe('light');
-    expect(document.documentElement).not.toHaveClass('dark');
-  });
-
-  it('选择「跟随系统」会切到 system 并按系统明暗解析', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('vt.theme', 'dark');
-    renderSwitcher();
-    expect(screen.getByTestId('resolved')).toHaveTextContent('dark');
-
-    await user.click(screen.getByRole('button', { name: '切换主题' }));
-    await user.click(await screen.findByText('跟随系统'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('mode')).toHaveTextContent('system');
-    });
-    expect(screen.getByTestId('resolved')).toHaveTextContent('light');
-    expect(localStorage.getItem('vt.theme')).toBe('system');
-    expect(document.documentElement).not.toHaveClass('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 });

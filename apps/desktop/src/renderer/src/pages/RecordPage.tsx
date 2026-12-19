@@ -1,22 +1,24 @@
+import { Button } from '@/components/ui/button';
+import { confirmDialog } from '@/components/ui/confirm';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { SpringStagger } from '@/components/ui/SpringMotion';
 import { vtStore } from '@/lib/store';
-import { FolderOpenOutlined } from '@ant-design/icons';
-import { PageContainer } from '@ant-design/pro-components';
 import { useStore } from '@tanstack/react-store';
 import { pad2, todayISO, weekIndexForDate } from '@vt/core';
 import type { RecordingItem } from '@vt/shared';
 import { useMemoizedFn, useRequest, useUnmount } from 'ahooks';
-import { App, Button } from 'antd';
+import { FolderOpen } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { AudioAnalysisDrawer } from '../components/AudioAnalysisDrawer';
 import { usePitchMeter } from '../hooks/usePitchMeter';
 import { useRecorder } from '../hooks/useRecorder';
 import { loadRecordingSources } from '../lib/recordings';
+import { stamp } from './record/helpers';
 import { RecorderCard } from './record/RecorderCard';
 import { RecordingLibraryCard } from './record/RecordingLibraryCard';
-import { stamp } from './record/helpers';
 
 export default function RecordPage(): ReactNode {
-  const { message, modal } = App.useApp();
   const plan = useStore(vtStore, (s) => s.plan);
   const meter = usePitchMeter();
 
@@ -68,7 +70,7 @@ export default function RecordPage(): ReactNode {
 
   const upload = useMemoizedFn(async (blob: Blob): Promise<void> => {
     if (!blob.size) {
-      message.warning('没录到声音');
+      toast.warning('没录到声音');
       return;
     }
     const week = 'W' + pad2(weekIndexForDate(plan, todayISO()));
@@ -77,15 +79,13 @@ export default function RecordPage(): ReactNode {
       const data = new Uint8Array(await blob.arrayBuffer());
       const res = await window.vt.rec.save({ week, name, data });
       if (!res.ok) {
-        message.error('上传失败：' + res.error);
+        toast.error('上传失败：' + res.error);
         return;
       }
-      message.success('已保存到 recordings/' + res.rel);
+      toast.success('已保存到 recordings/' + res.rel);
       await refreshAsync().catch(() => undefined);
     } catch (e) {
-      message.error(
-        '上传失败：' + (e instanceof Error ? e.message : String(e)),
-      );
+      toast.error('上传失败：' + (e instanceof Error ? e.message : String(e)));
     }
   });
 
@@ -96,7 +96,7 @@ export default function RecordPage(): ReactNode {
     try {
       stream = await meter.ensureMic();
     } catch (e) {
-      message.error(
+      toast.error(
         '拿不到麦克风：' + (e instanceof Error ? e.message : String(e)),
       );
       return;
@@ -107,26 +107,26 @@ export default function RecordPage(): ReactNode {
     try {
       recorder.start(stream);
     } catch (e) {
-      message.error(
+      toast.error(
         '开始录音失败：' + (e instanceof Error ? e.message : String(e)),
       );
     }
   });
 
   const onDelete = useMemoizedFn((rel: string): void => {
-    modal.confirm({
+    confirmDialog({
       title: '删除录音',
-      content: '删除 ' + rel + ' ？',
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: async () => {
+      description: '删除 ' + rel + ' ？',
+      confirmLabel: '删除',
+      cancelLabel: '取消',
+      destructive: true,
+      onConfirm: async () => {
         const res = await window.vt.rec.remove(rel);
         if (!res.ok) {
-          message.error('删除失败：' + res.error);
+          toast.error('删除失败：' + res.error);
           return;
         }
-        message.success('已删除 ' + rel);
+        toast.success('已删除 ' + rel);
         await refreshAsync().catch(() => undefined);
       },
     });
@@ -134,24 +134,27 @@ export default function RecordPage(): ReactNode {
 
   const openRecFolder = useMemoizedFn(async (): Promise<void> => {
     const res = await window.vt.rec.openFolder();
-    if (res.ok) message.success('已打开 ' + res.dir);
-    else message.error('打开失败：' + res.error);
+    if (res.ok) toast.success('已打开 ' + res.dir);
+    else toast.error('打开失败：' + res.error);
   });
 
   return (
-    <PageContainer
-      title="录音"
-      subTitle="本地录音 · 不上传任何服务器"
-      extra={
-        <Button
-          icon={<FolderOpenOutlined />}
-          onClick={() => void openRecFolder()}
-        >
-          在资源管理器打开 recordings
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-[14px]">
+    <>
+      <PageHeader
+        title="录音"
+        subTitle="本地录音 · 不上传任何服务器"
+        extra={
+          <Button variant="outline" onClick={() => void openRecFolder()}>
+            <FolderOpen
+              data-icon="inline-start"
+              aria-hidden="true"
+              className="size-4"
+            />
+            在资源管理器打开 recordings
+          </Button>
+        }
+      />
+      <SpringStagger className="flex flex-col gap-4">
         <RecorderCard
           kind={kind}
           onKindChange={setKind}
@@ -178,7 +181,7 @@ export default function RecordPage(): ReactNode {
           sourceUrl={analyzing ? (sources[analyzing.rel] ?? null) : null}
           onClose={() => setAnalyzing(null)}
         />
-      </div>
-    </PageContainer>
+      </SpringStagger>
+    </>
   );
 }

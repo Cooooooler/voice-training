@@ -2,8 +2,8 @@ import ExerciseCard from '@/components/ExerciseCard';
 import { toggleItem } from '@/lib/store';
 import { EX_BY_ID, isDone } from '@vt/core';
 import type { PlanDay, VTState } from '@vt/shared';
-import { App } from 'antd';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 
 export interface DayExercisesProps {
   state: VTState;
@@ -18,7 +18,6 @@ export function DayExercises({
   timingId,
   onToggleTimer,
 }: Readonly<DayExercisesProps>): ReactNode {
-  const { message } = App.useApp();
   return (
     <>
       {day.items.map((it) => {
@@ -35,7 +34,7 @@ export function DayExercises({
             onTimerToggle={() => onToggleTimer(it.id)}
             onTimerFinish={() => {
               toggleItem(day.date, it.id, true);
-              message.success('这一项时间到，自动打了勾');
+              toast.success('这一项时间到，自动打了勾');
             }}
           />
         );
