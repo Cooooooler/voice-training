@@ -23,7 +23,7 @@ export type SketchShape = 'rect' | 'line' | 'ellipse' | 'check' | 'scribble';
 function hashSeed(input: string): number {
   let hash = 2166136261;
   for (let i = 0; i < input.length; i++) {
-    hash = Math.imul(hash ^ input.charCodeAt(i), 16777619);
+    hash = Math.imul(hash ^ (input.codePointAt(i) as number), 16777619);
   }
   return ((hash >>> 0) % 100003) + 1;
 }
@@ -208,9 +208,10 @@ export function splitWidthClass(className: string): {
   host: string;
   field: string;
 } {
-  const width = className.match(
-    /(?:^|\s)((?:min-|max-)?w-(?:\[[^\]]+\]|[0-9.]+|full|auto))/,
-  );
+  const width =
+    /(?:^|\s)((?:min-|max-)?w-(?:\[[^\]]+\]|[0-9.]+|full|auto))/.exec(
+      className,
+    );
   if (!width) return { host: '', field: className };
   const token = width[1];
   const rest = className.replace(token, '').replace(/\s+/g, ' ').trim();
