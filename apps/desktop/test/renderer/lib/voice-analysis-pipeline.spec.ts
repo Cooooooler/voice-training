@@ -265,6 +265,14 @@ function makeEngine(overrides: Partial<FakeConfig> = {}): Harness {
 }
 
 describe('analysis engine', () => {
+  function expectSpectrogramRows(rows: number[][], frameCount: number): void {
+    expect(rows).toHaveLength(frameCount);
+    for (const row of rows) {
+      expect(row).toHaveLength(72);
+      expect(row.every((value) => value >= 0 && value <= 1)).toBe(true);
+    }
+  }
+
   it('对浊音 PCM 汇总谐波、音高、音量与频谱', () => {
     const { engine } = makeEngine();
     const pcm = new Float32Array(FRAME_SIZE + 4800);
@@ -290,6 +298,13 @@ describe('analysis engine', () => {
     expect(result.volume?.peakDb).toBeCloseTo(toDecibels(0.2), 6);
     expect(result.spectrum.freqsHz).toHaveLength(128);
     expect(result.spectrum.magnitudeDb).toHaveLength(128);
+    expect(result.pitchHistory).toHaveLength(result.frameCount);
+    expect(result.pitchHistory).toEqual(Array(6).fill(200));
+    expect(result.rmsHistory).toHaveLength(result.frameCount);
+    for (const rmsDb of result.rmsHistory) {
+      expect(rmsDb).toBeCloseTo(toDecibels(0.2), 6);
+    }
+    expectSpectrogramRows(result.spectrogram, result.frameCount);
     expect(result.spectralShape).toEqual({
       centroidHz: 0.25 * 24000,
       rolloffHz: 0.5,
@@ -309,6 +324,9 @@ describe('analysis engine', () => {
     expect(result.pitch).toBeNull();
     expect(result.volume).toBeNull();
     expect(result.spectrum).toEqual({ freqsHz: [], magnitudeDb: [] });
+    expect(result.pitchHistory).toEqual([null]);
+    expect(result.rmsHistory).toEqual([null]);
+    expectSpectrogramRows(result.spectrogram, 1);
     expect(result.spectralShape).toEqual({
       centroidHz: null,
       rolloffHz: null,
@@ -327,6 +345,9 @@ describe('analysis engine', () => {
     expect(result.pitch).toBeNull();
     expect(result.harmonics).toBeNull();
     expect(result.volume?.rmsDbMedian).toBeCloseTo(toDecibels(0.2), 6);
+    expect(result.pitchHistory).toEqual([null]);
+    expect(result.rmsHistory).toHaveLength(1);
+    expectSpectrogramRows(result.spectrogram, 1);
   });
 
   it('置信度不足的帧不计入浊音', () => {
@@ -357,6 +378,10 @@ describe('analysis engine', () => {
       count: 1,
     });
     expect(result.spectrum.freqsHz).toHaveLength(128);
+    expect(result.pitchHistory).toEqual([200]);
+    expect(result.rmsHistory).toHaveLength(1);
+    expect(result.rmsHistory[0]).toBeCloseTo(toDecibels(0.1), 6);
+    expectSpectrogramRows(result.spectrogram, 1);
   });
 
   it('每帧用完即释放 essentia 向量与谱对象', () => {

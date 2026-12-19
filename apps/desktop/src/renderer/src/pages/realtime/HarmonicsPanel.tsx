@@ -1,4 +1,3 @@
-import { formatSignedDb } from '@/components/harmonics/spec';
 import { Metric } from '@/components/ui/Metric';
 import { Section } from '@/components/ui/Section';
 import {
@@ -101,6 +100,12 @@ const QUAD_LABELS = [
 
 const VALUE_PLACEHOLDER = '—';
 
+function formatSignedDb(value: number | null, unit = 'dB'): string {
+  if (value === null) return '—';
+  const sign = value > 0 ? '+' : '';
+  return sign + value.toFixed(1) + ' ' + unit;
+}
+
 interface SvgPoint {
   readonly x: number;
   readonly y: number;
@@ -201,7 +206,8 @@ function bannerLabel(quadrant: VoiceQuadrant | null): string {
 
 export function HarmonicsPanel({
   summary,
-}: Readonly<{ summary: HarmonicsSummary | null }>): ReactNode {
+  note,
+}: Readonly<{ summary: HarmonicsSummary | null; note?: string }>): ReactNode {
   const { resolvedTheme: mode, tokens: token } = useTheme();
   const palette = HARMONICS_PALETTE[mode];
   const values = summary?.harmonicsDb ?? [];
@@ -624,9 +630,13 @@ export function HarmonicsPanel({
         </Section.Content>
       </Section.Root>
       <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
-        柱图为 0–{LEVEL_SPAN_DB} 相对电平（{HARMONIC_MIN_DB} 至{' '}
-        {HARMONIC_MAX_DB}{' '}
-        dB）；显示最近一次检测到的浊音帧结果，保留到下一次检测更新；象限与摘要均为启发式参考，仅供训练对比，不构成医学诊断。
+        {note ?? (
+          <>
+            柱图为 0–{LEVEL_SPAN_DB} 相对电平（{HARMONIC_MIN_DB} 至{' '}
+            {HARMONIC_MAX_DB}{' '}
+            dB）；显示最近一次检测到的浊音帧结果，保留到下一次检测更新；象限与摘要均为启发式参考，仅供训练对比，不构成医学诊断。
+          </>
+        )}
       </p>
     </div>
   );

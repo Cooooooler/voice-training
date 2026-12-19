@@ -60,7 +60,6 @@ const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
 const PLOT_HEIGHT = PLOT_BOTTOM - PLOT_TOP;
 const TRACE_RIGHT = CHART_WIDTH - 64;
 const TRACE_WIDTH = TRACE_RIGHT - PLOT_LEFT;
-const LAST_INDEX = PITCH_HISTORY_POINTS - 1;
 export const PITCH_PLOT_INSETS: ChartPlotInsets = {
   left: PLOT_LEFT,
   right: CHART_WIDTH - PLOT_RIGHT,
@@ -69,7 +68,6 @@ export const PITCH_PLOT_INSETS: ChartPlotInsets = {
 };
 /** 轨迹只占坐标区前 838/894，给右侧音区标签留出空间（与旧 SVG 版一致） */
 export const PITCH_TRACE_RATIO = TRACE_WIDTH / PLOT_WIDTH;
-const ZONE_LABEL_X = ((PLOT_RIGHT - 10 - PLOT_LEFT) / PLOT_WIDTH) * LAST_INDEX;
 const HZ_SPAN = PITCH_CHART_MAX_HZ - PITCH_CHART_MIN_HZ;
 const ZONE_LABEL_INSET_HZ = (4 / PLOT_HEIGHT) * HZ_SPAN;
 const MARKER_STRIDE = 3;
@@ -93,9 +91,12 @@ export function buildPitchSpec(
   history: readonly (number | null)[],
   mode: ColorMode,
   token: PitchChartToken,
+  points: number = PITCH_HISTORY_POINTS,
 ): G2Spec {
   const palette = PITCH_PALETTE[mode];
-  const segments = pitchSegments(history.slice(-PITCH_HISTORY_POINTS));
+  const lastIndex = points - 1;
+  const zoneLabelX = ((PLOT_RIGHT - 10 - PLOT_LEFT) / PLOT_WIDTH) * lastIndex;
+  const segments = pitchSegments(history.slice(-points));
   const lineData: PitchLinePoint[] = [];
   const markerData: PitchMarker[] = [];
   segments.forEach((segment, segmentIndex) => {
@@ -114,13 +115,13 @@ export function buildPitchSpec(
   });
   const zones: PitchZoneDatum[] = PITCH_ZONES.map((zone) => ({
     x: 0,
-    x1: LAST_INDEX,
+    x1: lastIndex,
     y: zone.minHz,
     y1: zone.maxHz,
     fill: palette[zone.key],
   }));
   const zoneLabels: PitchZoneLabel[] = PITCH_ZONES.map((zone) => ({
-    x: ZONE_LABEL_X,
+    x: zoneLabelX,
     y: zone.maxHz - ZONE_LABEL_INSET_HZ,
     text: zone.label,
   }));
@@ -128,7 +129,7 @@ export function buildPitchSpec(
     segments.length === 0
       ? [
           {
-            x: LAST_INDEX / 2,
+            x: lastIndex / 2,
             y: (PITCH_CHART_MIN_HZ + PITCH_CHART_MAX_HZ) / 2,
             text: PITCH_EMPTY_TEXT,
           },
@@ -136,7 +137,7 @@ export function buildPitchSpec(
       : [];
   const traceXScale = {
     type: 'linear' as const,
-    domain: [0, LAST_INDEX],
+    domain: [0, lastIndex],
     range: [0, PITCH_TRACE_RATIO],
     independent: true,
     nice: false,
@@ -171,7 +172,7 @@ export function buildPitchSpec(
       },
     },
     scale: {
-      x: { type: 'linear', domain: [0, LAST_INDEX], nice: false },
+      x: { type: 'linear', domain: [0, lastIndex], nice: false },
       y: {
         type: 'linear',
         domain: [PITCH_CHART_MIN_HZ, PITCH_CHART_MAX_HZ],

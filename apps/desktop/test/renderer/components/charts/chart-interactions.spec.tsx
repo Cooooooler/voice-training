@@ -226,13 +226,15 @@ describe('enableRoughStyles', () => {
       attributes: { roughness: 1.7 },
       parsedStyle: {},
     });
-    const bare = fakeNode({});
+    const bare = fakeNode({} as unknown as NodeInit);
     const styled = fakeNode({
       constructor: { PARSED_STYLE_LIST: list },
       attributes: { bowing: 2 },
       parsedStyle: {},
     });
-    const root = fakeNode({ children: [axis, bare, styled] });
+    const root = fakeNode({
+      children: [axis, bare, styled],
+    } as unknown as NodeInit);
     enableRoughStyles(fakeChart({ document: { documentElement: root } }));
     for (const key of ROUGH_STYLE_KEYS) {
       expect(list.has(key)).toBe(true);

@@ -47,16 +47,17 @@ const VOLUME_LEVEL_TICKS = Array.from(
   { length: 10 },
   (_, index) => VOLUME_CHART_MIN_DB + index * 10,
 );
-const EMPTY_INDEX = (VOLUME_HISTORY_POINTS - 1) / 2;
 const EMPTY_LEVEL = (VOLUME_CHART_MIN_DB + VOLUME_CHART_MAX_DB) / 2;
 
 export function buildVolumeSpec(
   history: readonly (number | null)[],
   mode: ColorMode,
   token: ThemeTokens | VolumeChartToken,
+  points: number = VOLUME_HISTORY_POINTS,
 ): G2Spec {
   const palette = VOLUME_PALETTE[mode];
-  const segments = volumeSegments(history.slice(-VOLUME_HISTORY_POINTS));
+  const emptyIndex = (points - 1) / 2;
+  const segments = volumeSegments(history.slice(-points));
   const lineData: VolumeLinePoint[] = [];
   const pointData: VolumePoint[] = [];
   segments.forEach((segment, segmentIndex) => {
@@ -80,7 +81,7 @@ export function buildVolumeSpec(
     segments.length === 0
       ? [
           {
-            index: EMPTY_INDEX,
+            index: emptyIndex,
             level: EMPTY_LEVEL,
             text: VOLUME_EMPTY_TEXT,
           },
@@ -123,7 +124,7 @@ export function buildVolumeSpec(
     scale: {
       x: {
         type: 'linear',
-        domain: [0, VOLUME_HISTORY_POINTS - 1],
+        domain: [0, points - 1],
         nice: false,
       },
       y: {

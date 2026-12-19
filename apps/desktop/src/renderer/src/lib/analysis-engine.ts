@@ -11,6 +11,7 @@ import {
   MIN_VOICED_RMS,
   PEAK_MAGNITUDE_FLOOR,
 } from '@/lib/audio-analysis-config';
+import { downsampleSpectrogramRow } from '@/lib/realtime-analysis';
 import {
   HARMONIC_COUNT,
   matchHarmonicLevels,
@@ -48,6 +49,7 @@ interface VoicedFrame {
 interface FrameMeasurement {
   rmsDb: number | null;
   voiced: VoicedFrame | null;
+  spectrumDb: number[];
 }
 
 function maxAbs(pcm: Float32Array): number {
@@ -170,6 +172,9 @@ function measureFrame(
         maxBin,
         powerSum,
       ),
+      spectrumDb: Array.from(e.vectorToArray(spec), (magnitude) =>
+        toDecibels(magnitude),
+      ),
     };
   } finally {
     spec.delete();
@@ -268,6 +273,9 @@ export function analyzePcm(
   const centroids: number[] = [];
   const rolloffs: number[] = [];
   const flatnesses: number[] = [];
+  const pitchHistory: (number | null)[] = [];
+  const rmsHistory: (number | null)[] = [];
+  const spectrogram: number[][] = [];
   const frameStarts = frameStartsFor(pcm.length, hop);
 
   for (const start of frameStarts) {
@@ -283,8 +291,16 @@ export function analyzePcm(
       powerSum,
     );
     if (measured.rmsDb !== null) rmsDbs.push(measured.rmsDb);
+    rmsHistory.push(measured.rmsDb);
+    spectrogram.push(
+      downsampleSpectrogramRow(measured.spectrumDb, sampleRate, FRAME_SIZE),
+    );
     const voiced = measured.voiced;
-    if (voiced === null) continue;
+    if (voiced === null) {
+      pitchHistory.push(null);
+      continue;
+    }
+    pitchHistory.push(voiced.pitchHz);
     pitches.push(voiced.pitchHz);
     harmonicFrames.push({
       harmonicsDb: voiced.harmonicsDb,
@@ -307,5 +323,8 @@ export function analyzePcm(
     volume: summarizeVolume(rmsDbs, maxAbs(pcm)),
     spectrum: buildSpectrumSeries(powerSum, pitches.length, maxBin, sampleRate),
     spectralShape: summarizeSpectralShape(centroids, rolloffs, flatnesses),
+    pitchHistory,
+    rmsHistory,
+    spectrogram,
   };
 }

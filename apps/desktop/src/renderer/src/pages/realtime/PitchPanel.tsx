@@ -14,15 +14,24 @@ import { useId, useMemo, type ReactNode } from 'react';
 export function PitchPanel({
   hz,
   pitchHistory,
+  historyPoints = PITCH_HISTORY_POINTS,
+  hzLabel = '当前基频',
+  description,
+  caption,
 }: Readonly<{
   hz: number | null;
   pitchHistory: readonly (number | null)[];
+  historyPoints?: number;
+  hzLabel?: string;
+  description?: string;
+  caption?: string;
 }>): ReactNode {
   const { resolvedTheme: mode, tokens: token } = useTheme();
   const descriptionId = useId();
+  const points = Math.max(2, Math.floor(historyPoints));
   const spec = useMemo(
-    () => buildPitchSpec(pitchHistory, mode, token),
-    [pitchHistory, mode, token],
+    () => buildPitchSpec(pitchHistory, mode, token, points),
+    [pitchHistory, mode, token, points],
   );
   const {
     hostRef,
@@ -32,10 +41,8 @@ export function PitchPanel({
     onPointerCancel,
     onMouseLeave,
   } = useChartHover(PITCH_PLOT_INSETS);
-  const samples = pitchHistory.slice(-PITCH_HISTORY_POINTS);
-  const index = hover
-    ? Math.round(hover.ratioX * (PITCH_HISTORY_POINTS - 1))
-    : -1;
+  const samples = pitchHistory.slice(-points);
+  const index = hover ? Math.round(hover.ratioX * (points - 1)) : -1;
   const sample = index < samples.length ? samples[index] : undefined;
   const hzValue =
     typeof sample === 'number' && Number.isFinite(sample) ? sample : null;
@@ -51,7 +58,7 @@ export function PitchPanel({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
-          当前基频
+          {hzLabel}
         </span>
         <span
           className="vt-num font-semibold text-foreground"
@@ -77,8 +84,12 @@ export function PitchPanel({
           style={{ aspectRatio: '960 / 360' }}
         />
         <span id={descriptionId} className="sr-only">
-          {desc}纵轴 {PITCH_CHART_MIN_HZ} 至 {PITCH_CHART_MAX_HZ}{' '}
-          Hz，背景色带从低到高为男性、中性、女性音区。
+          {description ?? (
+            <>
+              {desc}纵轴 {PITCH_CHART_MIN_HZ} 至 {PITCH_CHART_MAX_HZ}{' '}
+              Hz，背景色带从低到高为男性、中性、女性音区。
+            </>
+          )}
         </span>
         {hover && index < samples.length ? (
           <ChartTooltip
@@ -96,8 +107,12 @@ export function PitchPanel({
         ) : null}
       </div>
       <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
-        滚动显示最近约 {PITCH_HISTORY_SECONDS}{' '}
-        秒的音高轨迹；色带为常见音区参考， 停顿处自动断开。
+        {caption ?? (
+          <>
+            滚动显示最近约 {PITCH_HISTORY_SECONDS}{' '}
+            秒的音高轨迹；色带为常见音区参考， 停顿处自动断开。
+          </>
+        )}
       </p>
     </div>
   );
