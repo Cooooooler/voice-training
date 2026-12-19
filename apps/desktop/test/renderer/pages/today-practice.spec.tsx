@@ -252,6 +252,38 @@ describe('TodayPage', () => {
     expect(screen.getAllByText(firstEx.title).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('练习列表以 SpringStagger 错峰入场，每张卡各占一个动画项', async () => {
+    resetStores(stateToday());
+    renderPage(<TodayPage />);
+
+    const { day } = todayDay();
+    const boxes = screen.getAllByRole('checkbox');
+    const cardItems = [
+      ...new Set(
+        boxes.map((box) =>
+          box.closest<HTMLElement>('[data-slot="spring-stagger-item"]'),
+        ),
+      ),
+    ];
+    expect(cardItems).toHaveLength(day.items.length);
+    expect(cardItems).not.toContain(null);
+    for (const item of cardItems) {
+      expect(item?.querySelector('[data-slot="card"]')).not.toBeNull();
+      expect(item?.parentElement).toHaveAttribute(
+        'data-slot',
+        'spring-stagger',
+      );
+      expect(item?.parentElement).toHaveClass('gap-4');
+    }
+    await waitFor(
+      () => {
+        for (const item of cardItems) {
+          expect(item?.style.opacity).toBe('1');
+        }
+      },
+      { timeout: 4000 },
+    );
+  });
   it('备注输入立即更新 store，400ms 后才落盘', async () => {
     resetStores(stateToday());
     renderPage(<TodayPage />);

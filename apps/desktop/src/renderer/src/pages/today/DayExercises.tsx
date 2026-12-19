@@ -1,4 +1,5 @@
 import ExerciseCard from '@/components/ExerciseCard';
+import { SpringStagger } from '@/components/ui/SpringMotion';
 import { toggleItem } from '@/lib/store';
 import { EX_BY_ID, isDone } from '@vt/core';
 import type { PlanDay, VTState } from '@vt/shared';
@@ -18,27 +19,24 @@ export function DayExercises({
   timingId,
   onToggleTimer,
 }: Readonly<DayExercisesProps>): ReactNode {
-  return (
-    <>
-      {day.items.map((it) => {
-        const ex = EX_BY_ID[it.id];
-        if (!ex) return null;
-        return (
-          <ExerciseCard
-            key={it.id}
-            ex={ex}
-            minutes={it.min}
-            done={isDone(state, day.date, it.id)}
-            timing={timingId === it.id}
-            onDoneChange={(v) => toggleItem(day.date, it.id, v)}
-            onTimerToggle={() => onToggleTimer(it.id)}
-            onTimerFinish={() => {
-              toggleItem(day.date, it.id, true);
-              toast.success('这一项时间到，自动打了勾');
-            }}
-          />
-        );
-      })}
-    </>
-  );
+  const cards = day.items.flatMap((it) => {
+    const ex = EX_BY_ID[it.id];
+    if (!ex) return [];
+    return [
+      <ExerciseCard
+        key={it.id}
+        ex={ex}
+        minutes={it.min}
+        done={isDone(state, day.date, it.id)}
+        timing={timingId === it.id}
+        onDoneChange={(v) => toggleItem(day.date, it.id, v)}
+        onTimerToggle={() => onToggleTimer(it.id)}
+        onTimerFinish={() => {
+          toggleItem(day.date, it.id, true);
+          toast.success('这一项时间到，自动打了勾');
+        }}
+      />,
+    ];
+  });
+  return <SpringStagger className="flex flex-col gap-4">{cards}</SpringStagger>;
 }
