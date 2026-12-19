@@ -47,6 +47,14 @@ describe('手绘笔触层', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('Button 禁用时鼠标指针显示禁止效果并保留可命中区域', () => {
+    renderPage(<Button disabled>提交</Button>);
+    const button = screen.getByRole('button', { name: '提交' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveClass('disabled:cursor-not-allowed');
+    expect(button.className).not.toContain('disabled:pointer-events-none');
+  });
+
   it('Button link 变体不叠加手绘 svg', () => {
     renderPage(<Button variant="link">了解更多</Button>);
     const link = screen.getByRole('button', { name: '了解更多' });

@@ -103,6 +103,8 @@ export interface Assessment {
   f0: number | null;
   goals: string[];
   note: string;
+  /** 绑定的录音库相对路径（'Wxx/文件名.webm'）；评估必须绑定录音 */
+  recording: string;
 }
 
 export interface VTState {

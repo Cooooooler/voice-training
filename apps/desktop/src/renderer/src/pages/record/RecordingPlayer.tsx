@@ -363,13 +363,12 @@ export function RecordingPlayerCell({
             {playing ? '暂停' : '试听'}
           </TooltipContent>
         </Tooltip>
-        {active ? (
-          <span className="vt-num text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-            {mmss(currentTime * 1000) +
-              ' / ' +
-              (duration > 0 ? mmss(duration * 1000) : '--:--')}
-          </span>
-        ) : null}
+        {/* 时间始终展示：非活动行显示 00:00 / --:--，活动行显示真实进度 */}
+        <span className="vt-num text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+          {mmss((active ? currentTime : 0) * 1000) +
+            ' / ' +
+            (active && duration > 0 ? mmss(duration * 1000) : '--:--')}
+        </span>
       </div>
     </div>
   );

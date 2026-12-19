@@ -5,7 +5,13 @@ import {
   resetStores,
   stateWithPlan,
 } from '@test/support/utils';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RecordingItem } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -276,6 +282,46 @@ describe('RecordPage', () => {
     ).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(2);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio/webm:1');
+  });
+
+  it('已被评估记录引用的录音：删除按钮禁用，悬停/聚焦 tooltip 给出引用时间，不调 remove', async () => {
+    resetStores(
+      stateWithPlan({
+        assessments: [
+          {
+            at: new Date(2026, 0, 10, 9, 30).getTime(),
+            date: '2026-01-10',
+            weekIndex: 2,
+            self: { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 },
+            f0: 180,
+            goals: ['日常对话'],
+            note: '',
+            recording: 'W01/a.webm',
+          },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    const list = vi.fn(async () => ({
+      ok: true as const,
+      items: [item()],
+    }));
+    const remove = vi.fn(async (_rel: string) => ({ ok: true as const }));
+    installVt({ rec: { list, remove, read: okRead() } });
+
+    renderPage(<RecordPage />);
+    await screen.findByText('W01/a.webm');
+    const del = screen.getByRole('button', { name: /删除/ });
+    expect(del).toBeDisabled();
+    expect(del).toHaveClass('disabled:cursor-not-allowed');
+    await user.hover(del);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '录音 W01/a.webm 已被评估记录（2026-01-10 09:30）引用，不能删除',
+    );
+    fireEvent.blur(del.parentElement as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('删除失败时显示错误并保留录音行', async () => {

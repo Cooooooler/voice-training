@@ -329,6 +329,7 @@ describe('RecordingLibraryCard 分页', () => {
         sources={{}}
         loading={false}
         error={null}
+        inUse={{}}
         onAnalyze={vi.fn()}
         onDelete={vi.fn()}
       />,

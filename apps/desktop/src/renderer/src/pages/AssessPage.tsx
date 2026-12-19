@@ -8,29 +8,24 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SketchLayer } from '@/components/ui/sketch';
 import { Slider } from '@/components/ui/slider';
 import { SpringStagger } from '@/components/ui/SpringMotion';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { submitAssessment, vtStore } from '@/lib/store';
+import { AssessmentHistoryTable } from '@/pages/assess/AssessmentHistoryTable';
 import { AssessRecorder } from '@/pages/assess/AssessRecorder';
-import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
 import { BASELINE_SCRIPT, DIMS } from '@vt/core';
 import type { Assessment, ScoreKey, Scores } from '@vt/shared';
-import dayjs from 'dayjs';
 import { ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -69,7 +64,6 @@ export default function AssessPage(): ReactNode {
   // 本页要读 scores / profile / plan / assessments 四张切片，且 assessments 还要 reverse() 出新数组，
   // 逐片选择器每次都会返回新引用导致无限重渲染，所以整体订阅。
   const state = useSelector(vtStore);
-  const navigate = useNavigate();
 
   const [self, setSelf] = useState<Record<ScoreKey, number>>(() =>
     initialSelf(state.scores),
@@ -79,6 +73,20 @@ export default function AssessPage(): ReactNode {
     state.profile.goals?.length ? state.profile.goals.slice() : ['日常对话'],
   );
   const [note, setNote] = useState('');
+  // 已存入录音库的当前片段；为 null 时不能提交（评估必须绑定音频）
+  const [recording, setRecording] = useState<string | null>(null);
+  const [resetKey, setResetKey] = useState(0);
+  // 提交需要两件事：录音已入库，并且这段录音测到了有效音高
+  const pitchMissing = f0 === null;
+  const canSubmit = recording !== null && !pitchMissing;
+  let blockedReason: string | null = null;
+  if (!recording) {
+    blockedReason =
+      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。';
+  } else if (pitchMissing) {
+    blockedReason =
+      '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
+  }
 
   const hint = state.plan
     ? '这是第 ' +
@@ -89,11 +97,20 @@ export default function AssessPage(): ReactNode {
   const history = historyRows(state.assessments);
 
   const submit = (): void => {
+    if (!recording) {
+      toast.warning('请先录音并保存到录音库，再提交评估');
+      return;
+    }
+    if (f0 === null) {
+      toast.warning('没测到有效音高，不能提交评估，请重新录音');
+      return;
+    }
     const res = submitAssessment({
       self,
       f0: typeof f0 === 'number' && f0 > 0 ? f0 : null,
       goals,
       note,
+      recording,
     });
     if (res.first) {
       toast.success(
@@ -107,6 +124,9 @@ export default function AssessPage(): ReactNode {
     setSelf({ ...DEFAULTS });
     setF0(null);
     setNote('');
+    // 本次片段已绑定到刚提交的评估；清掉待录音区，下一次评估重新录
+    setRecording(null);
+    setResetKey((k) => k + 1);
   };
 
   return (
@@ -118,7 +138,6 @@ export default function AssessPage(): ReactNode {
             ? '第 ' + (state.assessments.length + 1) + ' 次评估'
             : '首次基线'
         }
-        extra={<Button onClick={submit}>提交并重排路线</Button>}
       />
       <SpringStagger className="flex flex-col gap-4">
         <Alert>
@@ -136,7 +155,11 @@ export default function AssessPage(): ReactNode {
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-5">
-                <AssessRecorder onF0={(hz) => setF0(hz)} />
+                <AssessRecorder
+                  key={resetKey}
+                  onF0={(hz) => setF0(hz)}
+                  onRecordingChange={setRecording}
+                />
                 <Collapsible className="vt-sketch-host vt-sketch-ink-border relative rounded-lg border-0">
                   <SketchLayer
                     shape="rect"
@@ -229,34 +252,25 @@ export default function AssessPage(): ReactNode {
               <CardContent>
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <Label
-                      htmlFor="assess-f0"
-                      className="text-[calc(12px*var(--vt-font-scale,1))] font-normal text-muted-foreground"
-                    >
-                      习惯说话音高（Hz，可选）
-                    </Label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input
-                        id="assess-f0"
-                        type="number"
-                        min={60}
-                        max={400}
-                        step={1}
-                        placeholder="例如 175"
-                        className="w-[140px]"
-                        value={f0 ?? ''}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setF0(raw === '' ? null : Number(raw));
-                        }}
-                      />
-                      <Button
-                        variant="outline"
-                        onClick={() => void navigate({ to: '/record' })}
-                      >
-                        去测（录音页有实时音高）
-                      </Button>
-                    </div>
+                    <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                      习惯说话音高（Hz，自动取刚录下的音频的实时音高中位数；测不到时为
+                      0，不能提交）
+                    </span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          className="vt-num inline-flex w-fit cursor-help items-center rounded-md border-0 bg-transparent px-2 py-1 text-[calc(18px*var(--vt-font-scale,1))] font-semibold text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                        >
+                          {(f0 ?? 0) + ' Hz'}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-[320px]">
+                        {
+                          '保存录音后自动回填：取刚录下的音频在录音期间实时音高的中位数，仅 60–400 Hz 视为有效，测不到时显示 0 Hz 且不能提交。有效时测量分按 (F0−100)/(250−100)×100 折算并夹在 0–100，音高维度 = 45% 测量分 + 55% 自评。'
+                        }
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
@@ -305,8 +319,31 @@ export default function AssessPage(): ReactNode {
                     />
                   </div>
 
-                  <div className="flex">
-                    <Button onClick={submit}>提交并重排路线</Button>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          {/* 禁用按钮不派发指针事件：用可聚焦的包裹层承载悬停/聚焦提示 */}
+                          <span
+                            className="inline-flex rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                            tabIndex={canSubmit ? -1 : 0}
+                          >
+                            <Button onClick={submit} disabled={!canSubmit}>
+                              提交并重排路线
+                            </Button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-[320px]">
+                          {blockedReason ??
+                            '提交后今天及以后的练习会按新分数重排'}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                    {canSubmit ? (
+                      <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                        本次录音已绑定：{recording}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </CardContent>
@@ -330,50 +367,7 @@ export default function AssessPage(): ReactNode {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                      时间
-                    </TableHead>
-                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                      周次
-                    </TableHead>
-                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                      音高（F0）
-                    </TableHead>
-                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                      自评（五项）
-                    </TableHead>
-                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                      备注
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {history.map((a) => (
-                    <TableRow key={a.at}>
-                      <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
-                        {dayjs(a.at).format('YYYY-MM-DD HH:mm')}
-                      </TableCell>
-                      <TableCell className="text-[calc(13px*var(--vt-font-scale,1))]">
-                        {'第 ' + a.weekIndex + ' 周'}
-                      </TableCell>
-                      <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
-                        {a.f0 ? a.f0 + ' Hz' : '—'}
-                      </TableCell>
-                      <TableCell className="text-[calc(13px*var(--vt-font-scale,1))] whitespace-normal">
-                        {DIMS.map((d) => d.label + ' ' + a.self[d.key]).join(
-                          ' · ',
-                        )}
-                      </TableCell>
-                      <TableCell className="text-[calc(13px*var(--vt-font-scale,1))] whitespace-normal">
-                        {a.note || '—'}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <AssessmentHistoryTable history={history} />
             )}
           </CardContent>
         </Card>

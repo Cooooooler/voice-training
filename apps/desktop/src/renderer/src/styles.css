@@ -803,9 +803,16 @@ html:active-view-transition-type(route)::view-transition-new(root) {
     stroke: var(--vt-sketch-active-ink, var(--primary));
   }
 
-  /* 悬停时轮廓换墨色（ghost/outline 按钮） */
-  .vt-sketch-hover .vt-sketch-host:hover > .vt-sketch-svg .vt-sketch-wash,
-  .vt-sketch-host.vt-sketch-hover:hover > .vt-sketch-svg .vt-sketch-wash {
+  /* 悬停时轮廓换墨色（ghost/outline 按钮）；禁用态不给悬停反馈 */
+  .vt-sketch-hover
+    .vt-sketch-host:hover:not(:disabled):not([aria-disabled='true'])
+    > .vt-sketch-svg
+    .vt-sketch-wash,
+  .vt-sketch-host.vt-sketch-hover:hover:not(:disabled):not(
+      [aria-disabled='true']
+    )
+    > .vt-sketch-svg
+    .vt-sketch-wash {
     fill-opacity: 0.08;
     opacity: 1;
   }

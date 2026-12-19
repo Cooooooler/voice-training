@@ -220,8 +220,10 @@ describe('VTState 与核心数据模型', () => {
       f0: number | null;
       goals: string[];
       note: string;
+      recording: string;
     }>();
     expectTypeOf<Assessment['f0']>().toEqualTypeOf<number | null>();
+    expectTypeOf<Assessment['recording']>().toEqualTypeOf<string>();
   });
 
   it('RecordingItem 结构', () => {

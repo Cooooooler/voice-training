@@ -12,6 +12,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   RecordingPlayerCell,
   RecordingSeekSlider,
   recordingProgressStyle,
@@ -30,6 +35,8 @@ interface RecordingRowProps {
   it: RecordingItem;
   player: RecordingPlayerController;
   available: boolean;
+  /** 被评估引用时的说明；有值就禁用删除 */
+  inUse: string | undefined;
   onAnalyze: (item: RecordingItem) => void;
   onDelete: (rel: string) => void;
 }
@@ -38,6 +45,7 @@ function RecordingRow({
   it,
   player,
   available,
+  inUse,
   onAnalyze,
   onDelete,
 }: Readonly<RecordingRowProps>): ReactNode {
@@ -76,19 +84,36 @@ function RecordingRow({
         </Button>
       </TableCell>
       <TableCell>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          onClick={() => onDelete(it.rel)}
-        >
-          <Trash2
-            data-icon="inline-start"
-            aria-hidden="true"
-            className="size-4"
-          />
-          删除
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* 禁用按钮不吃指针事件：由外层 span 承接悬停，并负责禁止光标 */}
+            <span
+              className={
+                inUse
+                  ? 'inline-flex cursor-not-allowed rounded-md [&>button:disabled]:pointer-events-none'
+                  : 'inline-flex'
+              }
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                disabled={Boolean(inUse)}
+                onClick={() => onDelete(it.rel)}
+              >
+                <Trash2
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                  className="size-4"
+                />
+                删除
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-[320px]">
+            {inUse ?? '删除这段录音'}
+          </TooltipContent>
+        </Tooltip>
       </TableCell>
     </TableRow>
   );
@@ -99,6 +124,8 @@ export interface RecordingLibraryCardProps {
   sources: Record<string, string>;
   loading: boolean;
   error: string | null;
+  /** 已被评估引用的录音：rel → 说明，对应行禁用删除 */
+  inUse: Record<string, string>;
   onAnalyze: (item: RecordingItem) => void;
   onDelete: (rel: string) => void;
 }
@@ -108,6 +135,7 @@ export function RecordingLibraryCard({
   sources,
   loading,
   error,
+  inUse,
   onAnalyze,
   onDelete,
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
@@ -169,6 +197,7 @@ export function RecordingLibraryCard({
                 it={it}
                 player={player}
                 available={Boolean(sources[it.rel])}
+                inUse={inUse[it.rel]}
                 onAnalyze={onAnalyze}
                 onDelete={onDelete}
               />

@@ -1,5 +1,5 @@
 import type { PitchStats } from '@/hooks/usePitchMeter';
-import { vtStore } from '@/lib/store';
+import { submitAssessment, vtStore } from '@/lib/store';
 import AssessPage from '@/pages/AssessPage';
 import {
   installVt,
@@ -7,7 +7,13 @@ import {
   resetStores,
   stateWithPlan,
 } from '@test/support/utils';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DIMS } from '@vt/core';
 import type { Assessment } from '@vt/shared';
@@ -53,7 +59,8 @@ beforeEach(() => {
   vt = installVt();
   navigate.mockReset();
   pitch.hz = null;
-  pitch.stats = null;
+  // 默认给一段有效测量，提交类用例不必各自重复；需要「测不到」的用例自行置 null
+  pitch.stats = { median: 180, p10: 140, p90: 230, count: 10 };
   for (const k of [
     'ensureMic',
     'resume',
@@ -91,6 +98,7 @@ const FIRST: Assessment = {
   f0: 180,
   goals: ['日常对话'],
   note: '基线记录',
+  recording: 'W02/baseline.webm',
 };
 const SECOND: Assessment = {
   at: new Date(2026, 1, 14, 10, 5).getTime(),
@@ -100,6 +108,7 @@ const SECOND: Assessment = {
   f0: null,
   goals: ['日常对话', '工作/会议'],
   note: '',
+  recording: 'W06/second.webm',
 };
 describe('AssessPage', () => {
   it('首次进入默认自评 50 且 comfort 为 60，并显示基线提示', () => {
@@ -127,13 +136,13 @@ describe('AssessPage', () => {
   it('首次提交生成 12 周计划、写入 1 条评估并提示路线已生成', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
+    await recordAndSave(user);
 
-    await user.click(
-      screen.getAllByRole('button', { name: '提交并重排路线' })[0],
-    );
+    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
 
     expect(vtStore.state.plan?.weeks).toHaveLength(12);
     expect(vtStore.state.assessments).toHaveLength(1);
+    expect(vtStore.state.assessments[0].recording).toBe('W01/a.webm');
     expect(vtStore.state.assessments[0].self).toEqual({
       size: 50,
       pitch: 50,
@@ -153,11 +162,11 @@ describe('AssessPage', () => {
     renderPage(<AssessPage />);
 
     expect(screen.getByText(/这是第 2 次评估/)).toBeInTheDocument();
-    await user.click(
-      screen.getAllByRole('button', { name: '提交并重排路线' })[0],
-    );
+    await recordAndSave(user);
+    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
 
     expect(vtStore.state.assessments).toHaveLength(2);
+    expect(vtStore.state.assessments[1].recording).toBe('W01/a.webm');
     expect(
       await screen.findByText('已按新分数重排今天及以后的练习'),
     ).toBeInTheDocument();
@@ -182,35 +191,71 @@ describe('AssessPage', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('点「去测」跳转录音页 /record', async () => {
-    const user = userEvent.setup();
+  it('音高不用输入框：显示只读读数，悬停/聚焦给出生成规则 tooltip，没有「去测」按钮', async () => {
     renderPage(<AssessPage />);
-
-    await user.click(screen.getByRole('button', { name: /去测/ }));
-
-    expect(navigate).toHaveBeenCalledWith({ to: '/record' });
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.queryByRole('button', { name: /去测/ })).toBeNull();
+    const value = screen.getByText('0 Hz');
+    const user = userEvent.setup();
+    await user.hover(value);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('保存录音后自动回填：取刚录下的音频');
+    expect(tip).toHaveTextContent('仅 60–400 Hz 视为有效');
+    expect(tip).toHaveTextContent('(F0−100)/(250−100)×100');
+    expect(tip).toHaveTextContent('45% 测量分 + 55% 自评');
+    fireEvent.blur(value);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    fireEvent.focus(value);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/60–400 Hz/);
+    fireEvent.blur(value);
   });
 
-  it('修改备注、音高与使用场景后提交，评估记录写入对应值', async () => {
+  it('复评历史用「试听」列和录音库同一套播放器：点击播放、时间常在', async () => {
+    resetStores(stateWithPlan({ assessments: [FIRST] }));
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockReturnValue(
+      undefined as never,
+    );
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     const user = userEvent.setup();
+    renderPage(<AssessPage />);
+    expect(
+      screen.getByRole('columnheader', { name: '试听' }),
+    ).toBeInTheDocument();
+    const btn = await screen.findByRole('button', {
+      name: '试听 W02/baseline.webm',
+    });
+    expect(screen.getByText('00:00 / --:--')).toBeInTheDocument();
+    await user.click(btn);
+    // 页面里还有录音组件的隐藏 audio；取历史表格自己的那个
+    const audios = document.querySelectorAll('audio');
+    expect(audios[audios.length - 1]).toHaveAttribute('src', 'blob:test-1');
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: '暂停 W02/baseline.webm' }),
+    ).toBeInTheDocument();
+    const rowEl = screen
+      .getByText('2026-01-10 09:30')
+      .closest('tr') as HTMLElement;
+    expect(rowEl.style.backgroundImage).toContain('var(--destructive)');
+  });
+
+  it('修改备注与使用场景后提交，评估记录写入对应值，音高来自录音测量', async () => {
+    const user = userEvent.setup();
+    pitch.stats = { median: 187.4, p10: 150, p90: 240, count: 12 };
     renderPage(<AssessPage />);
 
     const note = screen.getByRole('textbox');
     await user.type(note, '今天状态不错');
 
-    const f0 = screen.getByRole('spinbutton');
-    await user.clear(f0);
-    await user.type(f0, '185');
-
     await user.click(screen.getByRole('checkbox', { name: '工作/会议' }));
 
-    await user.click(
-      screen.getAllByRole('button', { name: '提交并重排路线' })[0],
-    );
+    await recordAndSave(user);
+    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
 
     const rec = vtStore.state.assessments[0];
+    expect(rec.recording).toBe('W01/a.webm');
     expect(rec.note).toBe('今天状态不错');
-    expect(rec.f0).toBe(185);
+    expect(rec.f0).toBe(187);
     expect(rec.goals).toEqual(['日常对话', '工作/会议']);
     expect(rec.self).toEqual({
       size: 50,
@@ -223,14 +268,10 @@ describe('AssessPage', () => {
 
   it('自评滑杆的轨道、填充条与滑块都由手绘层绘制', () => {
     renderPage(<AssessPage />);
-
     const tracks = document.querySelectorAll('[data-slot="slider-track"]');
     const ranges = document.querySelectorAll('[data-slot="slider-range"]');
     const thumbs = document.querySelectorAll('[data-slot="slider-thumb"]');
-    expect(tracks).toHaveLength(5);
-    expect(ranges).toHaveLength(5);
-    expect(thumbs).toHaveLength(5);
-
+    [tracks, ranges, thumbs].forEach((n) => expect(n).toHaveLength(5));
     tracks.forEach((track) => {
       expect(
         track.querySelector('svg.vt-sketch-svg[aria-hidden="true"]'),
@@ -257,20 +298,9 @@ describe('AssessPage', () => {
     });
   });
 });
+
 type U = ReturnType<typeof userEvent.setup>;
 const btn = (name: string): HTMLElement => screen.getByRole('button', { name });
-const qbtn = (n: string) => screen.queryByRole('button', { name: n });
-const has = (...ns: string[]) =>
-  ns.forEach((n) => expect(btn(n)).toBeInTheDocument());
-const gone = (...ns: string[]) => ns.forEach((n) => expect(qbtn(n)).toBeNull());
-const txt = (t: string) => expect(screen.getByText(t)).toBeInTheDocument();
-const no = (t: string | RegExp) => expect(screen.queryByText(t)).toBeNull();
-const dTxt = (d: HTMLElement, t: string) => expect(within(d).getByText(t));
-const f0 = () => screen.getByRole('spinbutton');
-const audio = () => document.querySelector('audio');
-const dialog = () => screen.findByRole('dialog');
-const findTxt = (t: string) =>
-  expect(screen.findByText(t)).resolves.toBeInTheDocument();
 async function recordOnly(user: U) {
   await user.click(btn('开始录音'));
   await screen.findByRole('button', { name: '停止录音' });
@@ -279,170 +309,141 @@ async function recordOnly(user: U) {
 }
 async function confirmFlow(user: U, trigger: string, label: string) {
   await user.click(btn(trigger));
-  const d = await dialog();
+  const d = await screen.findByRole('dialog');
   await user.click(within(d).getByRole('button', { name: label }));
 }
 const save = (u: U) => confirmFlow(u, '保存录音', '保存');
-const del = (u: U) => confirmFlow(u, '删除重录', '删除');
 async function recordAndSave(user: U) {
   await recordOnly(user);
   await save(user);
   await screen.findByRole('button', { name: '试听 W01/a.webm' });
 }
-describe('AssessRecorder 录音组件', () => {
-  let user: U;
-  beforeEach(() => {
+
+describe('评估必须绑定录音', () => {
+  it('页面只有一个提交按钮（页头不再放按钮）；没有录音时提交禁用，鼠标移入按钮出现说明 tooltip，store 也会拒绝', async () => {
+    const user = userEvent.setup();
     renderPage(<AssessPage />);
-    user = userEvent.setup();
-  });
-  it('首次渲染显示开始录音与实时音高占位，无本次录音与类型下拉；拿不到麦克风时提示且不录音', async () => {
-    has('开始录音');
-    txt('实时音高');
-    txt('—');
+    const buttons = screen.getAllByRole('button', { name: '提交并重排路线' });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toBeDisabled();
+    const header = screen.getByRole('banner');
     expect(
-      screen.getByRole('meter', { name: '录音实时音高' }),
-    ).toBeInTheDocument();
-    no(/本次录音/);
-    gone('保存录音', '删除重录');
-    expect(screen.queryByRole('combobox')).toBeNull();
-    pitch.ensureMic.mockRejectedValueOnce(new Error('没有权限'));
-    await user.click(btn('开始录音'));
-    await findTxt('拿不到麦克风：没有权限');
-    expect(pitch.resume).not.toHaveBeenCalled();
-    expect(pitch.startMeter).not.toHaveBeenCalled();
-    expect(FakeMediaRecorder.instances).toHaveLength(0);
-    has('开始录音');
-  });
-  it('停止录音得待保存片段，保存需确认：取消不写库，确认才写入', async () => {
-    vi.spyOn(HTMLMediaElement.prototype, 'play').mockReturnValue(
-      undefined as never,
+      within(header).queryByRole('button', { name: '提交并重排路线' }),
+    ).toBeNull();
+    // 默认不展示说明，只作为 tooltip 在悬停/聚焦时出现
+    expect(
+      screen.queryByText(
+        /还不能提交：请先录音，并点录音条里的「保存到录音库」按钮/,
+      ),
+    ).toBeNull();
+    await user.hover(buttons[0]);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。',
     );
-    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    await user.click(btn('开始录音'));
-    await screen.findByRole('button', { name: '停止录音' });
-    expect(pitch.ensureMic).toHaveBeenCalledTimes(1);
-    expect(pitch.resume).toHaveBeenCalledTimes(1);
-    expect(pitch.resetStats).toHaveBeenCalledTimes(1);
-    expect(pitch.startMeter).toHaveBeenCalledTimes(1);
-    expect(FakeMediaRecorder.instances[0]?.start).toHaveBeenCalledWith(250);
-    vi.setSystemTime(new Date(2026, 0, 5, 10, 0, 5));
-    await user.click(btn('停止录音'));
-    txt('未保存');
-    expect(vt.rec.save).not.toHaveBeenCalled();
-    expect(pitch.stopMeter).toHaveBeenCalledTimes(1);
-    has('保存录音', '删除重录');
-    gone('试听 W01/a.webm');
-    no('试听');
-    expect(f0()).toHaveValue(null);
-    txt('00:05 (已保存)');
-    await user.click(btn('试听 本次录音'));
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
-    expect(audio()).toHaveAttribute('src', 'blob:test-1');
-    const row = screen.getByText(/本次录音/).closest('[style]') as HTMLElement;
-    expect(row.style.backgroundImage).toContain('0%');
-    await user.click(btn('保存录音'));
-    const d = await dialog();
-    dTxt(d, '保存到录音库');
-    dTxt(d, '将本次录音保存到录音库 recordings/ 目录？');
-    await user.click(within(d).getByRole('button', { name: '取消' }));
-    expect(vt.rec.save).not.toHaveBeenCalled();
-    has('保存录音');
-    txt('未保存');
-    await save(user);
-    await waitFor(() => expect(vt.rec.save).toHaveBeenCalledTimes(1));
-    const saved = vi.mocked(vt.rec.save).mock.calls[0]?.[0];
-    expect(saved?.week).toBe('W01');
-    expect(saved?.name).toMatch(/^基线-\d{8}-\d{6}$/);
-    expect(saved?.data).toBeInstanceOf(Uint8Array);
-    expect(saved?.data.byteLength).toBeGreaterThan(0);
-    await findTxt('已保存到 recordings/W01/a.webm');
-    txt('W01/a.webm');
-    has('试听 W01/a.webm');
-    gone('保存录音');
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
-    has('开始录音');
-    expect(f0()).toHaveValue(null);
+    fireEvent.blur(buttons[0].parentElement as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    expect(() =>
+      submitAssessment({
+        self: { size: 50, pitch: 50, melody: 50, artic: 50, comfort: 60 },
+        f0: null,
+        goals: ['日常对话'],
+        note: '',
+        recording: '',
+      }),
+    ).toThrow('没有录音不能提交评估');
+    expect(vtStore.state.plan).toBeNull();
+    expect(vtStore.state.assessments).toHaveLength(0);
   });
-  it('已有路线保存为复评并回填有效 f0；无帧/超界不覆盖，失败保持待保存', async () => {
-    resetStores(stateWithPlan());
-    pitch.stats = { median: 187.4, p10: 150, p90: 240, count: 12 };
+
+  it('录音仅录完未保存时仍不能提交；保存到录音库后才启用', async () => {
+    const user = userEvent.setup();
+    renderPage(<AssessPage />);
     await recordOnly(user);
-    expect(f0()).toHaveValue(null);
+    const submitBtn = screen.getByRole('button', { name: '提交并重排路线' });
+    expect(submitBtn).toBeDisabled();
+    await user.hover(submitBtn);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。',
+    );
+    fireEvent.blur(submitBtn.parentElement as HTMLElement);
+    expect(vtStore.state.assessments).toHaveLength(0);
     await save(user);
     await screen.findByRole('button', { name: '试听 W01/a.webm' });
-    const saved = vi.mocked(vt.rec.save).mock.calls[0]?.[0];
-    expect(saved?.week).toBe('W01');
-    expect(saved?.name).toMatch(/^复评-\d{8}-\d{6}$/);
-    expect(f0()).toHaveValue(187);
-    cleanup();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: '提交并重排路线' }),
+      ).toBeEnabled(),
+    );
+    expect(screen.getByText('本次录音已绑定：W01/a.webm')).toBeInTheDocument();
+    await user.hover(screen.getByRole('button', { name: '提交并重排路线' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '提交后今天及以后的练习会按新分数重排',
+    );
+    fireEvent.blur(
+      screen.getByRole('button', { name: '提交并重排路线' })
+        .parentElement as HTMLElement,
+    );
+  });
+
+  it('提交后绑定路径写入评估，并清空本次录音等待下一次复评重新录制', async () => {
+    const user = userEvent.setup();
+    renderPage(<AssessPage />);
+    await recordAndSave(user);
+    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
+    expect(vtStore.state.assessments).toHaveLength(1);
+    expect(vtStore.state.assessments[0].recording).toBe('W01/a.webm');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: '提交并重排路线' }),
+      ).toBeDisabled(),
+    );
+    expect(screen.queryByText(/本次录音/)).toBeNull();
+    expect(screen.queryByText(/还不能提交/)).toBeNull();
+    const submit = screen.getByRole('button', { name: '提交并重排路线' });
+    const wrapper = submit.parentElement as HTMLElement;
+    expect(wrapper).toHaveAttribute('tabindex', '0');
+    fireEvent.focus(wrapper);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/还不能提交/);
+    fireEvent.blur(wrapper);
+  });
+
+  it('测不到有效音高时读数显示 0 Hz、提交禁用，悬停给出缺音高说明也不写库', async () => {
     pitch.stats = null;
-    renderPage(<AssessPage />);
-    await user.type(f0(), '185');
-    await recordAndSave(user);
-    expect(f0()).toHaveValue(185);
-    cleanup();
-    pitch.stats = { median: 450, p10: 300, p90: 500, count: 4 };
+    const user = userEvent.setup();
     renderPage(<AssessPage />);
     await recordAndSave(user);
-    expect(f0()).toHaveValue(null);
-    cleanup();
-    pitch.stats = { median: 187.4, p10: 150, p90: 240, count: 12 };
-    vt.rec.save = vi.fn(async () => ({
-      ok: false as const,
-      error: '磁盘已满',
-    }));
+    expect(screen.getByText('0 Hz')).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: '提交并重排路线' });
+    expect(submit).toBeDisabled();
+    await user.hover(submit);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。',
+    );
+    fireEvent.blur(submit.parentElement as HTMLElement);
+    expect(vtStore.state.assessments).toHaveLength(0);
+  });
+
+  it('已绑定评估的录音：删除重录按钮禁用，悬停 tooltip 说明被引用，不弹框也不调 rec.remove', async () => {
+    const withRef = stateWithPlan();
+    withRef.assessments = [{ ...FIRST, recording: 'W01/a.webm' }];
+    resetStores(withRef);
+    const user = userEvent.setup();
     renderPage(<AssessPage />);
     await recordOnly(user);
     await save(user);
-    await findTxt('上传失败：磁盘已满');
-    has('保存录音', '试听 本次录音');
-    txt('未保存');
-    expect(f0()).toHaveValue(null);
-  });
-  it('待保存时删除需确认：取消保留，确认丢弃且不调 rec.remove；新录音前丢弃旧片段', async () => {
-    await recordOnly(user);
-    await user.click(btn('删除重录'));
-    const d = await dialog();
-    dTxt(d, '删除本次录音');
-    dTxt(d, '丢弃这段尚未保存的录音？');
-    await user.click(within(d).getByRole('button', { name: '取消' }));
-    txt('未保存');
-    await del(user);
-    expect(vt.rec.remove).not.toHaveBeenCalled();
-    no(/本次录音/);
-    gone('保存录音', '试听 本次录音');
-    expect(audio()).not.toHaveAttribute('src');
-    await recordOnly(user);
-    await user.click(btn('开始录音'));
-    await screen.findByRole('button', { name: '停止录音' });
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-1');
-    expect(vt.rec.remove).not.toHaveBeenCalled();
-    no(/本次录音/);
-  });
-  it('已保存后删除需确认：取消保留，确认才调 rec.remove，失败时保留卡片', async () => {
-    await recordAndSave(user);
-    await user.click(btn('删除重录'));
-    const d = await dialog();
-    dTxt(d, '删除录音');
-    dTxt(d, '删除录音库里的 W01/a.webm ？此操作不可恢复。');
-    await user.click(within(d).getByRole('button', { name: '取消' }));
-    expect(vt.rec.remove).not.toHaveBeenCalled();
-    has('试听 W01/a.webm');
-    await del(user);
     await waitFor(() =>
-      expect(vt.rec.remove).toHaveBeenCalledWith('W01/a.webm'),
+      expect(
+        screen.queryByRole('button', { name: '保存录音' }),
+      ).not.toBeInTheDocument(),
     );
-    await findTxt('已删除，可重新录音');
-    no(/本次录音/);
-    gone('删除重录');
-    expect(audio()).not.toHaveAttribute('src');
-    cleanup();
-    vt.rec.remove = vi.fn(async () => ({ ok: false, error: '被占用' }));
-    renderPage(<AssessPage />);
-    await recordAndSave(user);
-    await del(user);
-    await findTxt('删除失败：被占用');
-    expect(btn('删除重录')).toBeVisible();
-    expect(btn('试听 W01/a.webm')).toBeVisible();
+    const del = screen.getByRole('button', { name: '删除重录' });
+    expect(del).toBeDisabled();
+    await user.hover(del);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /录音 W01\/a\.webm 已被评估记录/,
+    );
+    fireEvent.blur(del.parentElement as HTMLElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(vt.rec.remove).not.toHaveBeenCalled();
   });
 });

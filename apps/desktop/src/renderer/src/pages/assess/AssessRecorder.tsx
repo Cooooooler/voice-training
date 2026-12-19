@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/tooltip';
 import { usePitchMeter } from '@/hooks/usePitchMeter';
 import { useRecorder } from '@/hooks/useRecorder';
+import { recordingInUseMessage } from '@/lib/assessment-recordings';
 import { vtStore } from '@/lib/store';
 import {
   RecordingPlayerCell,
@@ -24,12 +25,15 @@ import { useSelector } from '@tanstack/react-store';
 import { pad2, todayISO, weekIndexForDate } from '@vt/core';
 import { useLatest, useMemoizedFn, useUnmount } from 'ahooks';
 import { Mic, Save, Trash2 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const UNSAVED_ID = '本次录音';
 
 export interface AssessRecorderProps {
-  onF0: (hz: number) => void;
+  /** 已保存片段测得的音高中位数；没测到（无效）时为 null */
+  onF0: (hz: number | null) => void;
+  /** 当前已存入录音库的片段路径；没有或未保存时为 null */
+  onRecordingChange: (rel: string | null) => void;
 }
 
 interface Take {
@@ -41,8 +45,10 @@ interface Take {
 
 export function AssessRecorder({
   onF0,
+  onRecordingChange,
 }: Readonly<AssessRecorderProps>): ReactNode {
   const plan = useSelector(vtStore, (s) => s.plan);
+  const assessments = useSelector(vtStore, (s) => s.assessments);
   const meter = usePitchMeter();
   const { resolvedTheme: mode } = useTheme();
   const heat = HEAT[mode];
@@ -52,6 +58,11 @@ export function AssessRecorder({
 
   const statsRef = useLatest(meter.stats);
   const onF0Ref = useLatest(onF0);
+  const onRecordingChangeRef = useLatest(onRecordingChange);
+
+  useEffect(() => {
+    onRecordingChangeRef.current(take?.rel ?? null);
+  }, [take?.rel, onRecordingChangeRef]);
 
   const discardSource = useMemoizedFn((): void => {
     if (urlRef.current) {
@@ -76,6 +87,8 @@ export function AssessRecorder({
       if (val >= 60 && val <= 400) median = val;
     }
     setTake({ blob, url, rel: null, median });
+    // 新片段尚未保存、也还没测到值：旧片段的读数不能沿用
+    onF0Ref.current(null);
   });
 
   const recorder = useRecorder(onBlob);
@@ -141,7 +154,8 @@ export function AssessRecorder({
       setTake((prev) =>
         prev && prev.url === take.url ? { ...prev, rel: res.rel } : prev,
       );
-      if (take.median !== null) onF0Ref.current(take.median);
+      // 没测到有效音高也明确回填 null，避免沿用上一次片段的读数
+      onF0Ref.current(take.median);
     } catch (e) {
       toast.error('上传失败：' + (e instanceof Error ? e.message : String(e)));
     } finally {
@@ -163,7 +177,16 @@ export function AssessRecorder({
   const discardTake = useMemoizedFn((): void => {
     discardSource();
     setTake(null);
+    onF0Ref.current(null);
   });
+
+  // 当前片段已存入录音库且被评估引用时：删除按钮禁用，悬停说明原因
+  const inUseMessage = take?.rel
+    ? recordingInUseMessage(
+        take.rel,
+        assessments.filter((a) => a.recording === take.rel),
+      )
+    : null;
 
   const doRemove = useMemoizedFn(async (rel: string): Promise<void> => {
     if (player.state.playing) player.toggle(relId);
@@ -175,6 +198,7 @@ export function AssessRecorder({
     toast.success('已删除，可重新录音');
     discardSource();
     setTake(null);
+    onF0Ref.current(null);
   });
 
   const onDelete = useMemoizedFn((): void => {
@@ -191,6 +215,7 @@ export function AssessRecorder({
       return;
     }
     const rel = take.rel;
+    if (inUseMessage) return;
     confirmDialog({
       title: '删除录音',
       description: '删除录音库里的 ' + rel + ' ？此操作不可恢复。',
@@ -271,52 +296,71 @@ export function AssessRecorder({
           {...seek}
         >
           <SketchLayer shape="rect" radius={8} roughness={0.9} inset={1.25} />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex flex-col gap-2">
             <span className="text-[calc(13px*var(--vt-font-scale,1))] text-foreground">
               本次录音{' '}
               <span className="vt-num text-muted-foreground">
                 {take.rel ?? '未保存'}
               </span>
             </span>
-            <RecordingPlayerCell rel={relId} player={player} available={true} />
-            {take.rel === null ? (
+            {/* 试听、保存、删除放第二行并右对齐；时间始终显示 */}
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <RecordingPlayerCell
+                rel={relId}
+                player={player}
+                available={true}
+              />
+              {take.rel === null ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-sm"
+                      className="rounded-full"
+                      aria-label="保存录音"
+                      onClick={() => void onSave()}
+                    >
+                      <Save
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                        className="size-4"
+                      />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">保存到录音库</TooltipContent>
+                </Tooltip>
+              ) : null}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    className="rounded-full"
-                    aria-label="保存录音"
-                    onClick={() => void onSave()}
+                  {/* 禁用按钮不吃指针事件：由外层 span 承接悬停，并负责禁止光标 */}
+                  <span
+                    className={
+                      inUseMessage
+                        ? 'inline-flex cursor-not-allowed rounded-full [&>button:disabled]:pointer-events-none'
+                        : 'inline-flex'
+                    }
                   >
-                    <Save
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                      className="size-4"
-                    />
-                  </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="rounded-full text-destructive hover:text-destructive"
+                      aria-label="删除重录"
+                      disabled={Boolean(inUseMessage)}
+                      onClick={() => void onDelete()}
+                    >
+                      <Trash2
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                        className="size-4"
+                      />
+                    </Button>
+                  </span>
                 </TooltipTrigger>
-                <TooltipContent side="top">保存到录音库</TooltipContent>
+                <TooltipContent side="top" className="max-w-[320px]">
+                  {inUseMessage ?? '删除重录'}
+                </TooltipContent>
               </Tooltip>
-            ) : null}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="rounded-full text-destructive hover:text-destructive"
-                  aria-label="删除重录"
-                  onClick={() => void onDelete()}
-                >
-                  <Trash2
-                    data-icon="inline-start"
-                    aria-hidden="true"
-                    className="size-4"
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top">删除重录</TooltipContent>
-            </Tooltip>
-            <RecordingSeekSlider rel={relId} player={player} />
+              <RecordingSeekSlider rel={relId} player={player} />
+            </div>
           </div>
         </div>
       ) : null}
