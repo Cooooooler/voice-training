@@ -5,10 +5,13 @@ import {
 import type { VfpAnalysisReply } from '@/workers/vfp-analysis-protocol';
 import {
   analyzeWithVfpRuntime,
+  loadVfpRuntime,
   VFP_MODEL_FILES,
   type VfpRuntime,
 } from '@/workers/vfp-pipeline';
 import { installVt } from '@test/support/utils';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 class FakeTensor {
@@ -180,6 +183,31 @@ describe('VFP 推理管线（伪造 runtime）', () => {
     // 1.2 s @ 48 kHz → 1.2 s @ 16 kHz = 19200 样本
     expect(f0Call.input_audio.dims[1]).toBe(19200);
     expect(sileroCall.input.data.length).toBe(576);
+  });
+});
+
+describe('loadVfpRuntime', () => {
+  it('加载静态 ORT 入口、配置 wasm 路径并创建六个会话', async () => {
+    const cwd = (
+      globalThis as unknown as { process: { cwd(): string } }
+    ).process.cwd();
+    const baseUrl =
+      pathToFileURL(resolve(cwd, 'test/fixtures/vfp/')).href + '/';
+    const runtime = await loadVfpRuntime(baseUrl);
+    expect(runtime.ort.env.wasm.wasmPaths).toBe(baseUrl + 'ort/');
+    expect(runtime.ort.env.wasm.numThreads).toBe(1);
+    expect(runtime.ort.env.wasm.proxy).toBe(false);
+    const files = Object.values(runtime.sessions)
+      .map((session) => (session as unknown as { file: string }).file)
+      .sort();
+    expect(files).toEqual([
+      baseUrl + 'models/ECAPA.onnx',
+      baseUrl + 'models/ECAPAFrontend.onnx',
+      baseUrl + 'models/Naturalness.onnx',
+      baseUrl + 'models/SileroVAD.onnx',
+      baseUrl + 'models/SwiftF0.onnx',
+      baseUrl + 'models/VFPHead.onnx',
+    ]);
   });
 });
 
