@@ -3,6 +3,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
 import { ensureDirs, migrateLegacyData } from './storage';
+import {
+  applyTitleBarTheme,
+  TITLEBAR_COLORS,
+  TITLEBAR_HEIGHT,
+  WINDOW_BACKGROUND,
+} from './titlebar';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -39,8 +45,17 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#f6f5f7',
+    backgroundColor: WINDOW_BACKGROUND,
     title: '声音训练 · 12 周',
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 14, y: 12 } }
+      : {
+          titleBarOverlay: {
+            ...TITLEBAR_COLORS.light,
+            height: TITLEBAR_HEIGHT,
+          },
+        }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       // preload 只 require('electron') 的 contextBridge / ipcRenderer：沙箱下这两个仍可用，
@@ -51,6 +66,8 @@ function createWindow(): void {
       spellcheck: false,
     },
   });
+
+  applyTitleBarTheme(mainWindow, 'light');
 
   mainWindow.on('ready-to-show', () => mainWindow?.show());
 

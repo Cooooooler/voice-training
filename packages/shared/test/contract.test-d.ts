@@ -123,6 +123,21 @@ describe('VTApi IPC 方法签名', () => {
       Promise<Res<{ path: string }>>
     >();
   });
+
+  it('window.setTitleBarTheme', () => {
+    expectTypeOf(api.window.setTitleBarTheme)
+      .parameter(0)
+      .toEqualTypeOf<'light' | 'dark'>();
+    expectTypeOf(api.window.setTitleBarTheme).parameters.toEqualTypeOf<
+      ['light' | 'dark']
+    >();
+    expectTypeOf(api.window.setTitleBarTheme).returns.toEqualTypeOf<
+      Promise<Res>
+    >();
+    expectTypeOf<'auto'>().not.toExtend<
+      Parameters<VTApi['window']['setTitleBarTheme']>[0]
+    >();
+  });
 });
 
 describe('VTState 与核心数据模型', () => {

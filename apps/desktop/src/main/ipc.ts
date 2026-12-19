@@ -1,5 +1,5 @@
 import type { RecordingItem, Res, VTState } from '@vt/shared';
-import { app, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
@@ -13,6 +13,7 @@ import {
   saveRecording,
   writeState,
 } from './storage';
+import { applyTitleBarTheme } from './titlebar';
 
 function msg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -179,4 +180,17 @@ export function registerIpc(): void {
     root: paths().root,
     version: app.getVersion(),
   }));
+
+  ipcMain.handle('window:titlebar-theme', (event, mode: unknown): Res => {
+    try {
+      if (mode !== 'light' && mode !== 'dark') {
+        throw new Error("mode 必须是 'light' 或 'dark'");
+      }
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win) applyTitleBarTheme(win, mode);
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
 }
