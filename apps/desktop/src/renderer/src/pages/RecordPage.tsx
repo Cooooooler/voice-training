@@ -107,10 +107,16 @@ export default function RecordPage(): ReactNode {
     try {
       recorder.start(stream);
     } catch (e) {
+      meter.stopMeter();
       toast.error(
         '开始录音失败：' + (e instanceof Error ? e.message : String(e)),
       );
     }
+  });
+
+  const onStop = useMemoizedFn((): void => {
+    recorder.stop();
+    meter.stopMeter();
   });
 
   const onDelete = useMemoizedFn((rel: string): void => {
@@ -164,7 +170,7 @@ export default function RecordPage(): ReactNode {
           hz={meter.hz}
           stats={meter.stats}
           onStart={onStart}
-          onStop={recorder.stop}
+          onStop={onStop}
           onResetStats={meter.resetStats}
         />
         <RecordingLibraryCard
