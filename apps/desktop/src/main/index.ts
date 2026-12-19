@@ -12,6 +12,9 @@ import {
 
 let mainWindow: BrowserWindow | null = null;
 
+/** 应用图标：源码运行（src/main）与构建产物（out/main）往上两级都是 apps/desktop */
+const APP_ICON = join(__dirname, '../../resources/icon.png');
+
 /**
  * 只把 http(s) 交给系统浏览器：渲染进程能构造出任意 URL（file: / ms-*: / 自定义协议），
  * 原样丢给 shell 等于把「用什么程序打开什么」的决定权交给页面。
@@ -39,6 +42,7 @@ function createWindow(): void {
   const entry = devUrl ?? fileUrl;
 
   mainWindow = new BrowserWindow({
+    icon: APP_ICON,
     width: 1180,
     height: 900,
     minWidth: 940,

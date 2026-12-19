@@ -1,4 +1,4 @@
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, vi } from 'vitest';
 import { test as it } from './main-fixture';
 
@@ -197,6 +197,9 @@ describe('createWindow 的进程边界', () => {
   it('窗口选项：隐藏原生标题栏，非 darwin 启用浅色 overlay 与 40px 高', async () => {
     await bootApp();
     const win = h.windows[0];
+    expect(win.options['icon']).toBe(
+      fileURLToPath(new URL('../../resources/icon.png', import.meta.url)),
+    );
     expect(win.options['titleBarStyle']).toBe('hidden');
     expect(win.options['backgroundColor']).toBe('#F4EFE6');
     expect(win.options['title']).toBe('声音训练 · 12 周');
