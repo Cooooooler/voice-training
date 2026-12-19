@@ -3,6 +3,7 @@ import { type VariantProps } from 'class-variance-authority';
 import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
 import * as React from 'react';
 
+import { SketchLayer } from '@/components/ui/sketch';
 import { toggleVariants } from '@/components/ui/toggle';
 
 const ToggleGroupContext = React.createContext<
@@ -38,7 +39,7 @@ function ToggleGroup({
       data-spacing={spacing}
       style={{ '--gap': spacing } as React.CSSProperties}
       className={cn(
-        'group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs',
+        'group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md',
         className,
       )}
       {...props}
@@ -75,6 +76,7 @@ function ToggleGroupItem({
       )}
       {...props}
     >
+      <SketchLayer radius={6} roughness={0.85} inset={1} wash />
       {children}
     </ToggleGroupPrimitive.Item>
   );

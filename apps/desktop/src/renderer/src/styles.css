@@ -341,6 +341,18 @@
   }
 }
 
+/* 手绘外壳：顶栏与标题栏的分隔线交给 SketchLayer，关掉规整边框/投影 */
+.vt-topbar {
+  position: relative;
+  isolation: isolate;
+  border-bottom: 0;
+}
+.vt-titlebar {
+  position: relative;
+  isolation: isolate;
+  box-shadow: none;
+}
+
 /* shadcn Sidebar 接入自绘外壳：顶部 40px 是窗口报头。
  * 侧栏做成浮动面板：上方从报头下再让出 16px，左/下各 16px，四边留白一致；
  * 文档流里的 sidebar-gap 同步加宽 32px（左 16 间距 + 面板右 16 间距），
@@ -370,7 +382,7 @@
   width: calc(var(--sidebar-width-icon) + 32px);
 }
 .vt-shell [data-slot='sidebar-inner'] {
-  border: 1px solid var(--vt-line);
+  border: 0;
   border-radius: 20px;
   background: linear-gradient(
     180deg,
@@ -670,5 +682,183 @@ html:active-view-transition-type(route)::view-transition-new(root) {
   }
   [data-slot='sidebar-menu-button']::before {
     transition: none;
+  }
+}
+
+@layer components {
+  /* 手绘（drawably）图层：sketch.tsx 渲染 SVG 路径，颜色/线宽来自语义变量。
+     宿主加 .vt-sketch-host；所有样式在 components 层，Tailwind 工具类仍可覆盖布局。 */
+
+  .vt-sketch-host {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .vt-sketch-svg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    overflow: visible;
+    pointer-events: none;
+    flex: none;
+    color: inherit;
+  }
+
+  .vt-sketch-stroke {
+    fill: none;
+    stroke: var(--vt-sketch-ink, var(--foreground));
+    stroke-width: var(--vt-sketch-width, 1.35);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .vt-sketch-wash {
+    fill: var(--vt-sketch-fill, var(--primary));
+    fill-opacity: 0;
+    stroke: none;
+    stroke-linejoin: round;
+    opacity: 0;
+    transition: opacity var(--vt-dur-state) var(--vt-ease-out);
+  }
+
+  /* 实心腔：描边与填充同色，保留手绘轮廓；文字仍走 currentColor */
+  .vt-sketch-solid .vt-sketch-wash {
+    fill-opacity: var(--vt-sketch-fill-opacity, 0.94);
+    stroke: var(--vt-sketch-fill, var(--primary));
+    stroke-width: 2;
+    opacity: 1;
+  }
+  .vt-sketch-solid .vt-sketch-stroke {
+    stroke: var(--vt-sketch-fill, var(--primary));
+  }
+
+  /* 选中/激活态：水洗落在手绘轮廓里 */
+  .vt-sketch-host[data-active='true'] > .vt-sketch-svg .vt-sketch-wash,
+  .vt-sketch-host[data-state='on'] > .vt-sketch-svg .vt-sketch-wash,
+  .vt-sketch-host[aria-pressed='true'] > .vt-sketch-svg .vt-sketch-wash,
+  .vt-sketch-host[data-state='checked'] > .vt-sketch-svg .vt-sketch-wash {
+    fill-opacity: var(--vt-sketch-fill-opacity, 0.16);
+    opacity: 1;
+  }
+  .vt-sketch-host[data-active='true'] > .vt-sketch-svg .vt-sketch-stroke,
+  .vt-sketch-host[data-state='on'] > .vt-sketch-svg .vt-sketch-stroke {
+    stroke: var(--vt-sketch-active-ink, var(--primary));
+  }
+
+  /* 悬停时轮廓换墨色（ghost/outline 按钮） */
+  .vt-sketch-hover .vt-sketch-host:hover > .vt-sketch-svg .vt-sketch-wash,
+  .vt-sketch-host.vt-sketch-hover:hover > .vt-sketch-svg .vt-sketch-wash {
+    fill-opacity: 0.08;
+    opacity: 1;
+  }
+
+  .vt-sketch-ink-muted {
+    --vt-sketch-ink: var(--muted-foreground);
+  }
+  .vt-sketch-ink-accent {
+    --vt-sketch-ink: var(--primary);
+  }
+  .vt-sketch-ink-danger {
+    --vt-sketch-ink: var(--destructive);
+  }
+  .vt-sketch-ink-soft {
+    --vt-sketch-ink: var(--vt-ink-soft);
+  }
+  .vt-sketch-fill-primary {
+    --vt-sketch-fill: var(--primary);
+  }
+  .vt-sketch-fill-destructive {
+    --vt-sketch-fill: var(--destructive);
+  }
+  .vt-sketch-fill-secondary {
+    --vt-sketch-fill: var(--secondary);
+  }
+  .vt-sketch-fill-secondary .vt-sketch-stroke {
+    stroke: var(--border);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vt-sketch-wash {
+      transition: none !important;
+    }
+  }
+
+  /* 选中/激活态（页签、开关、复选）：水洗落进手绘轮廓，描边加粗一档 */
+  .vt-sketch-host[data-state='active'] > .vt-sketch-svg .vt-sketch-wash,
+  .vt-sketch-host[data-state='open'] > .vt-sketch-svg .vt-sketch-wash {
+    fill-opacity: var(--vt-sketch-fill-opacity, 0.14);
+    opacity: 1;
+  }
+  .vt-sketch-host[data-state='checked'] > .vt-sketch-svg .vt-sketch-wash {
+    fill-opacity: var(--vt-sketch-fill-opacity, 0.92);
+    stroke: var(--vt-sketch-fill, var(--primary));
+    stroke-width: 1.6;
+    opacity: 1;
+  }
+  .vt-sketch-host[data-state='checked'] > .vt-sketch-svg .vt-sketch-stroke {
+    stroke: var(--vt-sketch-fill, var(--primary));
+  }
+  .vt-sketch-host[data-state='checked'] .vt-sketch-check {
+    stroke: var(--primary-foreground);
+  }
+  .vt-sketch-host[data-state='indeterminate'] > .vt-sketch-svg .vt-sketch-wash {
+    fill-opacity: 0.6;
+    opacity: 1;
+  }
+
+  /* 实心按钮：水洗填满轮廓，hover 时略微收一点，保留纸感 */
+  .vt-sketch-host.vt-sketch-solid:hover:not(:disabled)
+    > .vt-sketch-svg
+    .vt-sketch-wash {
+    fill-opacity: 0.86;
+  }
+  .vt-sketch-host.vt-sketch-solid:active:not(:disabled)
+    > .vt-sketch-svg
+    .vt-sketch-wash {
+    fill-opacity: 1;
+  }
+
+  .vt-sketch-ink-input {
+    --vt-sketch-ink: var(--input);
+  }
+  .vt-sketch-ink-border {
+    --vt-sketch-ink: var(--border);
+  }
+  /* 手绘对勾（复选指示器内联，颜色跟随 currentColor 由外层控制） */
+  .vt-sketch-check {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* 手绘输入框：去掉原生描边与聚焦环，聚焦态由外层手绘描边加深表示 */
+  .vt-sketch-field {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+  }
+  .vt-sketch-field:focus-visible {
+    outline: none;
+  }
+  /* 聚焦反馈只给真正的输入控件宿主，弹层/对话框/日历不跟着变橙 */
+  .vt-sketch-host.vt-sketch-field-host:focus-within
+    > .vt-sketch-svg
+    .vt-sketch-stroke,
+  .vt-sketch-host[data-slot='select-trigger']:focus-visible
+    > .vt-sketch-svg
+    .vt-sketch-stroke {
+    stroke: var(--primary);
+    stroke-width: calc(var(--vt-sketch-width, 1.35) + 0.6);
+  }
+
+  /* 表格：去掉规整分隔线，由每格的底部手绘线承担 */
+  [data-slot='table-row'].vt-sketch-row {
+    border-bottom: 0;
   }
 }

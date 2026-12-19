@@ -1,7 +1,9 @@
 import { cn } from '@/lib/utils';
-import { CheckIcon } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
 import * as React from 'react';
+import { SketchLayer, sketchCheckPath } from './sketch';
+
+const CHECK_PATH = sketchCheckPath(12, 12);
 
 function Checkbox({
   className,
@@ -11,16 +13,24 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        'peer size-4 shrink-0 cursor-pointer rounded-[4px] border border-input shadow-xs transition-shadow outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground dark:bg-input/30 dark:aria-invalid:ring-destructive/40 dark:data-[state=checked]:bg-primary',
+        'vt-sketch-host vt-sketch-ink-border peer size-4 shrink-0 cursor-pointer rounded-[4px] border-0 bg-transparent outline-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-0 data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground',
         className,
       )}
       {...props}
     >
+      <SketchLayer shape="rect" radius={3} roughness={0.8} inset={0.75} wash />
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current"
       >
-        <CheckIcon className="size-3.5" />
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          className="vt-sketch-check-svg size-3.5"
+          viewBox="0 0 12 12"
+        >
+          <path className="vt-sketch-check" d={CHECK_PATH} />
+        </svg>
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

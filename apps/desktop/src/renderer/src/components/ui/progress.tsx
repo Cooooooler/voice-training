@@ -3,6 +3,7 @@
 import { cn } from '@/lib/utils';
 import { Progress as ProgressPrimitive } from 'radix-ui';
 import * as React from 'react';
+import { SketchLayer } from './sketch';
 
 function Progress({
   className,
@@ -18,11 +19,12 @@ function Progress({
     <ProgressPrimitive.Root
       data-slot="progress"
       className={cn(
-        'relative h-2 w-full overflow-hidden rounded-full bg-primary/20',
+        'vt-sketch-host vt-sketch-ink-border relative h-2 w-full overflow-hidden bg-transparent',
         className,
       )}
       {...props}
     >
+      <SketchLayer shape="rect" radius={999} roughness={0.7} inset={0.75} />
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className={cn(

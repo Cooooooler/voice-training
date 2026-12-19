@@ -7,6 +7,7 @@ import {
 import * as React from 'react';
 
 import { buttonVariants, type Button } from '@/components/ui/button';
+import { SketchLayer } from '@/components/ui/sketch';
 
 function Pagination({ className, ...props }: React.ComponentProps<'nav'>) {
   return (
@@ -49,6 +50,7 @@ function PaginationLink({
   className,
   isActive,
   size = 'icon',
+  children,
   ...props
 }: PaginationLinkProps) {
   return (
@@ -65,7 +67,17 @@ function PaginationLink({
         className,
       )}
       {...props}
-    />
+    >
+      <SketchLayer
+        shape="rect"
+        radius={8}
+        roughness={0.85}
+        inset={1}
+        interactive
+        wash
+      />
+      {children}
+    </a>
   );
 }
 

@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { SketchLayer } from '@/components/ui/sketch';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
@@ -220,8 +221,14 @@ export default function SettingsPage(): ReactNode {
                     if (nextDays.length === 0) return;
                     setDays(nextDays);
                   }}
-                  className="grid w-full max-w-[420px] grid-cols-7 rounded-xl border border-input bg-muted/40 p-1"
+                  className="vt-sketch-host vt-sketch-ink-input relative grid w-full max-w-[420px] grid-cols-7 rounded-xl border-0 bg-muted/40 p-1"
                 >
+                  <SketchLayer
+                    shape="rect"
+                    radius={10}
+                    roughness={1}
+                    inset={1.25}
+                  />
                   {DOW.map((name, d) => (
                     <ToggleGroupItem
                       key={name}
@@ -354,9 +361,19 @@ export default function SettingsPage(): ReactNode {
                     <TooltipTrigger asChild>
                       <span
                         aria-hidden="true"
-                        className="size-5 cursor-default touch-none rounded-md border border-border outline-none select-none"
-                        style={{ background: color }}
-                      />
+                        className="vt-sketch-host vt-sketch-ink-border relative inline-flex size-6 cursor-default touch-none items-center justify-center rounded-md outline-none select-none"
+                      >
+                        <SketchLayer
+                          shape="rect"
+                          radius={4}
+                          roughness={0.7}
+                          inset={0.5}
+                        />
+                        <span
+                          className="size-4 rounded-[2px]"
+                          style={{ background: color }}
+                        />
+                      </span>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">
                       {name + ' ' + color}

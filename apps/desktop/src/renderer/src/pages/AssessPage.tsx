@@ -11,6 +11,7 @@ import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { SketchLayer } from '@/components/ui/sketch';
 import { Slider } from '@/components/ui/slider';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import {
@@ -134,7 +135,13 @@ export default function AssessPage(): ReactNode {
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-5">
-                <Collapsible className="rounded-lg border border-border">
+                <Collapsible className="vt-sketch-host vt-sketch-ink-border relative rounded-lg border-0">
+                  <SketchLayer
+                    shape="rect"
+                    radius={8}
+                    roughness={0.95}
+                    inset={1.25}
+                  />
                   <CollapsibleTrigger asChild>
                     <Button
                       variant="ghost"
@@ -148,7 +155,13 @@ export default function AssessPage(): ReactNode {
                       />
                     </Button>
                   </CollapsibleTrigger>
-                  <CollapsibleContent className="border-t border-border px-3 py-2">
+                  <CollapsibleContent className="vt-sketch-host vt-sketch-ink-border relative border-0 px-3 py-2">
+                    <SketchLayer
+                      shape="line"
+                      at={0}
+                      inset={2}
+                      roughness={0.8}
+                    />
                     {BASELINE_SCRIPT.lines.map((line) => (
                       <p
                         key={line}

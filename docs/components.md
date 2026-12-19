@@ -64,6 +64,22 @@
 - 轻提示统一走 sonner：`import { toast } from 'sonner'` → `toast.success/error/info/warning`。`<Toaster />` 挂在应用根与测试 `renderPage` 中。
 - 破坏性确认统一走 `confirmDialog(options)`（`@/components/ui/confirm`）；宿主 `<ConfirmHost />` 挂在应用根与测试 `renderPage` 中。回调内 `async` 逻辑由调用方自行处理错误提示。
 
+### 3.7 手绘层（SketchLayer）
+
+- **边界**：`components/ui/sketch.tsx` 是手绘的唯一入口，导出 `SketchLayer`（props `SketchLayerProps`、`SketchShape`）、`sketchCheckPath(width, height, seed?)` 与 `splitWidthClass(className)`。它只画装饰层，不接管语义、状态、键盘与无障碍：SVG 固定 `aria-hidden="true"`、`focusable="false"`、`pointer-events: none`，事件、焦点与 `data-state` 仍留在宿主元素上。
+- **宿主类**：根元素加 `vt-sketch-host`（`position: relative; isolation: isolate`），并在 JSX 子节点里渲染 `<SketchLayer … />`（不需要水洗的静态轮廓不传 `wash`）。宿主承担底色与定位，手绘层 `z-index: -1`。颜色只走语义类（`vt-sketch-ink-*` / `vt-sketch-fill-*` / `--vt-sketch-*` 变量），不写色值、不用 Tailwind 调色板类。
+- **data-state 驱动**：选中/激活样式由宿主已有属性选择（`data-state=checked|on|active|open|indeterminate`、`data-active="true"`、`aria-pressed="true"`）；输入聚焦只认 `.vt-sketch-field-host:focus-within` 与 `[data-slot='select-trigger']:focus-visible`（弹层、对话框、日历不随焦点变橙）。规则集中在 `styles.css` 末尾 `@layer components` 的 `.vt-sketch-*` 块；不要给原语新增 `sketchState` 之类的状态 props。
+- **已接入原语**（`components/ui/`）：button、badge、card、checkbox、input、textarea、tabs、toggle、toggle-group、progress、separator、table、slider、pagination、dialog、sheet、popover、dropdown-menu、select、alert。
+  - `button` / `badge`：`asChild` 不铺层；`Button` 的 `link` 变体不铺层。button 走 `vt-sketch-solid` / `vt-sketch-hover`，badge 为胶囊 `radius={999}` + `wash`。
+  - `input` / `textarea`：外层 `span.vt-sketch-host.vt-sketch-field-host.vt-sketch-ink-input`，内层控件带 `.vt-sketch-field` 去掉原生描边、背景与焦点环；调用方宽度类经 `splitWidthClass` 挪到宿主，内层保持 `w-full`。
+  - `select`：`SelectTrigger`、`SelectContent`、`SelectItem`（手绘对勾 `sketchCheckPath()` + `.vt-sketch-check`）；`checkbox` 指示器同样内联手绘对勾。
+  - `table`：`TableHead` 叠底部手绘线、`TableFooter` 叠顶部手绘线；`TableRow` 只用 `.vt-sketch-row` 去规整底边，不铺整行手绘层。
+  - `calendar`：仅在根作用域挂 `vt-sketch-ink-border` 提供墨色变量，不渲染 `SketchLayer`，下拉根（`dropdown_root`）未改。
+  - `tooltip`：经评估保持实底与箭头，不铺层。
+  - 其余（card、tabs、toggle、toggle-group、progress、separator、slider、pagination、dialog、sheet、popover、dropdown-menu、alert）：根元素为宿主并渲染 `SketchLayer`，形态按控件取 `shape` / `radius` / `inset`；dialog / sheet / popover / dropdown-menu / select-content 用 `vt-sketch-ink-soft`；slider 滑块用 `shape="ellipse"` + `vt-sketch-ink-accent`。
+- **业务层直接使用**：优先通过 shadcn 原语；版面级装饰线（顶栏/标题栏/页头/分组分隔）可在业务组件直接 `import` `SketchLayer`，配 `.vt-sketch-host` + 语义墨色类（`vt-sketch-ink-border` / `-input` / `-muted` / `-accent` / `-danger` / `-soft`；弹层与对话框用浅一档的 `-soft`），仍不得在业务组件写色值。现有位置：`AppShell`（侧栏导航项 `vt-sketch-host vt-sketch-hover vt-sketch-ink-border` + `interactive` 层、顶栏底线）、`WindowTitleBar`（品牌标记 `vt-sketch-solid vt-sketch-fill-primary` 与标题栏底线）、`PageHeader`（标题下强调线 `vt-sketch-ink-accent`）、`ExerciseCard`（状态描边，计时态 `vt-sketch-ink-accent`）、`AudioAnalysisDrawer`（`SheetHeader` 手绘底线）、`AssessPage`（`Collapsible` 外框与内容顶部分隔线）、`ProgressPage`（每周说明左侧竖线 `vertical`）、`SettingsPage`（训练日 `ToggleGroup` 外框与主题色卡外框）。
+- **使用面限制**：图表走 rough.js 插件、实时读数走 `Meter`、表格行不整行铺层，见 `docs/design-system.md` §7.5。
+
 ## 4 共享原语 API
 
 ### PageHeader
