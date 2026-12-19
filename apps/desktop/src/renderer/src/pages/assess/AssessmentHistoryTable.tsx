@@ -147,7 +147,9 @@ export function AssessmentHistoryTable({
           />
         ))}
       </TableBody>
+      {/* 纯音频试听、无视频画面，字幕轨不适用 */}
       <audio ref={player.audioRef} preload="none" className="hidden" />
+      {/* NOSONAR */}
     </Table>
   );
 }

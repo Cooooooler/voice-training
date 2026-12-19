@@ -79,11 +79,14 @@ export default function AssessPage(): ReactNode {
   // 提交需要两件事：录音已入库，并且这段录音测到了有效音高
   const pitchMissing = f0 === null;
   const canSubmit = recording !== null && !pitchMissing;
-  const blockedReason = !recording
-    ? '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。'
-    : pitchMissing
-      ? '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。'
-      : null;
+  let blockedReason: string | null = null;
+  if (!recording) {
+    blockedReason =
+      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。';
+  } else if (pitchMissing) {
+    blockedReason =
+      '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
+  }
 
   const hint = state.plan
     ? '这是第 ' +
