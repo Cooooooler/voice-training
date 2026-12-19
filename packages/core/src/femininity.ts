@@ -209,6 +209,38 @@ export function resampleMonoTo16k(
   const center = Math.floor((tapCount - 1) / 2);
   const divisor = gcd(sourceRate, VFP_SAMPLE_RATE);
   const phaseCount = Math.min(VFP_SAMPLE_RATE / divisor, SWR_MAX_PHASES);
+  const filters = buildPhaseFilters(tapCount, center, phaseCount, factor);
+  const outputCount = Math.ceil((frameCount * VFP_SAMPLE_RATE) / sourceRate);
+  const out = new Float32Array(outputCount);
+  const ratio = sourceRate / VFP_SAMPLE_RATE;
+  for (let outputIndex = 0; outputIndex < outputCount; outputIndex++) {
+    const sourcePosition = outputIndex * ratio;
+    const baseIndex = Math.floor(sourcePosition);
+    const phasePosition = (sourcePosition - baseIndex) * phaseCount;
+    const phase = Math.min(Math.floor(phasePosition), phaseCount - 1);
+    const left = filters[phase];
+    const right = filters[phase + 1];
+    let value = 0;
+    for (let tap = 0; tap < tapCount; tap++) {
+      const sourceIndex = baseIndex - center + tap;
+      if (sourceIndex < 0 || sourceIndex >= frameCount) continue;
+      const coefficient =
+        left[tap] * (1.0 - (phasePosition - phase)) +
+        right[tap] * (phasePosition - phase);
+      value += pcm[sourceIndex] * coefficient;
+    }
+    out[outputIndex] = quantizePcm16(value);
+  }
+  return out;
+}
+
+/** 预计算各相位的归一化滤波器组（phase 0..phaseCount，末项是 phase 0 的副本） */
+function buildPhaseFilters(
+  tapCount: number,
+  center: number,
+  phaseCount: number,
+  factor: number,
+): Float64Array[] {
   const filters: Float64Array[] = [];
   let normalization = 0;
   for (let phase = 0; phase <= phaseCount; phase++) {
@@ -226,31 +258,10 @@ export function resampleMonoTo16k(
     }
     filters.push(filter);
   }
-  for (let phase = 0; phase <= phaseCount; phase++) {
-    const filter = filters[phase];
+  for (const filter of filters) {
     for (let i = 0; i < filter.length; i++) filter[i] /= normalization;
   }
-  const outputCount = Math.ceil((frameCount * VFP_SAMPLE_RATE) / sourceRate);
-  const out = new Float32Array(outputCount);
-  for (let outputIndex = 0; outputIndex < outputCount; outputIndex++) {
-    const sourcePosition = (outputIndex * sourceRate) / VFP_SAMPLE_RATE;
-    const baseIndex = Math.floor(sourcePosition);
-    const phasePosition = (sourcePosition - baseIndex) * phaseCount;
-    const phase = Math.min(Math.floor(phasePosition), phaseCount - 1);
-    const interpolation = phasePosition - phase;
-    const left = filters[phase];
-    const right = filters[phase + 1];
-    let value = 0;
-    for (let tap = 0; tap < tapCount; tap++) {
-      const sourceIndex = baseIndex - center + tap;
-      if (sourceIndex < 0 || sourceIndex >= frameCount) continue;
-      const coefficient =
-        left[tap] * (1.0 - interpolation) + right[tap] * interpolation;
-      value += pcm[sourceIndex] * coefficient;
-    }
-    out[outputIndex] = quantizePcm16(value);
-  }
-  return out;
+  return filters;
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +306,113 @@ interface RawSegment {
   end: number;
 }
 
+/** 按 VAD 阈值把逐窗概率转成原始语音段（80 ms 起止门槛） */
+function collectRawSegments(
+  probabilities: ArrayLike<number>,
+  total: number,
+  thresholds: VfpVadThresholds,
+): RawSegment[] {
+  const raw: RawSegment[] = [];
+  let triggered = false;
+  let currentStart = 0;
+  let temporaryEnd = 0;
+  for (let index = 0; index < probabilities.length; index++) {
+    const probability = probabilities[index];
+    const currentSample = index * SILERO_WINDOW;
+    const speech = probability >= thresholds.speechStartProbability;
+    if (speech && temporaryEnd !== 0) temporaryEnd = 0;
+    if (speech && !triggered) {
+      triggered = true;
+      currentStart = currentSample;
+      continue;
+    }
+    if (probability >= thresholds.speechEndProbability || !triggered) {
+      continue;
+    }
+    if (temporaryEnd === 0) temporaryEnd = currentSample;
+    if (currentSample - temporaryEnd < SILERO_MIN_SPEECH_SAMPLES) continue;
+    if (temporaryEnd - currentStart > SILERO_MIN_SPEECH_SAMPLES) {
+      raw.push({ start: currentStart, end: temporaryEnd });
+    }
+    currentStart = 0;
+    temporaryEnd = 0;
+    triggered = false;
+  }
+  if (triggered && total - currentStart > SILERO_MIN_SPEECH_SAMPLES) {
+    raw.push({ start: currentStart, end: total });
+  }
+  return raw;
+}
+
+/** 首尾各留 20 ms 填充；相邻段的间隔不足两倍填充时对半合并，否则各自扩展 */
+function padRawSegments(raw: RawSegment[], total: number): void {
+  for (let index = 0; index < raw.length; index++) {
+    const seg = raw[index];
+    if (index === 0) {
+      seg.start = Math.max(0, seg.start - VAD_PADDING_SAMPLES);
+    }
+    const next = raw[index + 1];
+    if (next === undefined) {
+      seg.end = Math.min(total, seg.end + VAD_PADDING_SAMPLES);
+      continue;
+    }
+    const silenceDuration = next.start - seg.end;
+    if (silenceDuration < 2 * VAD_PADDING_SAMPLES) {
+      const half = Math.floor(silenceDuration / 2);
+      seg.end += half;
+      next.start = Math.max(0, next.start - half);
+    } else {
+      seg.end = Math.min(total, seg.end + VAD_PADDING_SAMPLES);
+      next.start = Math.max(0, next.start - VAD_PADDING_SAMPLES);
+    }
+  }
+}
+
+interface PeriodicityTrim {
+  start: number;
+  end: number;
+  /** 至少有足够的周期帧；false 表示整段按呼吸样噪声丢弃 */
+  kept: boolean;
+  trimmed: boolean;
+}
+
+/** 在 400 样本窗 / 160 样本步上估计周期性，过滤呼吸样片段并裁掉首尾非周期部分 */
+function trimByPeriodicity(
+  signal: Float32Array,
+  first: number,
+  last: number,
+  thresholds: VfpVadThresholds,
+): PeriodicityTrim {
+  const periodicities: number[] = [];
+  for (
+    let offset = first;
+    offset + PERIODICITY_FRAME <= last;
+    offset += PERIODICITY_HOP
+  ) {
+    periodicities.push(
+      framePeriodicity(signal.subarray(offset, offset + PERIODICITY_FRAME)),
+    );
+  }
+  const voiced = periodicities.reduce<number[]>((acc, value, index) => {
+    if (value >= thresholds.minimumPeriodicity) acc.push(index);
+    return acc;
+  }, []);
+  const ratio = voiced.length / Math.max(1, periodicities.length);
+  if (voiced.length === 0 || ratio < thresholds.minimumVoicedRatio) {
+    return { start: first, end: last, kept: false, trimmed: false };
+  }
+  const trimmedFirst = first + Math.max(0, voiced[0] * PERIODICITY_HOP - 80);
+  const lastVoiced = voiced.at(-1) ?? 0;
+  const trimmedLast =
+    first + Math.min(last - first, (lastVoiced + 1) * PERIODICITY_HOP + 80);
+  return {
+    start: trimmedFirst,
+    end: trimmedLast,
+    kept: true,
+    trimmed: trimmedFirst > first || trimmedLast < last,
+  };
+}
+
 /**
  * 把 Silero VAD 的逐窗概率变成语音段：阈值触发/合并 → 20 ms 填充 →
  * 周期性过滤（去呼吸样片段，只在浊音占比 ≥ 0.12 时保留）→ 首尾裁剪。
@@ -306,59 +424,8 @@ export function finalizeVad(
   thresholds: VfpVadThresholds = VAD_THRESHOLDS,
 ): VadResult {
   const total = signal.length;
-  let triggered = false;
-  let currentStart = 0;
-  let temporaryEnd = 0;
-  const raw: RawSegment[] = [];
-  for (let index = 0; index < probabilities.length; index++) {
-    const probability = probabilities[index];
-    const currentSample = index * SILERO_WINDOW;
-    if (
-      probability >= thresholds.speechStartProbability &&
-      temporaryEnd !== 0
-    ) {
-      temporaryEnd = 0;
-    }
-    if (probability >= thresholds.speechStartProbability && !triggered) {
-      triggered = true;
-      currentStart = currentSample;
-      continue;
-    }
-    if (probability < thresholds.speechEndProbability && triggered) {
-      if (temporaryEnd === 0) temporaryEnd = currentSample;
-      const silenceDuration = currentSample - temporaryEnd;
-      if (silenceDuration < SILERO_MIN_SPEECH_SAMPLES) continue;
-      if (temporaryEnd - currentStart > SILERO_MIN_SPEECH_SAMPLES) {
-        raw.push({ start: currentStart, end: temporaryEnd });
-      }
-      currentStart = 0;
-      temporaryEnd = 0;
-      triggered = false;
-    }
-  }
-  if (triggered && total - currentStart > SILERO_MIN_SPEECH_SAMPLES) {
-    raw.push({ start: currentStart, end: total });
-  }
-  for (let index = 0; index < raw.length; index++) {
-    const seg = raw[index];
-    if (index === 0) {
-      seg.start = Math.max(0, seg.start - VAD_PADDING_SAMPLES);
-    }
-    if (index + 1 < raw.length) {
-      const next = raw[index + 1];
-      const silenceDuration = next.start - seg.end;
-      if (silenceDuration < 2 * VAD_PADDING_SAMPLES) {
-        const half = Math.floor(silenceDuration / 2);
-        seg.end += half;
-        next.start = Math.max(0, next.start - half);
-      } else {
-        seg.end = Math.min(total, seg.end + VAD_PADDING_SAMPLES);
-        next.start = Math.max(0, next.start - VAD_PADDING_SAMPLES);
-      }
-    } else {
-      seg.end = Math.min(total, seg.end + VAD_PADDING_SAMPLES);
-    }
-  }
+  const raw = collectRawSegments(probabilities, total, thresholds);
+  padRawSegments(raw, total);
   const segments: TimeSegment[] = [];
   let discarded = 0;
   let trimmed = 0;
@@ -370,37 +437,16 @@ export function finalizeVad(
       discarded++;
       continue;
     }
-    const periodicities: number[] = [];
-    for (
-      let offset = first;
-      offset + PERIODICITY_FRAME <= last;
-      offset += PERIODICITY_HOP
-    ) {
-      periodicities.push(
-        framePeriodicity(signal.subarray(offset, offset + PERIODICITY_FRAME)),
-      );
-    }
-    const voiced: number[] = [];
-    for (let i = 0; i < periodicities.length; i++) {
-      if (periodicities[i] >= thresholds.minimumPeriodicity) voiced.push(i);
-    }
-    const ratio = voiced.length / Math.max(1, periodicities.length);
-    if (voiced.length === 0 || ratio < thresholds.minimumVoicedRatio) {
+    const result = trimByPeriodicity(signal, first, last, thresholds);
+    if (!result.kept) {
       discarded++;
       continue;
     }
-    const trimmedFirst = first + Math.max(0, voiced[0] * PERIODICITY_HOP - 80);
-    const trimmedLast =
-      first +
-      Math.min(
-        last - first,
-        (voiced[voiced.length - 1] + 1) * PERIODICITY_HOP + 80,
-      );
-    if (trimmedFirst > first || trimmedLast < last) trimmed++;
-    speechSeconds += (trimmedLast - trimmedFirst) / VFP_SAMPLE_RATE;
+    if (result.trimmed) trimmed++;
+    speechSeconds += (result.end - result.start) / VFP_SAMPLE_RATE;
     segments.push({
-      startSec: trimmedFirst / VFP_SAMPLE_RATE,
-      endSec: trimmedLast / VFP_SAMPLE_RATE,
+      startSec: result.start / VFP_SAMPLE_RATE,
+      endSec: result.end / VFP_SAMPLE_RATE,
     });
   }
   return {
@@ -453,15 +499,16 @@ export function buildSpeechWindows(
 // ---------------------------------------------------------------------------
 
 export function l2Normalize(values: ArrayLike<number>): Float64Array {
-  const out = new Float64Array(values.length);
+  const list = Array.from(values);
+  const out = new Float64Array(list.length);
   let sum = 0;
-  for (let i = 0; i < values.length; i++) sum += values[i] * values[i];
+  for (const value of list) sum += value * value;
   const norm = Math.sqrt(sum);
   if (norm <= 1e-12) {
-    for (let i = 0; i < values.length; i++) out[i] = values[i];
+    out.set(list);
     return out;
   }
-  for (let i = 0; i < values.length; i++) out[i] = values[i] / norm;
+  for (let i = 0; i < list.length; i++) out[i] = list[i] / norm;
   return out;
 }
 

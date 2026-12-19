@@ -113,6 +113,23 @@ export function AnalysisReport({
     SPECTROGRAM_MAX_HZ +
     ' Hz，ERB 感知频率刻度）。';
 
+  let femininityContent: ReactNode;
+  if (femininity === null) {
+    femininityContent = (
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+        未运行本地 AI 女性化分析。
+      </p>
+    );
+  } else if (femininity.status === 'error') {
+    femininityContent = (
+      <output className="block text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+        女性化分析暂不可用：{femininity.error}
+      </output>
+    );
+  } else {
+    femininityContent = <FemininityPanel result={femininity.result} />;
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
@@ -182,20 +199,7 @@ export function AnalysisReport({
           />
         </TabsContent>
         <TabsContent value="femininity" className="[animation:none]">
-          {femininity === null ? (
-            <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
-              未运行本地 AI 女性化分析。
-            </p>
-          ) : femininity.status === 'error' ? (
-            <p
-              role="status"
-              className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground"
-            >
-              女性化分析暂不可用：{femininity.error}
-            </p>
-          ) : (
-            <FemininityPanel result={femininity.result} />
-          )}
+          {femininityContent}
         </TabsContent>
       </Tabs>
 
