@@ -1,0 +1,33 @@
+# 本地 SonarQube（Docker）—— 创建 PR 前先在这里跑一遍扫描，把 Sonar 问题在本地修掉再推。
+# 用法：pnpm test:cov && pnpm sonar:local（脚本见 scripts/sonar-local.mjs）。
+# 仅本机使用：端口只绑 127.0.0.1，数据落在命名卷里，不随仓库提交。
+name: voice-training-sonar
+
+services:
+  sonarqube:
+    image: sonarqube:community
+    container_name: vt-sonarqube
+    ports:
+      - '127.0.0.1:9000:9000'
+    environment:
+      # 评估/开发用的嵌入式数据库即可；跳过 vm.max_map_count 的启动自检（Windows Docker Desktop 上必然不满足）
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: 'true'
+    volumes:
+      - vt-sonar-data:/opt/sonarqube/data
+      - vt-sonar-extensions:/opt/sonarqube/extensions
+      - vt-sonar-logs:/opt/sonarqube/logs
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'curl -sf http://localhost:9000/api/system/status | grep -q "\"status\":\"UP\"" || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+volumes:
+  vt-sonar-data:
+  vt-sonar-extensions:
+  vt-sonar-logs:
