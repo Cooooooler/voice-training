@@ -10,6 +10,7 @@ import {
   readRecording,
   readState,
   removeRecording,
+  resetAllData,
   saveRecording,
   writeState,
 } from './storage';
@@ -180,6 +181,15 @@ export function registerIpc(): void {
     root: paths().root,
     version: app.getVersion(),
   }));
+
+  ipcMain.handle('data:reset', async (): Promise<Res> => {
+    try {
+      await resetAllData();
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
 
   ipcMain.handle('window:titlebar-theme', (event, mode: unknown): Res => {
     try {

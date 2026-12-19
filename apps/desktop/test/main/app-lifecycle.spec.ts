@@ -399,4 +399,13 @@ describe('窗口关闭与生命周期', () => {
       if (original) Object.defineProperty(process, 'platform', original);
     }
   });
+
+  it('will-quit 释放数据库连接：无连接时也安全，不抛错', async () => {
+    await bootApp();
+    const handler = h.appEvents.get('will-quit');
+    expect.assert(handler, '处理器未注册');
+    expect(() => handler()).not.toThrow();
+    // 重复触发（已无连接）同样安全
+    expect(() => handler()).not.toThrow();
+  });
 });

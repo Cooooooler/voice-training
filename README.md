@@ -79,8 +79,7 @@ cd apps/desktop && npx electron .   # 启动已打包的程序
 
 数据不在仓库里，在 Electron 的用户数据目录（本机 `%APPDATA%\voice-training`）：
 
-    data/state.json           全部打卡与评估记录（明文，可备份）
-    data/state.backup.json    上一次保存的自动备份
+    data/voice-training.db    全部打卡与评估记录（SQLite 数据库，可用「导出全部数据（JSON）」备份）
     recordings/W01/...        按周分目录，文件名带日期与类型
 
 ---
@@ -90,7 +89,7 @@ cd apps/desktop && npx electron .   # 启动已打包的程序
 - 桌面应用，不监听任何端口，不用浏览器打开，没有统计上报。
 - 录音与打卡不经过任何外部服务，全部落在本机用户数据目录。
 - **想备份**：复制整个 `data/` 与 `recordings/`，或点「设置 → 导出全部数据（JSON）」。
-- **从旧版本升级**（单包仓库时代）：应用启动时会自动把老位置的 `data/` 与 `recordings/` 拷到用户数据目录，**拷不删**；新位置已经有 `state.json` 就不再迁。老目录留着不碍事，确认数据都在之后可以自行删除。
+- **开发阶段数据格式**：状态保存在 SQLite 数据库 `data/voice-training.db`（规范化拆表）；旧版本的 `data/state.json` 不再导入，如需重来可在设置页「初始化所有数据」。
 
 ---
 

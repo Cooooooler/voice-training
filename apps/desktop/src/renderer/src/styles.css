@@ -915,4 +915,37 @@ html:active-view-transition-type(route)::view-transition-new(root) {
   [data-slot='table-row'].vt-sketch-row {
     border-bottom: 0;
   }
+
+  /* 折叠内容：Radix 在开合时给出内容实测高度，用它做 0 ↔ 实高的过渡，避免突然出现 */
+  [data-slot='collapsible-content'] {
+    overflow: hidden;
+  }
+  [data-slot='collapsible-content'][data-state='open'] {
+    animation: vt-collapsible-down var(--vt-dur-enter) var(--vt-ease-out);
+  }
+  [data-slot='collapsible-content'][data-state='closed'] {
+    animation: vt-collapsible-up var(--vt-dur-exit) var(--vt-ease-in);
+  }
+}
+
+@keyframes vt-collapsible-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes vt-collapsible-up {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
 }

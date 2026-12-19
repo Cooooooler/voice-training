@@ -235,8 +235,7 @@ describe('回归：落盘与列举的容错', () => {
     await expect(writeState('123')).rejects.toThrow('invalid state payload');
     await expect(writeState('[1,2]')).rejects.toThrow('invalid state payload');
     const p = paths();
-    expect(await fileExists(p.stateFile)).toBe(false);
-    expect(await fileExists(p.backupFile)).toBe(false);
+    expect(await fileExists(p.dbFile)).toBe(false);
   });
 
   it('readWeekDir 对不存在的目录、以及对「其实是文件」的路径都返回空数组', async () => {

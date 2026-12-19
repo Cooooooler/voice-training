@@ -1,6 +1,7 @@
-import { promises as fsp } from 'node:fs';
+import { existsSync, promises as fsp } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { describe, expect, vi } from 'vitest';
+import { afterEach, describe, expect, vi } from 'vitest';
+import { closeDb } from '../../src/main/db';
 import { registerIpc } from '../../src/main/ipc';
 import { test as it } from './main-fixture';
 
@@ -66,12 +67,17 @@ it.beforeEach(({ dataRoot }) => {
   registerIpc();
 });
 
+afterEach(() => {
+  closeDb();
+});
+
 describe('registerIpc', () => {
-  it('注册全部 11 条通道', () => {
+  it('注册全部 12 条通道', () => {
     expect([...electronMock.handlers.keys()].sort()).toEqual([
       'app:info',
       'data:export',
       'data:openFolder',
+      'data:reset',
       'rec:list',
       'rec:openFolder',
       'rec:read',
@@ -93,12 +99,20 @@ describe('registerIpc', () => {
       error: 'state 必须是对象',
     });
     await expect(
-      fsp.access(join(root, 'data', 'state.json')),
+      fsp.access(join(root, 'data', 'voice-training.db')),
     ).rejects.toThrow();
   });
 
   it('state:save 落盘后 state:load 读回同一份', async () => {
-    const state = { v: 1, profile: { minutes: 20 } };
+    const state = {
+      v: 1,
+      createdAt: 0,
+      profile: { startDate: '', trainingDays: [], minutes: 20, goals: [] },
+      plan: null,
+      checkins: {},
+      assessments: [],
+      scores: null,
+    };
     const saved = await call<{ ok: boolean; savedAt: number }>(
       'state:save',
       state,
@@ -227,7 +241,11 @@ describe('registerIpc', () => {
     expect(await call('state:load')).toEqual({ ok: true, state: null });
 
     await fsp.mkdir(join(root, 'data'), { recursive: true });
-    await fsp.writeFile(join(root, 'data', 'state.json'), '{broken', 'utf8');
+    await fsp.writeFile(
+      join(root, 'data', 'voice-training.db'),
+      '{broken',
+      'utf8',
+    );
     const res = await call<{ ok: boolean; error?: string }>('state:load');
     expect(res.ok).toBe(false);
     expect(res.error).toBeTruthy();
@@ -248,6 +266,36 @@ describe('registerIpc', () => {
     vi.stubEnv('VT_DATA_ROOT', blocker);
 
     const res = await call<{ ok: boolean; error?: string }>('rec:list');
+    expect(res.ok).toBe(false);
+    expect(res.error).toBeTruthy();
+  });
+
+  it('data:reset 清除状态与录音并重建目录，保留无关文件', async () => {
+    const dbFile = join(root, 'data', 'voice-training.db');
+    const keepFile = join(root, 'data', 'keep.txt');
+    const recFile = join(root, 'recordings', 'W01', 'a.webm');
+    expect(await call('state:save', { v: 1 })).toMatchObject({ ok: true });
+    await fsp.mkdir(join(root, 'recordings', 'W01'), { recursive: true });
+    await fsp.writeFile(keepFile, 'keep', 'utf8');
+    await fsp.writeFile(recFile, 'x', 'utf8');
+    expect(existsSync(dbFile)).toBe(true);
+
+    expect(await call('data:reset')).toEqual({ ok: true });
+
+    expect(existsSync(dbFile)).toBe(false);
+    expect(await call('state:load')).toEqual({ ok: true, state: null });
+    expect(existsSync(recFile)).toBe(false);
+    expect(existsSync(join(root, 'data'))).toBe(true);
+    expect(existsSync(join(root, 'recordings'))).toBe(true);
+    expect(existsSync(keepFile)).toBe(true);
+  });
+
+  it('data:reset 在数据根不是目录时返回失败信封', async () => {
+    const blocker = join(root, 'not-a-dir');
+    await fsp.writeFile(blocker, 'x', 'utf8');
+    vi.stubEnv('VT_DATA_ROOT', blocker);
+
+    const res = await call<{ ok: boolean; error?: string }>('data:reset');
     expect(res.ok).toBe(false);
     expect(res.error).toBeTruthy();
   });

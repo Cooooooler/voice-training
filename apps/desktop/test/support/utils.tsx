@@ -76,6 +76,7 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
         ok: true as const,
         path: '/data/export.json',
       })),
+      resetAll: vi.fn(async () => ({ ok: true as const })),
       ...overrides.data,
     },
     window: {

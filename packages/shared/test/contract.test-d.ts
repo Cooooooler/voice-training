@@ -124,6 +124,11 @@ describe('VTApi IPC 方法签名', () => {
     >();
   });
 
+  it('data.resetAll', () => {
+    expectTypeOf(api.data.resetAll).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.data.resetAll).returns.toEqualTypeOf<Promise<Res>>();
+  });
+
   it('window.setTitleBarTheme', () => {
     expectTypeOf(api.window.setTitleBarTheme)
       .parameter(0)

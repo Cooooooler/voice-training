@@ -28,6 +28,8 @@ coverage/
 .sonar-local.env
 
 # 运行期生成的数据与备份，不进版本库（应用启动会自己重建）
+data/voice-training.db
+data/voice-training.db-*
 data/state.json
 data/state.backup.json
 data/*.tmp

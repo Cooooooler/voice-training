@@ -151,6 +151,7 @@ export interface VTApi {
       text: string,
       suggestedName: string,
     ): Promise<Res<{ path: string }>>;
+    resetAll(): Promise<Res>;
   };
   window: {
     setTitleBarTheme(mode: 'light' | 'dark'): Promise<Res>;

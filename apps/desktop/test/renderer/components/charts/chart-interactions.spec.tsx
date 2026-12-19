@@ -4,6 +4,7 @@ import {
   type ChartPlotInsets,
 } from '@/components/charts/ChartTooltip';
 import { LiveG2Chart } from '@/components/charts/LiveG2Chart';
+import RadarScores from '@/components/charts/RadarScores';
 import {
   enableRoughStyles,
   ROUGH_AXIS_STYLE,
@@ -126,6 +127,33 @@ describe('ChartTooltip 与 useChartHover', () => {
     expect(below.style.transform).toContain('calc(-100% - 12px)');
     expect(top).toHaveTextContent('音高220 Hz');
     expect(below).toHaveTextContent('音量-12 dB');
+    expect(top).toHaveClass('whitespace-nowrap');
+    expect(below).toHaveClass('whitespace-nowrap');
+  });
+});
+
+describe('RadarScores tooltip 不换行', () => {
+  it('悬停右边缘维度的 tooltip 带 whitespace-nowrap，标签不拆行', async () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(domRect(320, 260));
+    try {
+      renderPage(
+        <RadarScores
+          scores={{ size: 70, pitch: 60, melody: 45, artic: 55, comfort: 65 }}
+          prev={null}
+          mode="light"
+        />,
+      );
+      const figure = screen.getByRole('figure');
+      await screen.findByText('共鸣/音色');
+      fireEvent.pointerMove(figure, { clientX: 310, clientY: 130 });
+      const tip = screen.getByRole('tooltip');
+      expect(tip).toHaveClass('whitespace-nowrap');
+      expect(tip).toHaveTextContent('音高');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

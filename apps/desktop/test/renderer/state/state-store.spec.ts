@@ -3,6 +3,7 @@ import {
   defaultState,
   flushNow,
   markAll,
+  resetAllData,
   saveProfile,
   setNote,
   submitAssessment,
@@ -22,6 +23,9 @@ describe('store 持久化与动作', () => {
   const save = vi.fn<(snapshot: VTState) => Promise<SaveResult>>(async () => ({
     ok: true,
   }));
+  const resetAll = vi.fn<
+    () => Promise<{ ok: true } | { ok: false; error: string }>
+  >(async () => ({ ok: true }));
 
   const DAY = '2026-01-05';
 
@@ -34,6 +38,7 @@ describe('store 持久化与动作', () => {
     vi.stubGlobal('window', {
       addEventListener: vi.fn(),
       vt: {
+        data: { resetAll },
         state: {
           save,
           load: vi.fn(async () => ({ ok: true as const, state: null })),
@@ -43,6 +48,8 @@ describe('store 持久化与动作', () => {
     vi.useFakeTimers();
     save.mockReset();
     save.mockResolvedValue({ ok: true });
+    resetAll.mockReset();
+    resetAll.mockResolvedValue({ ok: true });
     vtStore.setState(() => defaultState());
     vtMeta.setState(() => ({ loading: false, error: null }));
   });
@@ -262,6 +269,48 @@ describe('store 持久化与动作', () => {
         expect(vtStore.state.plan).toBeNull();
         expect(vtStore.state.profile.minutes).toBe(30);
       }
+    });
+  });
+
+  describe('resetAllData', () => {
+    it('调用 data.resetAll 后恢复默认状态并落盘一次', async () => {
+      storeWithPlan();
+      toggleItem(DAY, 'x', true);
+      save.mockClear();
+
+      await resetAllData();
+
+      expect(resetAll).toHaveBeenCalledTimes(1);
+      expect(vtStore.state).toMatchObject({
+        v: 1,
+        plan: null,
+        checkins: {},
+        assessments: [],
+        scores: null,
+      });
+      expect(vtStore.state.profile).toEqual(defaultState().profile);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(savedSnapshot(0)).toEqual(vtStore.state);
+    });
+
+    it('取消 400ms 防抖，不把旧备注写盘', async () => {
+      setNote(DAY, 'x');
+
+      await resetAllData();
+      await vi.advanceTimersByTimeAsync(400);
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(savedSnapshot(0).checkins).toEqual({});
+    });
+
+    it('data.resetAll 失败时抛错且不改 vtStore', async () => {
+      storeWithPlan();
+      resetAll.mockResolvedValueOnce({ ok: false, error: '只读' });
+
+      await expect(resetAllData()).rejects.toThrow('只读');
+
+      expect(vtStore.state.plan).not.toBeNull();
+      expect(save).not.toHaveBeenCalled();
     });
   });
 });

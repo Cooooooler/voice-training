@@ -5,6 +5,7 @@ packages:
 # electron 的 postinstall 要下载平台二进制，pnpm 10 默认拦下；显式放行以消除 approve-builds 噪音。
 onlyBuiltDependencies:
   - electron
+  - better-sqlite3
 
 # 跨包共享依赖的单一版本源：同一个库在 apps/desktop 与 packages/* 里只能有一个版本，
 # 否则 React 的类身份与 Context 会分裂。

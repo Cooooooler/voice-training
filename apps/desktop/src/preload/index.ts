@@ -41,6 +41,7 @@ const api: VTApi = {
       ipcRenderer.invoke('data:export', text, suggestedName) as Promise<
         Res<{ path: string }>
       >,
+    resetAll: () => ipcRenderer.invoke('data:reset') as Promise<Res>,
   },
   window: {
     setTitleBarTheme: (mode) =>

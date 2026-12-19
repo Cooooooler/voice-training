@@ -28,7 +28,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { saveProfile, vtStore } from '@/lib/store';
+import {
+  resetAllData as resetStoreAllData,
+  saveProfile,
+  vtStore,
+} from '@/lib/store';
 import {
   COLOR_CARD,
   FONT_CHOICES,
@@ -46,7 +50,7 @@ import { DOW, parseISO, toISO, todayISO } from '@vt/core';
 import { useMemoizedFn } from 'ahooks';
 import { format } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { CalendarIcon, Download, FolderOpen } from 'lucide-react';
+import { CalendarIcon, Download, FolderOpen, RotateCcw } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
 const FALLBACK_DAYS = [1, 2, 3, 4, 5];
@@ -186,6 +190,27 @@ export default function SettingsPage(): ReactNode {
     const res = await window.vt.rec.openFolder();
     if (res.ok) toast.success('已打开 ' + res.dir);
     else toast.error('打开失败：' + res.error);
+  });
+
+  const resetAll = useMemoizedFn((): void => {
+    confirmDialog({
+      title: '初始化所有数据',
+      description:
+        '将删除全部训练进度（打卡、评估、路线与个人训练设置）以及录音库里的所有录音，且无法恢复。建议先导出备份。',
+      confirmLabel: '清空并重新开始',
+      cancelLabel: '取消',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await resetStoreAllData();
+          toast.success('已初始化所有数据，可以重新开始基线了');
+        } catch (e) {
+          toast.error(
+            '初始化失败：' + (e instanceof Error ? e.message : String(e)),
+          );
+        }
+      },
+    });
   });
 
   const palette = COLOR_CARD[mode];
@@ -370,9 +395,24 @@ export default function SettingsPage(): ReactNode {
                   打开 recordings 目录
                 </Button>
               </div>
+              <div className="flex flex-wrap gap-[10px]">
+                <Button
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={resetAll}
+                >
+                  <RotateCcw
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                    className="size-4"
+                  />
+                  初始化所有数据
+                </Button>
+              </div>
               <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                data/state.json
-                是全部打卡与评估记录，明文可读，建议定期备份或放进 git。
+                全部打卡与评估记录存放在本地 SQLite 数据库
+                data/voice-training.db
+                中，可用上方「导出全部数据（JSON）」备份。
               </p>
             </div>
           </CardContent>

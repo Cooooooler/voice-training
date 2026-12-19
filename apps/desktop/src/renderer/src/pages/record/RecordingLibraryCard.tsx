@@ -11,12 +11,88 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  RecordingPlayerCell,
+  RecordingSeekSlider,
+  recordingProgressStyle,
+  useRecordingPlayer,
+  useRecordingSeekHandlers,
+  type RecordingPlayerController,
+} from '@/pages/record/RecordingPlayer';
 import type { RecordingItem } from '@vt/shared';
 import dayjs from 'dayjs';
 import { LineChart, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 const PAGE_SIZE = 10;
+
+interface RecordingRowProps {
+  it: RecordingItem;
+  player: RecordingPlayerController;
+  available: boolean;
+  onAnalyze: (item: RecordingItem) => void;
+  onDelete: (rel: string) => void;
+}
+
+function RecordingRow({
+  it,
+  player,
+  available,
+  onAnalyze,
+  onDelete,
+}: Readonly<RecordingRowProps>): ReactNode {
+  const seek = useRecordingSeekHandlers(it.rel, player);
+  const active = player.state.rel === it.rel;
+  return (
+    <TableRow
+      style={active ? recordingProgressStyle(player.state) : undefined}
+      {...(active ? seek : {})}
+    >
+      <TableCell className="max-w-[220px] truncate font-medium">
+        {it.rel}
+      </TableCell>
+      <TableCell className="vt-num text-muted-foreground">
+        {dayjs(it.mtime).format('YYYY-MM-DD HH:mm')}
+      </TableCell>
+      <TableCell className="vt-num text-muted-foreground">
+        {Math.round(it.size / 1024) + ' KB'}
+      </TableCell>
+      <TableCell>
+        <RecordingPlayerCell
+          rel={it.rel}
+          player={player}
+          available={available}
+        />
+        {active ? <RecordingSeekSlider rel={it.rel} player={player} /> : null}
+      </TableCell>
+      <TableCell>
+        <Button variant="ghost" size="sm" onClick={() => onAnalyze(it)}>
+          <LineChart
+            data-icon="inline-start"
+            aria-hidden="true"
+            className="size-4"
+          />
+          分析
+        </Button>
+      </TableCell>
+      <TableCell>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-destructive hover:text-destructive"
+          onClick={() => onDelete(it.rel)}
+        >
+          <Trash2
+            data-icon="inline-start"
+            aria-hidden="true"
+            className="size-4"
+          />
+          删除
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
+}
 
 export interface RecordingLibraryCardProps {
   items: RecordingItem[];
@@ -36,6 +112,7 @@ export function RecordingLibraryCard({
   onDelete,
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
   const [page, setPage] = useState(1);
+  const player = useRecordingPlayer(items, sources);
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageItems = items.slice(
@@ -87,60 +164,14 @@ export function RecordingLibraryCard({
           </TableHeader>
           <TableBody>
             {pageItems.map((it) => (
-              <TableRow key={it.rel}>
-                <TableCell className="max-w-[220px] truncate font-medium">
-                  {it.rel}
-                </TableCell>
-                <TableCell className="vt-num text-muted-foreground">
-                  {dayjs(it.mtime).format('YYYY-MM-DD HH:mm')}
-                </TableCell>
-                <TableCell className="vt-num text-muted-foreground">
-                  {Math.round(it.size / 1024) + ' KB'}
-                </TableCell>
-                <TableCell>
-                  {sources[it.rel] ? (
-                    <audio
-                      controls
-                      preload="none"
-                      src={sources[it.rel]}
-                      className="h-8 w-full max-w-[210px]"
-                    />
-                  ) : (
-                    <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                      无法读取
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onAnalyze(it)}
-                  >
-                    <LineChart
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                      className="size-4"
-                    />
-                    分析
-                  </Button>
-                </TableCell>
-                <TableCell>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => onDelete(it.rel)}
-                  >
-                    <Trash2
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                      className="size-4"
-                    />
-                    删除
-                  </Button>
-                </TableCell>
-              </TableRow>
+              <RecordingRow
+                key={it.rel}
+                it={it}
+                player={player}
+                available={Boolean(sources[it.rel])}
+                onAnalyze={onAnalyze}
+                onDelete={onDelete}
+              />
             ))}
           </TableBody>
         </Table>
@@ -160,7 +191,10 @@ export function RecordingLibraryCard({
           录音库
         </CardTitle>
       </CardHeader>
-      <CardContent>{content}</CardContent>
+      <CardContent>
+        {content}
+        <audio ref={player.audioRef} preload="none" className="hidden" />
+      </CardContent>
     </Card>
   );
 }
