@@ -52,8 +52,12 @@ function labelPlacement(index: number): {
   const sin = Math.sin(angle);
   const x = CX + cos * (R + 14);
   const y = CY + sin * (R + 14);
-  const anchor = cos > 0.2 ? 'start' : cos < -0.2 ? 'end' : 'middle';
-  const shiftY = sin > 0.5 ? 6 : sin < -0.5 ? -2 : 4;
+  let anchor: 'start' | 'middle' | 'end' = 'middle';
+  if (cos > 0.2) anchor = 'start';
+  else if (cos < -0.2) anchor = 'end';
+  let shiftY = 4;
+  if (sin > 0.5) shiftY = 6;
+  else if (sin < -0.5) shiftY = -2;
   return { x, y: y + shiftY, anchor };
 }
 
@@ -170,7 +174,7 @@ export default function RadarScores({
             aria-hidden="true"
             className="inline-block h-0.5 w-4 rounded-full bg-primary"
           />
-          本次
+          {'本次'}
         </span>
         {before ? (
           <span
@@ -181,7 +185,7 @@ export default function RadarScores({
               aria-hidden="true"
               className="inline-block w-4 border-t border-dashed border-muted-foreground"
             />
-            上次
+            {'上次'}
           </span>
         ) : null}
       </div>

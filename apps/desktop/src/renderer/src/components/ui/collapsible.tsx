@@ -1,5 +1,4 @@
 import * as React from 'react';
-('use client');
 
 import { Collapsible as CollapsiblePrimitive } from 'radix-ui';
 

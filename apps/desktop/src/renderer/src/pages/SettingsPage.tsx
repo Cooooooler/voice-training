@@ -216,9 +216,7 @@ export default function SettingsPage(): ReactNode {
                   aria-label="训练日"
                   value={days.map(String)}
                   onValueChange={(next) => {
-                    const nextDays = next
-                      .map((v) => Number(v))
-                      .sort((a, b) => a - b);
+                    const nextDays = next.map(Number).sort((a, b) => a - b);
                     if (nextDays.length === 0) return;
                     setDays(nextDays);
                   }}
@@ -355,10 +353,8 @@ export default function SettingsPage(): ReactNode {
                   <Tooltip key={name}>
                     <TooltipTrigger asChild>
                       <span
-                        tabIndex={0}
-                        role="img"
-                        aria-label={name + ' ' + color}
-                        className="size-5 cursor-default touch-none rounded-md border border-border outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        aria-hidden="true"
+                        className="size-5 cursor-default touch-none rounded-md border border-border outline-none select-none"
                         style={{ background: color }}
                       />
                     </TooltipTrigger>
@@ -370,6 +366,12 @@ export default function SettingsPage(): ReactNode {
                 <span className="text-[12px] text-muted-foreground">
                   {mode === 'dark' ? '深色' : '浅色'}色卡 ·{' '}
                   {Object.keys(palette).length} 色
+                </span>
+                <span className="sr-only">
+                  主题色卡：
+                  {Object.entries(palette)
+                    .map(([name, color]) => name + ' ' + color)
+                    .join('、')}
                 </span>
               </div>
               <div className="flex items-center gap-2">

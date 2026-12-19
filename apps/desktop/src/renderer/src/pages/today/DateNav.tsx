@@ -37,11 +37,10 @@ export function DateNav({
   const weekday = DOW[parseISO(viewDate).getDay()];
   const dayNumber = String(parseISO(viewDate).getDate()).padStart(2, '0');
   const isToday = viewDate === today;
-  const percent = day
-    ? day.items.length
-      ? Math.round((doneN / day.items.length) * 100)
-      : 0
-    : 0;
+  let percent = 0;
+  if (day && day.items.length > 0) {
+    percent = Math.round((doneN / day.items.length) * 100);
+  }
 
   return (
     <Card className="py-4">
@@ -75,18 +74,19 @@ export function DateNav({
                 : '未安排练习'}
             </div>
             {day ? (
-              <div
-                role="progressbar"
-                aria-label="本日完成进度"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={percent}
-                className="mt-1"
-              >
-                <SpringProgress
+              <div className="mt-1">
+                <div aria-hidden="true">
+                  <SpringProgress
+                    value={percent}
+                    className="h-1.5 bg-primary/15"
+                    style={{ overflow: 'hidden' }}
+                  />
+                </div>
+                <progress
+                  className="sr-only"
+                  aria-label="本日完成进度"
                   value={percent}
-                  className="h-1.5 bg-primary/15"
-                  style={{ overflow: 'hidden' }}
+                  max={100}
                 />
               </div>
             ) : null}

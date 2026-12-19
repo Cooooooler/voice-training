@@ -43,111 +43,120 @@ export function RecordingLibraryCard({
     safePage * PAGE_SIZE,
   );
 
+  let content: ReactNode;
+  if (error) {
+    content = (
+      <p className="m-0 text-[13px] text-destructive">
+        读取录音列表失败：{error}
+      </p>
+    );
+  } else if (loading && items.length === 0) {
+    content = (
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <p className="m-0 text-[13px] text-muted-foreground">读取中…</p>
+      </div>
+    );
+  } else if (items.length === 0) {
+    content = (
+      <Empty className="border-0 p-6 md:p-8">
+        <EmptyHeader>
+          <EmptyDescription className="text-[13px]">
+            还没有录音。录第一段基线会存到 recordings/W01/ 下。
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  } else {
+    content = (
+      <div className="flex flex-col gap-3">
+        <Table className="text-[13px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>文件</TableHead>
+              <TableHead>时间</TableHead>
+              <TableHead>大小</TableHead>
+              <TableHead>试听</TableHead>
+              <TableHead>分析</TableHead>
+              <TableHead>操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pageItems.map((it) => (
+              <TableRow key={it.rel}>
+                <TableCell className="max-w-[220px] truncate font-medium">
+                  {it.rel}
+                </TableCell>
+                <TableCell className="vt-num text-muted-foreground">
+                  {dayjs(it.mtime).format('YYYY-MM-DD HH:mm')}
+                </TableCell>
+                <TableCell className="vt-num text-muted-foreground">
+                  {Math.round(it.size / 1024) + ' KB'}
+                </TableCell>
+                <TableCell>
+                  {sources[it.rel] ? (
+                    <audio
+                      controls
+                      preload="none"
+                      src={sources[it.rel]}
+                      className="h-8 w-full max-w-[210px]"
+                    />
+                  ) : (
+                    <span className="text-[12px] text-muted-foreground">
+                      无法读取
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onAnalyze(it)}
+                  >
+                    <LineChart
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                      className="size-4"
+                    />
+                    分析
+                  </Button>
+                </TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => onDelete(it.rel)}
+                  >
+                    <Trash2
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                      className="size-4"
+                    />
+                    删除
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <PaginationBar
+          page={safePage}
+          pageCount={totalPages}
+          onPageChange={setPage}
+        />
+      </div>
+    );
+  }
+
   return (
     <Card className="gap-4 py-5">
       <CardHeader>
         <CardTitle className="vt-display text-[16px]">录音库</CardTitle>
       </CardHeader>
-      <CardContent>
-        {error ? (
-          <p className="m-0 text-[13px] text-destructive">
-            读取录音列表失败：{error}
-          </p>
-        ) : loading && items.length === 0 ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <p className="m-0 text-[13px] text-muted-foreground">读取中…</p>
-          </div>
-        ) : items.length === 0 ? (
-          <Empty className="border-0 p-6 md:p-8">
-            <EmptyHeader>
-              <EmptyDescription className="text-[13px]">
-                还没有录音。录第一段基线会存到 recordings/W01/ 下。
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <Table className="text-[13px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>文件</TableHead>
-                  <TableHead>时间</TableHead>
-                  <TableHead>大小</TableHead>
-                  <TableHead>试听</TableHead>
-                  <TableHead>分析</TableHead>
-                  <TableHead>操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pageItems.map((it) => (
-                  <TableRow key={it.rel}>
-                    <TableCell className="max-w-[220px] truncate font-medium">
-                      {it.rel}
-                    </TableCell>
-                    <TableCell className="vt-num text-muted-foreground">
-                      {dayjs(it.mtime).format('YYYY-MM-DD HH:mm')}
-                    </TableCell>
-                    <TableCell className="vt-num text-muted-foreground">
-                      {Math.round(it.size / 1024) + ' KB'}
-                    </TableCell>
-                    <TableCell>
-                      {sources[it.rel] ? (
-                        <audio
-                          controls
-                          preload="none"
-                          src={sources[it.rel]}
-                          className="h-8 w-full max-w-[210px]"
-                        />
-                      ) : (
-                        <span className="text-[12px] text-muted-foreground">
-                          无法读取
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onAnalyze(it)}
-                      >
-                        <LineChart
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                          className="size-4"
-                        />
-                        分析
-                      </Button>
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => onDelete(it.rel)}
-                      >
-                        <Trash2
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                          className="size-4"
-                        />
-                        删除
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <PaginationBar
-              page={safePage}
-              pageCount={totalPages}
-              onPageChange={setPage}
-            />
-          </div>
-        )}
-      </CardContent>
+      <CardContent>{content}</CardContent>
     </Card>
   );
 }

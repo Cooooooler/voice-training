@@ -167,11 +167,10 @@ export default function AssessPage(): ReactNode {
                   {DIMS.map((d) => {
                     const labelId = 'dim-label-' + d.key;
                     return (
-                      <div
+                      <fieldset
                         key={d.key}
-                        role="group"
                         aria-labelledby={labelId}
-                        className="flex items-center gap-[10px]"
+                        className="m-0 flex min-w-0 items-center gap-[10px] border-0 p-0"
                       >
                         <Label
                           id={labelId}
@@ -197,7 +196,7 @@ export default function AssessPage(): ReactNode {
                         <span className="vt-num w-8 flex-none text-right text-[12px] text-muted-foreground">
                           {self[d.key]}
                         </span>
-                      </div>
+                      </fieldset>
                     );
                   })}
                 </div>

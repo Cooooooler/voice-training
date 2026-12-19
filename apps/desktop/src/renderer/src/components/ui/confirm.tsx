@@ -51,7 +51,11 @@ function close(): void {
   emit();
 }
 
-function ConfirmBody({ options }: { options: ConfirmOptions }): ReactNode {
+function ConfirmBody({
+  options,
+}: {
+  readonly options: ConfirmOptions;
+}): ReactNode {
   const onConfirm = (): void => {
     close();
     void options.onConfirm();

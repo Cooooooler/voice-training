@@ -27,8 +27,12 @@ export type MeterProps = Omit<ComponentProps<'div'>, 'children' | 'role'> & {
   markerColor?: string;
 };
 
-function liveTransition(live: boolean): string | undefined {
-  return live ? transitionOf('transform', 'meter', 'linear') : undefined;
+function liveTransition(): string {
+  return transitionOf('transform', 'meter', 'linear');
+}
+
+function staticTransition(): undefined {
+  return undefined;
 }
 
 /**
@@ -53,7 +57,7 @@ export function Meter({
 }: Readonly<MeterProps>): ReactNode {
   const vertical = orientation === 'vertical';
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
-  const transition = liveTransition(live);
+  const transition = live ? liveTransition() : staticTransition();
   const position = marker === null ? null : Math.max(0, Math.min(100, marker));
   const readableValue =
     valueText ?? (value === null ? '暂无读数' : Math.round(pct) + '%');
