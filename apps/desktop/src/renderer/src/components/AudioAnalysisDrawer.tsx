@@ -41,7 +41,7 @@ export function AudioAnalysisDrawer({
     { ready: open && rel !== null, refreshDeps: [open, rel] },
   );
 
-  const current = data && data.rel === rel ? data : null;
+  const current = data?.rel === rel ? data : null;
 
   let content: ReactNode;
   if (current === null) {

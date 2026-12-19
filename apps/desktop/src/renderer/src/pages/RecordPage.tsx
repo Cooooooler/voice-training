@@ -61,11 +61,10 @@ export default function RecordPage(): ReactNode {
   const items = data?.items ?? [];
   const sources = data?.sources ?? {};
   const listing = loading;
-  const listError = error
-    ? error instanceof Error
-      ? error.message
-      : String(error)
-    : null;
+  let listError: string | null = null;
+  if (error) {
+    listError = error instanceof Error ? error.message : String(error);
+  }
 
   const upload = useMemoizedFn(async (blob: Blob): Promise<void> => {
     if (!blob.size) {
