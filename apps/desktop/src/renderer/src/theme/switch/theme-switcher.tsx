@@ -8,9 +8,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useTheme, type ThemeMode } from '@/theme/ThemeProvider';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useTheme, type ThemeMode } from '../ThemeProvider';
 
 const OPTIONS: Array<{ key: ThemeMode; label: string; icon: ReactNode }> = [
   { key: 'light', label: '浅色', icon: <Sun aria-hidden="true" /> },

@@ -34,7 +34,9 @@ describe('ui primitives', () => {
     expect(root).toHaveAttribute('data-slot', 'metric');
     const value = screen.getByText('198 Hz');
     expect(value).toHaveClass('vt-num');
-    expect(value.className).toContain('text-[18px]');
+    expect(value.className).toContain(
+      'text-[calc(18px*var(--vt-font-scale,1))]',
+    );
     expect(screen.getByText('音高中位数').tagName).toBe('SPAN');
     expect(screen.getByText('P10 150 Hz · P90 262 Hz')).toHaveClass(
       'text-muted-foreground',
@@ -50,7 +52,9 @@ describe('ui primitives', () => {
       </Metric.Root>,
     );
     const value = screen.getByText('-6.1 dBFS');
-    expect(value.className).toContain('text-[22px]');
+    expect(value.className).toContain(
+      'text-[calc(22px*var(--vt-font-scale,1))]',
+    );
     expect(value).toHaveClass('text-primary');
     expect(screen.getByText('峰值')).toHaveClass('text-destructive');
     expect(screen.getByText('当前帧')).toHaveClass('text-muted-foreground');

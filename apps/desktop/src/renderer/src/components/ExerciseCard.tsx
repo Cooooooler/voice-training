@@ -1,18 +1,18 @@
+import { ExerciseGuide } from '@/components/exercise/ExerciseGuide';
+import { ExerciseMeta } from '@/components/exercise/ExerciseMeta';
+import { ExerciseTimerButton } from '@/components/exercise/ExerciseTimerButton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SketchLayer } from '@/components/ui/sketch';
 import { SpringPop } from '@/components/ui/SpringMotion';
+import { useCountdown } from '@/hooks/useCountdown';
 import { cn } from '@/lib/cn';
 import type { Exercise } from '@vt/shared';
 import type { ReactNode } from 'react';
-import { useCountdown } from '../hooks/useCountdown';
-import { ExerciseGuide } from './exercise/ExerciseGuide';
-import { ExerciseMeta } from './exercise/ExerciseMeta';
-import { ExerciseTimerButton } from './exercise/ExerciseTimerButton';
 
-export { ExerciseGuide } from './exercise/ExerciseGuide';
-export { ExerciseMeta } from './exercise/ExerciseMeta';
-export { ExerciseTimerButton } from './exercise/ExerciseTimerButton';
+export { ExerciseGuide } from '@/components/exercise/ExerciseGuide';
+export { ExerciseMeta } from '@/components/exercise/ExerciseMeta';
+export { ExerciseTimerButton } from '@/components/exercise/ExerciseTimerButton';
 
 type CardState = 'idle' | 'done' | 'timing';
 
@@ -76,12 +76,12 @@ export default function ExerciseCard({
         </SpringPop>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <CardHeader className="gap-0 p-0">
-            <CardTitle className="text-[16px] leading-snug">
+            <CardTitle className="text-[calc(16px*var(--vt-font-scale,1))] leading-snug">
               <ExerciseMeta ex={ex} minutes={minutes} done={done} />
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="m-0 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
               {ex.why}
             </p>
             <ExerciseGuide ex={ex} />

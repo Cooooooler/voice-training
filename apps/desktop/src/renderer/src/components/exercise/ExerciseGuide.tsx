@@ -24,7 +24,7 @@ export function ExerciseSteps({
     <ol
       {...props}
       className={cn(
-        'm-0 flex list-disc flex-col gap-[2px] pl-5 text-[13px] leading-relaxed',
+        'm-0 flex list-disc flex-col gap-[2px] pl-5 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed',
         className,
       )}
     >
@@ -53,7 +53,7 @@ export function ExerciseCheckpoint({
     <div
       {...props}
       className={cn(
-        'mt-2 rounded-lg bg-muted px-[10px] py-[6px] text-[13px] leading-relaxed text-muted-foreground',
+        'mt-2 rounded-lg bg-muted px-[10px] py-[6px] text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground',
         className,
       )}
       style={style}
@@ -75,7 +75,7 @@ export function ExerciseGuide({ ex }: Readonly<ExerciseGuideProps>): ReactNode {
         <Button
           variant="ghost"
           size="sm"
-          className="group h-7 gap-1 px-1.5 text-[13px] font-normal text-muted-foreground hover:text-foreground"
+          className="group h-7 gap-1 px-1.5 text-[calc(13px*var(--vt-font-scale,1))] font-normal text-muted-foreground hover:text-foreground"
         >
           <span>做法（{ex.steps.length} 步）</span>
           <ChevronDown
@@ -91,10 +91,10 @@ export function ExerciseGuide({ ex }: Readonly<ExerciseGuideProps>): ReactNode {
         {ex.caution ? (
           <Alert
             variant="destructive"
-            className="mt-2 px-3 py-2 text-[13px] leading-relaxed"
+            className="mt-2 px-3 py-2 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed"
           >
             <CircleAlert className="size-4" aria-hidden="true" />
-            <AlertDescription className="text-[13px] leading-relaxed text-destructive">
+            <AlertDescription className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-destructive">
               {'注意：' + ex.caution}
             </AlertDescription>
           </Alert>

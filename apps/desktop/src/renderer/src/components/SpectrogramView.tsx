@@ -84,7 +84,7 @@ export function SpectrogramView({
           {playing ? '暂停' : '播放'}
         </Button>
         {url ? null : (
-          <span className="text-[12px] text-muted-foreground">
+          <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
             没有可读取的音频
           </span>
         )}

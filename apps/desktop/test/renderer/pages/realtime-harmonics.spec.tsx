@@ -1,5 +1,5 @@
 import { HarmonicsPanel } from '@/pages/realtime/HarmonicsPanel';
-import { ThemeProvider } from '@/theme';
+import { HARMONICS_PALETTE, ThemeProvider } from '@/theme';
 import { renderPage } from '@test/support/utils';
 import { screen } from '@testing-library/react';
 import type { HarmonicsSummary } from '@vt/core';
@@ -43,7 +43,7 @@ describe('HarmonicsPanel chart', () => {
     const { container } = renderPage(<HarmonicsPanel summary={summary()} />);
     const chart = screen.getByRole('img', { name: CHART_NAME });
     const moving: readonly [string, string][] = [
-      ['[data-slot="harmonic-bar"]', 'height 300ms'],
+      ['[data-slot="harmonic-bar"]', 'transform 300ms'],
       ['[data-slot="harmonic-badge"]', 'transform 300ms'],
       ['[data-slot="harmonics-curve"]', 'd 300ms'],
       ['[data-slot="quadrant-dot"]', 'cx 300ms'],
@@ -90,5 +90,95 @@ describe('HarmonicsPanel chart', () => {
     const chart = screen.getByRole('img', { name: CHART_NAME });
     const bar = chart.querySelector('[data-slot="harmonic-bar"]');
     expect(bar?.getAttribute('style')).toContain('300ms');
+  });
+
+  it('draws the chart with fixed-seed sketch paths instead of plain shapes', () => {
+    const view = renderPage(<HarmonicsPanel summary={summary()} />);
+    const chart = screen.getByRole('img', { name: CHART_NAME });
+    expect(chart.querySelectorAll('line, rect')).toHaveLength(0);
+    const quadrant = chart.querySelector('[data-slot="harmonic-quadrant"]');
+    expect(quadrant?.tagName).toBe('path');
+    expect(quadrant).toHaveAttribute(
+      'fill',
+      HARMONICS_PALETTE.light.quadrantBg,
+    );
+    expect(quadrant?.getAttribute('d')).toMatch(/^M/);
+    const tracks = chart.querySelectorAll('[data-slot="harmonic-track"]');
+    expect(tracks).toHaveLength(5);
+    expect(tracks[0].tagName).toBe('path');
+    expect(
+      chart.querySelectorAll('[data-slot="harmonic-track-hatch"]'),
+    ).toHaveLength(5);
+    const bar = chart.querySelector('[data-slot="harmonic-bar"]');
+    expect(bar?.tagName).toBe('path');
+    expect(bar?.getAttribute('d')).toMatch(/^M/);
+    const curve = chart.querySelector('[data-slot="harmonics-curve"]');
+    expect(curve?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+    const snapshot = [
+      'harmonic-bar',
+      'harmonics-curve',
+      'harmonic-quadrant',
+    ].map((slot) =>
+      chart.querySelector('[data-slot="' + slot + '"]')?.getAttribute('d'),
+    );
+    view.rerender(
+      <ThemeProvider>
+        <HarmonicsPanel summary={summary()} />
+      </ThemeProvider>,
+    );
+    expect(
+      ['harmonic-bar', 'harmonics-curve', 'harmonic-quadrant'].map((slot) =>
+        screen
+          .getByRole('img', { name: CHART_NAME })
+          .querySelector('[data-slot="' + slot + '"]')
+          ?.getAttribute('d'),
+      ),
+    ).toEqual(snapshot);
+  });
+
+  it('sketches the empty state, banner and summary cards', () => {
+    const { container } = renderPage(<HarmonicsPanel summary={null} />);
+    const chart = screen.getByRole('img', { name: CHART_NAME });
+    expect(chart.querySelectorAll('[data-slot="harmonics-tick"]')).toHaveLength(
+      4,
+    );
+    expect(chart.querySelectorAll('[data-slot="harmonic-track"]')).toHaveLength(
+      5,
+    );
+    expect(chart.querySelectorAll('[data-slot="harmonic-bar"]')).toHaveLength(
+      0,
+    );
+    expect(
+      chart.querySelectorAll('[data-slot="harmonics-curve"]'),
+    ).toHaveLength(0);
+    expect(chart.querySelectorAll('[data-slot="quadrant-dot"]')).toHaveLength(
+      0,
+    );
+    expect(
+      chart.querySelector('[data-slot="quadrant-empty"]'),
+    ).toHaveTextContent('—');
+    expect(
+      Array.from(
+        chart.querySelectorAll('[data-slot="harmonic-value"]'),
+        (node) => node.textContent,
+      ),
+    ).toEqual(['—', '—', '—', '—', '—']);
+    const quadrant = chart.querySelector('[data-slot="harmonic-quadrant"]');
+    expect(quadrant).toHaveAttribute(
+      'fill',
+      HARMONICS_PALETTE.light.quadrantBg,
+    );
+    expect(quadrant?.getAttribute('d')).toMatch(/^M/);
+    const banner = container.querySelector('[data-slot="harmonics-banner"]');
+    expect(banner?.classList.contains('vt-sketch-host')).toBe(true);
+    expect(banner?.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+    expect(banner?.getAttribute('style')).toContain('background-color 150ms');
+    expect(screen.getByText('等待稳定发声…')).toBeInTheDocument();
+    const cards = container.querySelectorAll('[data-slot="metric"]');
+    expect(cards).toHaveLength(3);
+    for (const card of Array.from(cards)) {
+      expect(card.classList.contains('vt-sketch-host')).toBe(true);
+      expect(card.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+    }
   });
 });

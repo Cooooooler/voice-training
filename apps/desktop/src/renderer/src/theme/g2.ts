@@ -1,7 +1,7 @@
+import type { ColorMode, G2Palette } from '@/theme/tokens';
 import { Classic, Dark } from '@antv/g2';
-import type { ColorMode, G2Palette } from './tokens';
 
-export type { G2Palette } from './tokens';
+export type { G2Palette } from '@/theme/tokens';
 
 /** buildG2Theme 的返回：已含内置主题默认值，同时保留局部覆盖字段的强类型。 */
 export interface BuiltG2Theme extends Record<string, unknown> {

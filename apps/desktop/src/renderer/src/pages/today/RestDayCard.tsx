@@ -27,10 +27,10 @@ export function RestDayCard({
             <Coffee className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="vt-display m-0 text-[20px] font-semibold text-foreground">
+            <h2 className="vt-display m-0 text-[calc(20px*var(--vt-font-scale,1))] font-semibold text-foreground">
               休息日
             </h2>
-            <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
               {viewDate < firstDate ? (
                 <>
                   计划从 <b>{firstDate}</b> 开始（第一个训练日）。

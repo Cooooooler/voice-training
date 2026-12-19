@@ -66,6 +66,17 @@ describe('visualization a11y', () => {
       expect(bar).toHaveAttribute('aria-valuenow', value);
       expect(bar).toHaveAttribute('aria-valuemin', '0');
       expect(bar).toHaveAttribute('aria-valuemax', '100');
+      const indicator = bar.querySelector<HTMLElement>(
+        '[data-slot="progress-indicator"]',
+      );
+      expect(indicator).not.toBeNull();
+      expect(indicator?.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+      expect(
+        indicator?.querySelector('.vt-sketch-wash')?.getAttribute('d'),
+      ).toBeTruthy();
+      expect(indicator?.style.getPropertyValue('--vt-sketch-fill')).not.toBe(
+        '',
+      );
     }
   });
 

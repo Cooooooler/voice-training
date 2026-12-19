@@ -1,10 +1,25 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Progress } from '@/components/ui/progress';
 import {
-  SketchLayer,
   sketchCheckPath,
+  SketchLayer,
   splitWidthClass,
 } from '@/components/ui/sketch';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { renderPage } from '@test/support/utils';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -278,5 +293,122 @@ describe('手绘笔触层', () => {
     expect(a.length).toBeGreaterThan(0);
     expect(a).toBe(b);
     expect(c).not.toBe(a);
+  });
+
+  it('Progress 的填充指示条用 SketchLayer 路径随 value 平移并承接颜色', () => {
+    const { rerender } = renderPage(
+      <Progress
+        value={40}
+        aria-label="手绘进度"
+        indicatorStyle={{ background: 'var(--primary)' }}
+      />,
+    );
+    const bar = screen.getByRole('progressbar', { name: '手绘进度' });
+    const indicator = bar.querySelector<HTMLElement>(
+      '[data-slot="progress-indicator"]',
+    );
+    expect(indicator).toHaveClass('vt-sketch-host', 'vt-sketch-fill-bar');
+    const trackSvg = bar.querySelector('svg.vt-sketch-svg');
+    expect(trackSvg).not.toBeNull();
+    const fillSvg = indicator?.querySelector('svg.vt-sketch-svg');
+    expect(fillSvg).not.toBeNull();
+    expect(fillSvg).not.toBe(trackSvg);
+    expect(fillSvg).toHaveAttribute('aria-hidden', 'true');
+    const wash = indicator?.querySelector('.vt-sketch-wash');
+    expect(wash).not.toBeNull();
+    expect(wash?.getAttribute('d')?.length ?? 0).toBeGreaterThan(0);
+    expect(indicator?.style.getPropertyValue('--vt-sketch-fill')).toBe(
+      'var(--primary)',
+    );
+    expect(indicator?.style.transform).toBe('translateX(-60%)');
+    expect(indicator?.querySelector('.vt-sketch-wash')?.getAttribute('d')).toBe(
+      wash?.getAttribute('d'),
+    );
+
+    rerender(
+      <Progress
+        value={75}
+        aria-label="手绘进度"
+        indicatorStyle={{ background: 'var(--primary)' }}
+      />,
+    );
+    const moved = screen
+      .getByRole('progressbar', { name: '手绘进度' })
+      .querySelector<HTMLElement>('[data-slot="progress-indicator"]');
+    expect(moved?.style.transform).toBe('translateX(-25%)');
+    expect(moved?.querySelector('.vt-sketch-wash')?.getAttribute('d')).toBe(
+      wash?.getAttribute('d'),
+    );
+  });
+
+  it('Table 的每个数据单元格用底部手绘线分隔，TableRow 仍去掉直边', () => {
+    const { container } = renderPage(
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>日期</TableHead>
+            <TableHead>完成</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>2026-01-05</TableCell>
+            <TableCell>2/3</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const rows = container.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveClass('vt-sketch-row', 'border-0');
+    // 直边 border-b 属 utilities 层会压过组件层的 border-bottom:0，必须不存在
+    expect(rows[0]).not.toHaveClass('border-b');
+    expect(container.querySelector('thead')).not.toHaveAttribute(
+      'class',
+      expect.stringContaining('border-b'),
+    );
+    const cells = Array.from(rows[0].querySelectorAll('td'));
+    expect(cells).toHaveLength(2);
+    for (const cell of cells) {
+      expect(cell).toHaveClass('vt-sketch-host', 'vt-sketch-ink-border');
+      const svg = cell.querySelector('svg.vt-sketch-svg');
+      expect(svg).not.toBeNull();
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+      const line = cell.querySelector('.vt-sketch-stroke');
+      expect(line?.getAttribute('d')?.length ?? 0).toBeGreaterThan(0);
+      expect(cell.querySelector('.vt-sketch-wash')).toBeNull();
+      expect(cell.textContent).toContain(
+        cell === cells[0] ? '2026-01-05' : '2/3',
+      );
+    }
+  });
+
+  it('TooltipContent 是手绘气泡：纸面铺底 + 墨色描边，文字仍可读', async () => {
+    const user = userEvent.setup();
+    renderPage(
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger>悬停目标</TooltipTrigger>
+          <TooltipContent>手绘提示</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>,
+    );
+    await user.hover(screen.getByText('悬停目标'));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveClass(
+      'vt-sketch-host',
+      'vt-sketch-ink-border',
+      'vt-sketch-tooltip',
+    );
+    const svg = tip.querySelector('svg.vt-sketch-svg');
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(
+      tip.querySelector('.vt-sketch-wash')?.getAttribute('d'),
+    ).toBeTruthy();
+    expect(
+      tip.querySelector('.vt-sketch-stroke')?.getAttribute('d'),
+    ).toBeTruthy();
+    expect(tip).toHaveTextContent('手绘提示');
   });
 });

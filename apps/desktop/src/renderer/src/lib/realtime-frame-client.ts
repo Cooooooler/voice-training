@@ -1,8 +1,8 @@
+import type { RealtimeFrameResult } from '@/lib/realtime-frame-analysis';
 import type {
   RealtimeFrameReply,
   RealtimeFrameRequest,
-} from '../workers/realtime-analysis-protocol';
-import type { RealtimeFrameResult } from './realtime-frame-analysis';
+} from '@/workers/realtime-analysis-protocol';
 
 export interface RealtimeFrameAnalyzer {
   analyze(pcm: Float32Array, sampleRate: number): Promise<RealtimeFrameResult>;

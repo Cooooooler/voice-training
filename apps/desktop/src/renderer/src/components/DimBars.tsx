@@ -42,7 +42,7 @@ export function DimBarRow({
 }: Readonly<DimBarRowProps>): ReactNode {
   return (
     <div {...props} className={cn('flex items-center gap-[10px]', className)}>
-      <span className="w-[76px] flex-none text-[13px] text-foreground">
+      <span className="w-[76px] flex-none text-[calc(13px*var(--vt-font-scale,1))] text-foreground">
         {label}
       </span>
       <div className="min-w-0 flex-1">
@@ -57,7 +57,7 @@ export function DimBarRow({
           indicatorStyle={{ background: color }}
         />
       </div>
-      <span className="vt-num w-[62px] flex-none text-right text-[12px] text-muted-foreground">
+      <span className="vt-num w-[62px] flex-none text-right text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
         {value}
         {deltaText(delta)}
       </span>

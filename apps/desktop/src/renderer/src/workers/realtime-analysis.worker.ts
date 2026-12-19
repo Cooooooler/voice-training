@@ -1,9 +1,9 @@
-import { analyzeRealtimeFrame } from '../lib/realtime-frame-analysis';
-import { getEssentiaEngine } from './essentia-runtime';
+import { analyzeRealtimeFrame } from '@/lib/realtime-frame-analysis';
+import { getEssentiaEngine } from '@/workers/essentia-runtime';
 import type {
   RealtimeFrameReply,
   RealtimeFrameRequest,
-} from './realtime-analysis-protocol';
+} from '@/workers/realtime-analysis-protocol';
 
 interface WorkerScope {
   onmessage: ((event: MessageEvent<RealtimeFrameRequest>) => void) | null;

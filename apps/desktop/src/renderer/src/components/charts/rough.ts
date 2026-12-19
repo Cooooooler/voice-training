@@ -7,12 +7,28 @@ import type { Chart } from '@antv/g2';
  * 这里只管 rough.js 的笔触形态；固定 seed 让实时图 70ms 重绘时不逐帧抖动。
  */
 export const ROUGH_STYLE = {
-  roughness: 1.1,
+  roughness: 1.7,
+  bowing: 2,
   fillStyle: 'hachure',
-  hachureGap: 5,
-  fillWeight: 1.1,
+  hachureGap: 3.5,
+  fillWeight: 1.6,
   hachureAngle: -41,
+  curveFitting: 0.9,
+  disableMultiStroke: false,
   seed: 20260105,
+} as const;
+
+/**
+ * 坐标轴（轴线 / 网格线 / 刻度）统一的手绘笔触：比数据标记略收一点，
+ * 但保留双笔与弧度，让轴线与网格线不再是直尺线，同时不抢过数据本身。
+ * G2 的轴组件只转发 primitive style（getPrimitiveAttributes 会丢掉 roughness 等），
+ * 所以这套参数不能走 theme/spec 的 grid* 字段，只能由 enableRoughStyles 写到轴节点上。
+ */
+export const ROUGH_AXIS_STYLE = {
+  roughness: 1.6,
+  bowing: 2.2,
+  disableMultiStroke: false,
+  seed: ROUGH_STYLE.seed,
 } as const;
 
 /** rough.js 从 parsedStyle 读取的选项名（见 g-plugin-rough-svg-renderer SUPPORTED_ROUGH_OPTIONS）。 */
@@ -46,6 +62,7 @@ export function createRoughRenderer(): Renderer {
 
 interface StyleNode {
   constructor?: { PARSED_STYLE_LIST?: Set<string> };
+  className?: string;
   attributes?: Record<string, unknown>;
   parsedStyle?: Record<string, unknown>;
   children?: StyleNode[];
@@ -56,11 +73,14 @@ interface ChartDocument {
   documentElement?: StyleNode;
 }
 
+const AXIS_PART = /(^|\s)(grid-line|axis-line|axis-tick-item)(\s|$)/;
+
 /**
  * g-lite 的 PARSED_STYLE_LIST 没有收录 rough.js 的选项，默认只会把它们存进 attributes，
  * 插件在 parsedStyle 里读不到 roughness / fillStyle / hachureGap… 就退回默认笔触。
  * 首次渲染后把 rough 选项登记进各图形类的解析列表并把已建节点重新解析一次；
- * 之后新建/更新的图形会自动带上这些字段（只需调用一次）。
+ * 之后新建/更新的图形会自动带上这些字段。轴节点（轴线 / 网格线 / 刻度）没有 spec
+ * 可以传 rough 参数，这里补写 ROUGH_AXIS_STYLE；幂等，可于每次重渲染后调用。
  */
 export function enableRoughStyles(chart: Chart): void {
   const canvas = chart.getContext().canvas as unknown as
@@ -80,6 +100,13 @@ export function enableRoughStyles(chart: Chart): void {
     for (const key of ROUGH_STYLE_KEYS) list.add(key);
   }
   for (const node of nodes) {
+    if (AXIS_PART.test(node.className ?? '')) {
+      for (const [key, value] of Object.entries(ROUGH_AXIS_STYLE)) {
+        if (node.attributes?.[key] === undefined) {
+          node.setAttribute(key, value, true);
+        }
+      }
+    }
     const attributes = node.attributes;
     if (!attributes) continue;
     for (const key of ROUGH_STYLE_KEYS) {

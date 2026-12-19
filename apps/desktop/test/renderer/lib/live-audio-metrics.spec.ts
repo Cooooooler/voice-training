@@ -38,6 +38,7 @@ import {
   spectrogramFrequencyRatio,
   spectrumDisplayDb,
   spectrumFrequencyRatio,
+  spectrumHzAtRatio,
   spectrumLevelRatio,
   spectrumMarker,
   updateSpectrumPeak,
@@ -212,6 +213,13 @@ describe('realtime-analysis', () => {
     expect(spectrumFrequencyRatio(175)).toBeCloseTo(0.1947, 3);
     expect(spectrumFrequencyRatio(SPECTRUM_CHART_MAX_HZ)).toBe(1);
     expect(spectrumFrequencyRatio(8000)).toBe(1);
+    expect(spectrumHzAtRatio(0)).toBe(0);
+    expect(spectrumHzAtRatio(1)).toBeCloseTo(SPECTRUM_CHART_MAX_HZ, 6);
+    expect(spectrumHzAtRatio(-1)).toBe(0);
+    expect(spectrumHzAtRatio(2)).toBeCloseTo(SPECTRUM_CHART_MAX_HZ, 6);
+    expect(spectrumHzAtRatio(Number.NaN)).toBe(0);
+    expect(spectrumFrequencyRatio(spectrumHzAtRatio(0.5))).toBeCloseTo(0.5, 10);
+    expect(spectrumHzAtRatio(spectrumFrequencyRatio(175))).toBeCloseTo(175, 6);
     expect(SPECTRUM_FREQ_TICKS).toEqual([
       0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000,
     ]);

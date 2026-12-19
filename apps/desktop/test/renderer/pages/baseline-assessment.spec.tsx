@@ -166,4 +166,40 @@ describe('AssessPage', () => {
       comfort: 60,
     });
   });
+
+  it('自评滑杆的轨道、填充条与滑块都由手绘层绘制', () => {
+    renderPage(<AssessPage />);
+
+    const tracks = document.querySelectorAll('[data-slot="slider-track"]');
+    const ranges = document.querySelectorAll('[data-slot="slider-range"]');
+    const thumbs = document.querySelectorAll('[data-slot="slider-thumb"]');
+    expect(tracks).toHaveLength(5);
+    expect(ranges).toHaveLength(5);
+    expect(thumbs).toHaveLength(5);
+
+    tracks.forEach((track) => {
+      expect(
+        track.querySelector('svg.vt-sketch-svg[aria-hidden="true"]'),
+      ).not.toBeNull();
+    });
+    ranges.forEach((range) => {
+      expect(range.classList.contains('vt-sketch-host')).toBe(true);
+      expect(range.classList.contains('vt-sketch-fill-bar')).toBe(true);
+      expect(range.classList.contains('bg-primary')).toBe(false);
+      const svg = range.querySelector('svg.vt-sketch-svg');
+      expect(svg).not.toBeNull();
+      expect(svg?.querySelector('.vt-sketch-wash')).not.toBeNull();
+    });
+    thumbs.forEach((thumb) => {
+      expect(thumb.classList.contains('vt-sketch-host')).toBe(true);
+      expect(thumb.classList.contains('vt-sketch-paper')).toBe(true);
+      expect(thumb.classList.contains('bg-white')).toBe(false);
+      expect(thumb.classList.contains('border')).toBe(false);
+      expect(thumb.classList.contains('rounded-full')).toBe(false);
+      const svg = thumb.querySelector('svg.vt-sketch-svg');
+      expect(svg).not.toBeNull();
+      expect(svg?.querySelector('.vt-sketch-wash')).not.toBeNull();
+      expect(svg?.querySelector('.vt-sketch-stroke')).not.toBeNull();
+    });
+  });
 });

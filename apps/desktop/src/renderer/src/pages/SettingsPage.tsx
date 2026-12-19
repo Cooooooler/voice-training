@@ -10,8 +10,18 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SketchLayer } from '@/components/ui/sketch';
 import { SpringStagger } from '@/components/ui/SpringMotion';
+import { toast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   Tooltip,
@@ -19,15 +29,25 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { saveProfile, vtStore } from '@/lib/store';
-import { useStore } from '@tanstack/react-store';
+import {
+  COLOR_CARD,
+  FONT_CHOICES,
+  FONT_OPTIONS,
+  fontStack,
+  isFontChoice,
+  systemFontChoice,
+  systemFontFamily,
+  useTheme,
+  type FontChoice,
+  type ThemeMode,
+} from '@/theme';
+import { useSelector } from '@tanstack/react-store';
 import { DOW, parseISO, toISO, todayISO } from '@vt/core';
 import { useMemoizedFn } from 'ahooks';
 import { format } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { CalendarIcon, Download, FolderOpen, RefreshCw } from 'lucide-react';
+import { CalendarIcon, Download, FolderOpen } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
-import { COLOR_CARD, useTheme, type ThemeMode } from '../theme';
 
 const FALLBACK_DAYS = [1, 2, 3, 4, 5];
 
@@ -37,17 +57,52 @@ const THEME_OPTIONS: { label: string; value: ThemeMode }[] = [
   { label: '跟随系统', value: 'system' },
 ];
 
+const BASE_FONT_SIZE_OPTIONS: { label: string; value: number }[] = [
+  { label: '小 13', value: 13 },
+  { label: '标准 14', value: 14 },
+  { label: '大 15', value: 15 },
+  { label: '特大 16', value: 16 },
+];
+
+/** 系统字体组：当前选中的本机字体若已不在列表里（卸载/改名），仍保留一项以免下拉显示空白 */
+function systemFontItems(
+  systemFonts: readonly string[],
+  current: FontChoice,
+): string[] {
+  const selected = systemFontFamily(current);
+  if (selected && !systemFonts.includes(selected)) {
+    return [selected, ...systemFonts];
+  }
+  return [...systemFonts];
+}
+
 function clampMinutes(value: number): number {
   return Math.max(10, Math.min(40, Number(value) || 20));
 }
 
 export default function SettingsPage(): ReactNode {
   // 导出功能要把整份 state 序列化，加上 profile/plan 两片，逐片拼装不如整体订阅，也顺带保证导出快照一致
-  const state = useStore(vtStore);
+  const state = useSelector(vtStore);
   const today = todayISO();
-  const { resolvedTheme: mode, mode: themeMode, setMode } = useTheme();
+  const {
+    resolvedTheme: mode,
+    mode: themeMode,
+    setMode,
+    bodyFont,
+    setBodyFont,
+    titleFont,
+    setTitleFont,
+    baseFontSize,
+    setBaseFontSize,
+    systemFonts,
+    systemFontsError,
+    refreshSystemFonts,
+  } = useTheme();
   const startId = useId();
   const minutesId = useId();
+  const bodyFontLabelId = useId();
+  const titleFontLabelId = useId();
+  const baseFontSizeLabelId = useId();
 
   const profile = state.profile;
   const profileKey =
@@ -156,14 +211,16 @@ export default function SettingsPage(): ReactNode {
       <SpringStagger className="flex flex-col gap-4">
         <Card className="gap-4 py-5">
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">训练设置</CardTitle>
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+              训练设置
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-[14px]">
               <div className="flex flex-col gap-[6px]">
                 <Label
                   htmlFor={startId}
-                  className="text-[12px] font-medium text-muted-foreground"
+                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
                 >
                   开始日期
                 </Label>
@@ -208,7 +265,7 @@ export default function SettingsPage(): ReactNode {
               </div>
 
               <div className="flex flex-col gap-[6px]">
-                <Label className="text-[12px] font-medium text-muted-foreground">
+                <Label className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground">
                   训练日
                 </Label>
                 <ToggleGroup
@@ -239,7 +296,7 @@ export default function SettingsPage(): ReactNode {
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
-                <p className="m-0 text-[12px] text-muted-foreground">
+                <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                   至少保留一天；日程会按训练日重排。
                 </p>
               </div>
@@ -247,7 +304,7 @@ export default function SettingsPage(): ReactNode {
               <div className="flex flex-col gap-[6px]">
                 <Label
                   htmlFor={minutesId}
-                  className="text-[12px] font-medium text-muted-foreground"
+                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
                 >
                   每次时长（分钟，10-40）
                 </Label>
@@ -280,7 +337,7 @@ export default function SettingsPage(): ReactNode {
                   按当前分数重建全部日程
                 </Button>
               </div>
-              <p className="m-0 text-[12px] text-muted-foreground">
+              <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                 「重建未完成」保留已打卡的历史，只重排今天及以后的练习。
               </p>
             </div>
@@ -289,7 +346,9 @@ export default function SettingsPage(): ReactNode {
 
         <Card className="gap-4 py-5">
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">数据</CardTitle>
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+              数据
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-3">
@@ -311,7 +370,7 @@ export default function SettingsPage(): ReactNode {
                   打开 recordings 目录
                 </Button>
               </div>
-              <p className="m-0 text-[12px] text-muted-foreground">
+              <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                 data/state.json
                 是全部打卡与评估记录，明文可读，建议定期备份或放进 git。
               </p>
@@ -321,14 +380,16 @@ export default function SettingsPage(): ReactNode {
 
         <Card className="gap-4 py-5">
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">外观</CardTitle>
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+              外观
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-[10px]">
               <div className="flex flex-wrap items-center gap-3">
                 <Label
                   id={startId + '-theme'}
-                  className="text-[12px] font-medium text-muted-foreground"
+                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
                 >
                   主题偏好
                 </Label>
@@ -348,7 +409,7 @@ export default function SettingsPage(): ReactNode {
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
-                <span className="text-[12px] text-muted-foreground">
+                <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                   当前：{mode === 'dark' ? '深色' : '浅色'}
                 </span>
               </div>
@@ -380,7 +441,7 @@ export default function SettingsPage(): ReactNode {
                     </TooltipContent>
                   </Tooltip>
                 ))}
-                <span className="text-[12px] text-muted-foreground">
+                <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                   {mode === 'dark' ? '深色' : '浅色'}色卡 ·{' '}
                   {Object.keys(palette).length} 色
                 </span>
@@ -391,15 +452,166 @@ export default function SettingsPage(): ReactNode {
                     .join('、')}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <RefreshCw
-                  aria-hidden="true"
-                  className="size-3.5 text-muted-foreground"
-                />
-                <span className="text-[12px] text-muted-foreground">
-                  与右上角开关读写同一个本地偏好。
-                </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <Label
+                  id={bodyFontLabelId}
+                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
+                >
+                  正文字体
+                </Label>
+                <Select
+                  value={bodyFont}
+                  onValueChange={(next) => {
+                    if (isFontChoice(next)) setBodyFont(next);
+                  }}
+                  onOpenChange={(open) => {
+                    if (open) refreshSystemFonts();
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="w-[180px]"
+                    aria-labelledby={bodyFontLabelId}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[320px]">
+                    <SelectGroup>
+                      <SelectLabel>内置字体</SelectLabel>
+                      {FONT_CHOICES.map((choice) => (
+                        <SelectItem key={choice} value={choice}>
+                          {FONT_OPTIONS[choice].label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                    <SelectGroup>
+                      <SelectLabel>本机字体</SelectLabel>
+                      {systemFontItems(systemFonts, bodyFont).length === 0 ? (
+                        <div className="px-2 py-1.5 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                          {systemFontsError ?? '正在读取本机字体…'}
+                        </div>
+                      ) : (
+                        systemFontItems(systemFonts, bodyFont).map((family) => (
+                          <SelectItem
+                            key={family}
+                            value={systemFontChoice(family)}
+                            style={{
+                              fontFamily: fontStack(systemFontChoice(family)),
+                            }}
+                          >
+                            {family}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Label
+                  id={titleFontLabelId}
+                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
+                >
+                  标题字体
+                </Label>
+                <Select
+                  value={titleFont}
+                  onValueChange={(next) => {
+                    if (isFontChoice(next)) setTitleFont(next);
+                  }}
+                  onOpenChange={(open) => {
+                    if (open) refreshSystemFonts();
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="w-[180px]"
+                    aria-labelledby={titleFontLabelId}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[320px]">
+                    <SelectGroup>
+                      <SelectLabel>内置字体</SelectLabel>
+                      {FONT_CHOICES.map((choice) => (
+                        <SelectItem key={choice} value={choice}>
+                          {FONT_OPTIONS[choice].label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                    <SelectGroup>
+                      <SelectLabel>本机字体</SelectLabel>
+                      {systemFontItems(systemFonts, titleFont).length === 0 ? (
+                        <div className="px-2 py-1.5 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                          {systemFontsError ?? '正在读取本机字体…'}
+                        </div>
+                      ) : (
+                        systemFontItems(systemFonts, titleFont).map(
+                          (family) => (
+                            <SelectItem
+                              key={family}
+                              value={systemFontChoice(family)}
+                              style={{
+                                fontFamily: fontStack(systemFontChoice(family)),
+                              }}
+                            >
+                              {family}
+                            </SelectItem>
+                          ),
+                        )
+                      )}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Label
+                  id={baseFontSizeLabelId}
+                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
+                >
+                  基准字号
+                </Label>
+                <Select
+                  value={String(baseFontSize)}
+                  onValueChange={(next) => {
+                    const size = Number(next);
+                    if (BASE_FONT_SIZE_OPTIONS.some((o) => o.value === size)) {
+                      setBaseFontSize(size);
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="w-[150px]"
+                    aria-labelledby={baseFontSizeLabelId}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {BASE_FONT_SIZE_OPTIONS.map((option) => (
+                        <SelectItem
+                          key={option.value}
+                          value={String(option.value)}
+                        >
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <p className="m-0 flex flex-wrap items-baseline gap-3 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                <span style={{ fontFamily: fontStack(bodyFont) }}>
+                  正文示例：今天也要温和发声
+                </span>
+                <span style={{ fontFamily: fontStack(titleFont) }}>
+                  标题示例：嗓音训练
+                </span>
+              </p>
+              <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                读数与图表刻度固定 Maple Mono CN；字体均随应用本地提供。
+              </p>
             </div>
           </CardContent>
         </Card>

@@ -1,3 +1,4 @@
+import { AnalysisReport } from '@/components/analysis/AnalysisReport';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { RevealTransition } from '@/components/ui/Motion';
 import {
@@ -11,11 +12,10 @@ import { SketchLayer } from '@/components/ui/sketch';
 import { analyzeRecording } from '@/lib/audio-analysis';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { useRequest } from 'ahooks';
-import { CircleAlert, Loader2 } from 'lucide-react';
+import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { useDeferredValue, type ReactNode } from 'react';
-import { AnalysisReport } from './analysis/AnalysisReport';
 
-export { buildSpectrumSpec } from './analysis/spectrum';
+export { buildSpectrumSpec } from '@/components/analysis/spectrum';
 
 export interface AudioAnalysisDrawerProps {
   readonly open: boolean;
@@ -63,11 +63,13 @@ export function AudioAnalysisDrawer({
           aria-live="polite"
           className="flex flex-col items-center gap-3 py-10"
         >
-          <Loader2
+          <LoaderCircle
             aria-hidden="true"
             className="size-5 animate-spin text-muted-foreground"
           />
-          <p className="text-[13px] text-muted-foreground">正在分析录音…</p>
+          <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
+            正在分析录音…
+          </p>
         </div>
       </RevealTransition>
     );
@@ -99,7 +101,7 @@ export function AudioAnalysisDrawer({
       <SheetContent side="right" className="w-full gap-0 sm:max-w-[760px]">
         <SheetHeader className="vt-sketch-host vt-sketch-ink-border relative border-0 px-6 py-4">
           <SketchLayer shape="line" at={1} inset={0} roughness={0.8} />
-          <SheetTitle className="vt-display text-[16px]">
+          <SheetTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
             {rel ? '声音分析 · ' + rel : '声音分析'}
           </SheetTitle>
           <SheetDescription className="sr-only">

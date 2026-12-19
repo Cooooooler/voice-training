@@ -1,10 +1,10 @@
+import { HarmonicsReport } from '@/components/HarmonicsReport';
+import { SpectrogramView } from '@/components/SpectrogramView';
+import { SpectrumChart } from '@/components/analysis/SpectrumChart';
 import { Metric } from '@/components/ui/Metric';
 import { Section } from '@/components/ui/Section';
 import type { VoiceAnalysisResult } from '@vt/core';
 import type { ReactNode } from 'react';
-import { HarmonicsReport } from '../HarmonicsReport';
-import { SpectrogramView } from '../SpectrogramView';
-import { SpectrumChart } from './SpectrumChart';
 
 export interface AnalysisReportProps {
   readonly result: VoiceAnalysisResult;
@@ -95,7 +95,7 @@ export function AnalysisReport({
         </Section.Content>
       </Section.Root>
 
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
         谐波与象限为启发式参考指标，仅供训练对比，不构成医学诊断。分析由
         essentia.js 在本机完成。
       </p>

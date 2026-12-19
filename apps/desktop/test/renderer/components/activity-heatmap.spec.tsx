@@ -202,14 +202,14 @@ describe('buildHeatmapSpec', () => {
     });
     expect(mark.style.radius).toBe(5);
     expect(mark.style.inset).toBe(2.5);
-    // 手绘：固定 seed 的轻 hachure，颜色仍由 fill/stroke 数据字段决定
+    // 手绘：固定 seed 的粗 hachure（与全局 ROUGH_STYLE 一致），颜色仍由 fill/stroke 数据字段决定
     expect(mark.style).toMatchObject({
       fillStyle: 'hachure',
-      hachureGap: 4,
+      hachureGap: 3.5,
       seed: ROUGH_STYLE.seed,
     });
-    expect(mark.style.roughness).toBeGreaterThan(0);
-    expect(mark.style.roughness).toBeLessThanOrEqual(1.2);
+    expect(mark.style.roughness).toBeGreaterThanOrEqual(1.6);
+    expect(mark.style.roughness).toBeLessThanOrEqual(2);
     expect(mark.axis.x).toMatchObject({
       position: 'top',
       title: null,

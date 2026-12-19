@@ -33,7 +33,7 @@ export function ExerciseMeta({
       />
       <span
         className={cn(
-          'vt-display text-[16px] leading-snug font-semibold transition-colors duration-(--vt-dur-state) ease-out',
+          'vt-display text-[calc(16px*var(--vt-font-scale,1))] leading-snug font-semibold transition-colors duration-(--vt-dur-state) ease-out',
           done ? 'text-muted-foreground' : 'text-foreground',
         )}
       >
@@ -41,11 +41,11 @@ export function ExerciseMeta({
       </span>
       <Badge
         variant="secondary"
-        className="vt-num px-2 text-[12px] leading-tight font-normal"
+        className="vt-num px-2 text-[calc(12px*var(--vt-font-scale,1))] leading-tight font-normal"
       >
         {minutes}′
       </Badge>
-      <span className="text-[12px] leading-tight text-muted-foreground">
+      <span className="text-[calc(12px*var(--vt-font-scale,1))] leading-tight text-muted-foreground">
         {CATS[ex.cat].name}
       </span>
     </div>

@@ -1,3 +1,7 @@
+import RadarScores from '@/components/charts/RadarScores';
+import DimBars from '@/components/DimBars';
+import Heatmap, { type HeatCell, type HeatColumn } from '@/components/Heatmap';
+import { PaginationBar } from '@/components/PaginationBar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
@@ -14,8 +18,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { vtStore } from '@/lib/store';
+import { useTheme } from '@/theme';
 import { useNavigate } from '@tanstack/react-router';
-import { useStore } from '@tanstack/react-store';
+import { useSelector } from '@tanstack/react-store';
 import {
   dayRatio,
   deriveScores,
@@ -25,11 +30,6 @@ import {
 } from '@vt/core';
 import type { Scores, VTState } from '@vt/shared';
 import { useState, type ReactNode } from 'react';
-import RadarScores from '../components/charts/RadarScores';
-import DimBars from '../components/DimBars';
-import Heatmap, { type HeatCell, type HeatColumn } from '../components/Heatmap';
-import { PaginationBar } from '../components/PaginationBar';
-import { useTheme } from '../theme';
 
 /** 逐日明细一行：一个训练日的完成情况与当天备注（date 做 rowKey） */
 interface DayRow {
@@ -55,7 +55,7 @@ function previousScores(state: VTState): Scores | null {
 export default function ProgressPage(): ReactNode {
   // 本页要读 plan / checkins / assessments / scores 四张切片，并且整体喂给 dayRatio/globalStats/streak，
   // 整体订阅比逐字段选择更直接；本页不展示加载态与落盘错误，故不订阅 vtMeta。
-  const state = useStore(vtStore);
+  const state = useSelector(vtStore);
   const today = todayISO();
   const navigate = useNavigate();
   const { resolvedTheme: mode } = useTheme();
@@ -68,7 +68,7 @@ export default function ProgressPage(): ReactNode {
         <PageHeader title="进度" subTitle="还没有训练路线" />
         <Card>
           <CardContent className="flex flex-col items-start gap-3">
-            <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="m-0 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
               还没有路线，先去「复评」做基线。
             </p>
             <Button onClick={() => void navigate({ to: '/assess' })}>
@@ -166,10 +166,10 @@ export default function ProgressPage(): ReactNode {
               data-testid={'stat-' + t.label}
             >
               <CardContent className="flex flex-col gap-1 px-4">
-                <span className="text-[12px] text-muted-foreground">
+                <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                   {t.label}
                 </span>
-                <span className="vt-num text-[20px] leading-tight font-semibold text-foreground">
+                <span className="vt-num text-[calc(20px*var(--vt-font-scale,1))] leading-tight font-semibold text-foreground">
                   {t.value}
                 </span>
               </CardContent>
@@ -179,7 +179,7 @@ export default function ProgressPage(): ReactNode {
 
         <Card>
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
               12 周打卡热力图
             </CardTitle>
           </CardHeader>
@@ -190,7 +190,9 @@ export default function ProgressPage(): ReactNode {
 
         <Card>
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">五维变化</CardTitle>
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+              五维变化
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-[10px]">
@@ -206,7 +208,7 @@ export default function ProgressPage(): ReactNode {
                   mode={mode}
                 />
               </div>
-              <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">
+              <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
                 {state.assessments.length
                   ? '来自 ' +
                     state.assessments.length +
@@ -216,7 +218,7 @@ export default function ProgressPage(): ReactNode {
               {state.assessments.length ? null : (
                 <Empty className="border-0 p-0 md:p-0">
                   <EmptyHeader>
-                    <EmptyDescription className="text-[12px] leading-relaxed">
+                    <EmptyDescription className="text-[calc(12px*var(--vt-font-scale,1))] leading-relaxed">
                       还没有评估记录。
                     </EmptyDescription>
                   </EmptyHeader>
@@ -228,13 +230,15 @@ export default function ProgressPage(): ReactNode {
 
         <Card>
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">逐日明细</CardTitle>
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+              逐日明细
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {dayRows.length === 0 ? (
               <Empty className="border-0 p-0 md:p-0">
                 <EmptyHeader>
-                  <EmptyDescription className="text-[13px]">
+                  <EmptyDescription className="text-[calc(13px*var(--vt-font-scale,1))]">
                     还没有排期。
                   </EmptyDescription>
                 </EmptyHeader>
@@ -244,25 +248,25 @@ export default function ProgressPage(): ReactNode {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         日期
                       </TableHead>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         周次
                       </TableHead>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         阶段
                       </TableHead>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         完成项
                       </TableHead>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         进度
                       </TableHead>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         分钟
                       </TableHead>
-                      <TableHead className="text-[12px] text-muted-foreground">
+                      <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                         备注
                       </TableHead>
                     </TableRow>
@@ -270,16 +274,16 @@ export default function ProgressPage(): ReactNode {
                   <TableBody>
                     {pageRows.map((r) => (
                       <TableRow key={r.date}>
-                        <TableCell className="vt-num text-[13px]">
+                        <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
                           {r.date === today ? r.date + ' · 今天' : r.date}
                         </TableCell>
-                        <TableCell className="vt-num text-[13px]">
+                        <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
                           {'W' + r.week}
                         </TableCell>
-                        <TableCell className="text-[13px]">
+                        <TableCell className="text-[calc(13px*var(--vt-font-scale,1))]">
                           {r.phase || '—'}
                         </TableCell>
-                        <TableCell className="vt-num text-[13px]">
+                        <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
                           {r.total ? r.done + '/' + r.total : '—'}
                         </TableCell>
                         <TableCell>
@@ -291,15 +295,15 @@ export default function ProgressPage(): ReactNode {
                               className="w-24"
                             />
                           ) : (
-                            <span className="text-[13px] text-muted-foreground">
+                            <span className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
                               —
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="vt-num text-[13px]">
+                        <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
                           {r.minutes ? r.minutes + '′' : '—'}
                         </TableCell>
-                        <TableCell className="text-[13px] whitespace-normal">
+                        <TableCell className="text-[calc(13px*var(--vt-font-scale,1))] whitespace-normal">
                           {r.note || '—'}
                         </TableCell>
                       </TableRow>
@@ -318,7 +322,7 @@ export default function ProgressPage(): ReactNode {
 
         <Card>
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
               每周为什么这样排
             </CardTitle>
           </CardHeader>
@@ -336,10 +340,10 @@ export default function ProgressPage(): ReactNode {
                     inset={0}
                     roughness={0.85}
                   />
-                  <p className="m-0 text-[13px] font-semibold text-foreground">
+                  <p className="m-0 text-[calc(13px*var(--vt-font-scale,1))] font-semibold text-foreground">
                     W{w.index} · {w.phase}
                   </p>
-                  <p className="m-0 mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                  <p className="m-0 mt-0.5 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
                     {w.why}
                   </p>
                 </div>

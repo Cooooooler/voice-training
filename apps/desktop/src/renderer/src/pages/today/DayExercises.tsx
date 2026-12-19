@@ -1,10 +1,10 @@
 import ExerciseCard from '@/components/ExerciseCard';
 import { SpringStagger } from '@/components/ui/SpringMotion';
+import { toast } from '@/components/ui/toast';
 import { toggleItem } from '@/lib/store';
 import { EX_BY_ID, isDone } from '@vt/core';
 import type { PlanDay, VTState } from '@vt/shared';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 
 export interface DayExercisesProps {
   state: VTState;

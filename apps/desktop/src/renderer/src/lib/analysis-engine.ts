@@ -1,4 +1,17 @@
 import {
+  ANALYSIS_FRAME_SIZE,
+  ANALYSIS_HOP_SEC,
+  BALANCE_SPLIT_HZ,
+  HARMONIC_TOLERANCE,
+  MAX_F0_HZ,
+  MAX_PEAKS,
+  MAX_SPECTRUM_HZ,
+  MIN_F0_HZ,
+  MIN_PITCH_CONFIDENCE,
+  MIN_VOICED_RMS,
+  PEAK_MAGNITUDE_FLOOR,
+} from '@/lib/audio-analysis-config';
+import {
   HARMONIC_COUNT,
   matchHarmonicLevels,
   median,
@@ -13,19 +26,6 @@ import {
   type VoiceAnalysisResult,
   type VolumeSummary,
 } from '@vt/core';
-import {
-  ANALYSIS_FRAME_SIZE,
-  ANALYSIS_HOP_SEC,
-  BALANCE_SPLIT_HZ,
-  HARMONIC_TOLERANCE,
-  MAX_F0_HZ,
-  MAX_PEAKS,
-  MAX_SPECTRUM_HZ,
-  MIN_F0_HZ,
-  MIN_PITCH_CONFIDENCE,
-  MIN_VOICED_RMS,
-  PEAK_MAGNITUDE_FLOOR,
-} from './audio-analysis-config';
 
 export const FRAME_SIZE = ANALYSIS_FRAME_SIZE;
 const HOP_SEC = ANALYSIS_HOP_SEC;

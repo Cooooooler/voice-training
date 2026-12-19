@@ -1,7 +1,7 @@
+import { formatSignedDb } from '@/components/harmonics/spec';
 import { Metric } from '@/components/ui/Metric';
 import type { HarmonicsSummary } from '@vt/core';
 import type { ReactNode } from 'react';
-import { formatSignedDb } from './spec';
 
 interface DetailCard {
   title: string;
@@ -55,7 +55,7 @@ export function HarmonicDetailCards({
             <span className="font-semibold text-foreground">
               {card.heading}
             </span>
-            <span className="vt-num text-[16px] font-semibold text-foreground">
+            <span className="vt-num text-[calc(16px*var(--vt-font-scale,1))] font-semibold text-foreground">
               {card.value}
             </span>
           </div>

@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import * as React from 'react';
 
-import { SketchLayer } from './sketch';
+import { SketchLayer } from '@/components/ui/sketch';
 
 function Popover({
   ...props

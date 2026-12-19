@@ -20,6 +20,8 @@
     "@antv/g-svg": "catalog:",
     "@antv/g2": "catalog:",
     "@automann/maple-mono-cn": "7.9.2",
+    "@chinese-fonts/xiaolai": "3.0.0",
+    "@fontsource/lxgw-marker-gothic": "5.3.2",
     "@react-spring/web": "10.1.2",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-store": "^0.11.4",

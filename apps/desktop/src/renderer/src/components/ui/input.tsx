@@ -1,6 +1,6 @@
+import { SketchLayer, splitWidthClass } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import * as React from 'react';
-import { SketchLayer, splitWidthClass } from './sketch';
 
 function Input({ className, ...props }: React.ComponentProps<'input'>) {
   const width = splitWidthClass(className ?? '');

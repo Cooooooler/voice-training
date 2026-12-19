@@ -1,7 +1,7 @@
+import { DayExercises } from '@/pages/today/DayExercises';
+import { WeekBanner } from '@/pages/today/WeekBanner';
 import type { PlanDay, PlanWeek, VTState } from '@vt/shared';
 import type { ReactNode } from 'react';
-import { DayExercises } from './DayExercises';
-import { WeekBanner } from './WeekBanner';
 
 export interface DayContentProps {
   state: VTState;

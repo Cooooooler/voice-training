@@ -246,6 +246,21 @@ describe('DimBars', () => {
     expect(valueOf('舒适与耐力')).toBe('0');
     expect(container.textContent).not.toContain('↑');
     expect(container.textContent).not.toContain('↓');
+    const bars = screen.getAllByRole('progressbar');
+    expect(bars).toHaveLength(5);
+    for (const bar of bars) {
+      const indicator = bar.querySelector<HTMLElement>(
+        '[data-slot="progress-indicator"]',
+      );
+      expect(indicator).not.toBeNull();
+      expect(indicator?.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+      expect(
+        indicator?.querySelector('.vt-sketch-wash')?.getAttribute('d'),
+      ).toBeTruthy();
+      expect(indicator?.style.getPropertyValue('--vt-sketch-fill')).not.toBe(
+        '',
+      );
+    }
   });
 
   it('shows ↑diff when prev is lower and ↓diff when prev is higher', () => {

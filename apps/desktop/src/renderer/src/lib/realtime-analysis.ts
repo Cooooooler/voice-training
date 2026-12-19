@@ -3,7 +3,7 @@ import { TILT_BRIGHT_MIN_DB_PER_OCT, type VoiceQuadrant } from '@vt/core';
 export {
   BALANCE_SPLIT_HZ,
   REALTIME_FRAME_SIZE as REALTIME_FFT_SIZE,
-} from './audio-analysis-config';
+} from '@/lib/audio-analysis-config';
 export const REALTIME_MAX_HZ = 8000;
 export const SPECTROGRAM_ROWS = 96;
 export const SPECTROGRAM_BINS = 72;
@@ -387,6 +387,12 @@ export function spectrogramDisplayLevel(value: number): number {
 export function spectrumFrequencyRatio(hz: number): number {
   if (!Number.isFinite(hz) || hz <= 0) return 0;
   return normalize(erbRate(hz), 0, erbRate(SPECTRUM_CHART_MAX_HZ));
+}
+
+/** 频谱横轴 0–1 位置 → 频率（Hz），spectrumFrequencyRatio 的逆映射。 */
+export function spectrumHzAtRatio(ratio: number): number {
+  const clamped = Number.isFinite(ratio) ? clamp(ratio, 0, 1) : 0;
+  return erbToHz(clamped * erbRate(SPECTRUM_CHART_MAX_HZ));
 }
 
 /** FFT 幅度 dB → 频谱图 0–100 dB 相对刻度（+100 偏移并钳制）。 */

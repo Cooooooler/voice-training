@@ -8,10 +8,10 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ErrorBar } from '@/pages/today/ErrorBar';
+import { SafetyPanel } from '@/pages/today/SafetyPanel';
 import { useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { ErrorBar } from './ErrorBar';
-import { SafetyPanel } from './SafetyPanel';
 
 export function NoPlanView({
   error,
@@ -24,12 +24,12 @@ export function NoPlanView({
         <ErrorBar error={error} />
         <Card>
           <CardHeader>
-            <CardTitle className="vt-display text-[20px] font-semibold text-foreground">
+            <CardTitle className="vt-display text-[calc(20px*var(--vt-font-scale,1))] font-semibold text-foreground">
               先花 10 分钟做基线
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <CardDescription className="text-[14px] leading-relaxed">
+            <CardDescription className="text-[calc(14px*var(--vt-font-scale,1))] leading-relaxed">
               没有基线就没法定制路线。去「复评」页：照着固定文本录一段 → 填 5
               个自评 → 提交，马上生成 12 周训练表。
             </CardDescription>
@@ -41,7 +41,7 @@ export function NoPlanView({
           </CardFooter>
         </Card>
         <Card className="py-4">
-          <CardContent className="text-[13px] leading-relaxed text-muted-foreground">
+          <CardContent className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
             基线完成后这里会出现每天的练习。
           </CardContent>
         </Card>

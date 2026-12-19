@@ -2,6 +2,14 @@ import { formatSignedDb } from '@/components/harmonics/spec';
 import { Metric } from '@/components/ui/Metric';
 import { Section } from '@/components/ui/Section';
 import {
+  SketchLayer,
+  sketchCurvePath,
+  sketchEllipsePath,
+  sketchLinePath,
+  sketchRectPath,
+  sketchScribblePath,
+} from '@/components/ui/sketch';
+import {
   HARMONIC_MAX_DB,
   HARMONIC_MIN_DB,
   harmonicPercent,
@@ -49,10 +57,9 @@ const QUAD_INSET = 44;
 const GEOMETRY = (property: string): string => transitionOf(property, 'move');
 const COLOR = (property: string): string => transitionOf(property, 'state');
 const BAR_TRANSITION = [
-  GEOMETRY('y'),
-  GEOMETRY('height'),
-  GEOMETRY('rx'),
+  GEOMETRY('transform'),
   COLOR('fill'),
+  COLOR('stroke'),
 ].join(', ');
 const BADGE_TRANSITION = GEOMETRY('transform');
 const DOT_TRANSITION = [
@@ -61,11 +68,20 @@ const DOT_TRANSITION = [
   COLOR('fill'),
   COLOR('opacity'),
 ].join(', ');
-const RING_TRANSITION = [GEOMETRY('cx'), GEOMETRY('cy'), COLOR('fill')].join(
-  ', ',
-);
+const RING_TRANSITION = [
+  GEOMETRY('d'),
+  COLOR('fill'),
+  COLOR('stroke'),
+  COLOR('opacity'),
+].join(', ');
 const CURVE_TRANSITION = [GEOMETRY('d'), COLOR('stroke')].join(', ');
 const FILL_TRANSITION = COLOR('fill');
+const PEN_TRANSITION = [COLOR('fill'), COLOR('stroke')].join(', ');
+const SKETCH_SEED = 20260105;
+const DOT_GLOW_RADIUS = 40;
+const DOT_RING_RADIUS = 23;
+const DOT_CORE_RADIUS = 13;
+const DOT_SKETCH_RADIUS = 15;
 const QUAD_LABELS = [
   { x: QUAD_MID_X, y: QUAD_TOP + 30, text: '已按压', anchor: 'middle' },
   {
@@ -122,31 +138,6 @@ function levelForDb(db: number): number {
 
 function barCenter(index: number): number {
   return PLOT_LEFT + (index + 0.5) * BAR_SLOT;
-}
-
-function smoothPath(points: readonly SvgPoint[]): string {
-  if (points.length < 2) return '';
-  const first = points[0];
-  const last = points.at(-1);
-  if (!last) return '';
-  let d = 'M ' + first.x.toFixed(1) + ' ' + first.y.toFixed(1);
-  for (let i = 1; i < points.length - 1; i++) {
-    const current = points[i];
-    const next = points[i + 1];
-    const midX = (current.x + next.x) / 2;
-    const midY = (current.y + next.y) / 2;
-    d +=
-      ' Q ' +
-      current.x.toFixed(1) +
-      ' ' +
-      current.y.toFixed(1) +
-      ' ' +
-      midX.toFixed(1) +
-      ' ' +
-      midY.toFixed(1);
-  }
-  d += ' L ' + last.x.toFixed(1) + ' ' + last.y.toFixed(1);
-  return d;
 }
 
 function h1h2Heading(h1h2: number | null): string {
@@ -246,7 +237,7 @@ export function HarmonicsPanel({
     .filter((bar) => bar.db !== null)
     .map((bar) => ({ x: bar.centerX, y: bar.top }));
   if (dot) curvePoints.push(dot);
-  const curve = smoothPath(curvePoints);
+  const curve = sketchCurvePath(curvePoints, { seed: SKETCH_SEED + 60 });
   const bannerText = bannerLabel(quadrant);
   let bannerBg: string = token.colorFillSecondary;
   if (quadrant) {
@@ -264,6 +255,19 @@ export function HarmonicsPanel({
       ? '当前谐波电平：' + measured.join('，') + '。' + voiceNote
       : '等待音频输入。';
   const viewBox = '0 0 ' + CHART_WIDTH + ' ' + CHART_HEIGHT;
+  const quadrantSketch = sketchRectPath(
+    QUAD_LEFT,
+    QUAD_TOP,
+    QUAD_WIDTH,
+    QUAD_HEIGHT,
+    token.borderRadiusLG * 2,
+    { seed: SKETCH_SEED + 30 },
+  );
+  const barOutlines = bars.map((bar, index) =>
+    sketchRectPath(bar.x, 0, BAR_WIDTH, PLOT_HEIGHT, BAR_WIDTH / 2, {
+      seed: SKETCH_SEED + 300 + index,
+    }),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -275,16 +279,18 @@ export function HarmonicsPanel({
         style={{ height: 'auto', display: 'block' }}
       >
         <desc>{desc}</desc>
-        {Y_TICKS.map((level) => {
+        {Y_TICKS.map((level, index) => {
           const y = yForLevel(level);
           return (
             <g key={level}>
-              <line
-                x1={PLOT_LEFT - 5}
-                x2={PLOT_LEFT}
-                y1={y}
-                y2={y}
+              <path
+                d={sketchLinePath(PLOT_LEFT - 6, y, PLOT_LEFT, y, {
+                  seed: SKETCH_SEED + 10 + index,
+                })}
+                fill="none"
                 stroke={token.colorBorder}
+                strokeWidth={1.5}
+                strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
               />
               <text
@@ -302,41 +308,58 @@ export function HarmonicsPanel({
             </g>
           );
         })}
-        <line
-          x1={PLOT_LEFT - 4}
-          x2={PLOT_RIGHT + 4}
-          y1={PLOT_BOTTOM}
-          y2={PLOT_BOTTOM}
+        <path
+          d={sketchLinePath(
+            PLOT_LEFT - 4,
+            PLOT_BOTTOM,
+            PLOT_RIGHT + 4,
+            PLOT_BOTTOM,
+            { seed: SKETCH_SEED + 20 },
+          )}
+          fill="none"
           stroke={token.colorBorder}
+          strokeWidth={1.5}
+          strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
         />
-        <rect
+        <path
           data-slot="harmonic-quadrant"
-          x={QUAD_LEFT}
-          y={QUAD_TOP}
-          width={QUAD_WIDTH}
-          height={QUAD_HEIGHT}
-          rx={token.borderRadiusLG * 2}
+          d={quadrantSketch}
           fill={palette.quadrantBg}
+          stroke={palette.axis}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          style={{ transition: FILL_TRANSITION }}
         />
-        <line
-          x1={QUAD_MID_X}
-          x2={QUAD_MID_X}
-          y1={QUAD_TOP + 46}
-          y2={QUAD_TOP + QUAD_HEIGHT - 46}
+        <path
+          d={sketchLinePath(
+            QUAD_MID_X,
+            QUAD_TOP + 46,
+            QUAD_MID_X,
+            QUAD_TOP + QUAD_HEIGHT - 46,
+            { seed: SKETCH_SEED + 31 },
+          )}
+          fill="none"
           stroke={palette.axis}
           strokeWidth={1.5}
           strokeDasharray="10 10"
+          strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
         />
-        <line
-          x1={QUAD_LEFT + 16}
-          x2={QUAD_LEFT + QUAD_WIDTH - 16}
-          y1={QUAD_MID_Y}
-          y2={QUAD_MID_Y}
+        <path
+          d={sketchLinePath(
+            QUAD_LEFT + 16,
+            QUAD_MID_Y,
+            QUAD_LEFT + QUAD_WIDTH - 16,
+            QUAD_MID_Y,
+            { seed: SKETCH_SEED + 32 },
+          )}
+          fill="none"
           stroke={palette.axis}
           strokeWidth={1.5}
           strokeDasharray="10 10"
+          strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
         />
         {QUAD_LABELS.map((label) => (
@@ -351,30 +374,67 @@ export function HarmonicsPanel({
             {label.text}
           </text>
         ))}
-        {bars.map((bar) => (
+        {bars.map((bar, index) => (
           <g key={bar.label}>
-            <rect
+            <path
               data-slot="harmonic-track"
-              x={bar.x}
-              y={PLOT_TOP}
-              width={BAR_WIDTH}
-              height={PLOT_HEIGHT}
-              rx={BAR_WIDTH / 2}
+              d={sketchRectPath(
+                bar.x,
+                PLOT_TOP,
+                BAR_WIDTH,
+                PLOT_HEIGHT,
+                BAR_WIDTH / 2,
+                { seed: SKETCH_SEED + 100 + index },
+              )}
               fill={bar.color}
-              fillOpacity={0.22}
-              style={{ transition: FILL_TRANSITION }}
+              fillOpacity={0.14}
+              stroke={bar.color}
+              strokeOpacity={0.42}
+              strokeWidth={1.2}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              style={{ transition: PEN_TRANSITION }}
+            />
+            <path
+              data-slot="harmonic-track-hatch"
+              d={sketchScribblePath(
+                bar.x + 11,
+                PLOT_TOP + 12,
+                BAR_WIDTH - 22,
+                PLOT_HEIGHT - 24,
+                { seed: SKETCH_SEED + 200 + index },
+              )}
+              fill="none"
+              stroke={bar.color}
+              strokeOpacity={0.26}
+              strokeWidth={1}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              style={{ transition: COLOR('stroke') }}
             />
             {bar.db === null ? null : (
-              <rect
+              <path
                 data-slot="harmonic-bar"
                 data-harmonic={bar.label}
-                x={bar.x}
-                y={PLOT_BOTTOM - bar.height}
-                width={BAR_WIDTH}
-                height={bar.height}
-                rx={Math.min(BAR_WIDTH / 2, bar.height / 2)}
+                d={barOutlines[index]}
                 fill={bar.color}
-                style={{ transition: BAR_TRANSITION }}
+                stroke={bar.color}
+                strokeOpacity={0.9}
+                strokeWidth={1.4}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+                style={{
+                  transform:
+                    'translate(0px, ' +
+                    (PLOT_BOTTOM - bar.height) +
+                    'px) scale(1, ' +
+                    bar.height / PLOT_HEIGHT +
+                    ')',
+                  transformOrigin: '0 0',
+                  transformBox: 'view-box',
+                  transition: BAR_TRANSITION,
+                }}
               />
             )}
             <g
@@ -384,14 +444,21 @@ export function HarmonicsPanel({
                 transition: BADGE_TRANSITION,
               }}
             >
-              <rect
-                x={bar.centerX - BADGE_WIDTH / 2}
-                y={0}
-                width={BADGE_WIDTH}
-                height={BADGE_HEIGHT}
-                rx={BADGE_HEIGHT / 2}
+              <path
+                d={sketchRectPath(
+                  bar.centerX - BADGE_WIDTH / 2,
+                  0,
+                  BADGE_WIDTH,
+                  BADGE_HEIGHT,
+                  BADGE_HEIGHT / 2,
+                  { seed: SKETCH_SEED + 400 + index },
+                )}
                 fill={bar.db === null ? token.colorFillSecondary : bar.color}
-                style={{ transition: FILL_TRANSITION }}
+                stroke={bar.db === null ? token.colorBorder : bar.color}
+                strokeWidth={1.2}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+                style={{ transition: PEN_TRANSITION }}
               />
               <text
                 data-slot="harmonic-value"
@@ -428,7 +495,7 @@ export function HarmonicsPanel({
             d={curve}
             fill="none"
             stroke={palette.curve}
-            strokeWidth={3}
+            strokeWidth={2.2}
             strokeLinecap="round"
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -437,28 +504,57 @@ export function HarmonicsPanel({
         ) : null}
         {dot ? (
           <>
-            <circle
-              cx={dot.x}
-              cy={dot.y}
-              r={38}
+            <path
+              data-slot="quadrant-dot-glow"
+              d={sketchEllipsePath(
+                dot.x,
+                dot.y,
+                DOT_GLOW_RADIUS,
+                DOT_GLOW_RADIUS,
+                { seed: SKETCH_SEED + 500 },
+              )}
               fill={palette.dot}
-              opacity={0.16}
-              style={{ transition: DOT_TRANSITION }}
+              opacity={0.14}
+              style={{ transition: RING_TRANSITION }}
             />
-            <circle
-              cx={dot.x}
-              cy={dot.y}
-              r={22}
+            <path
+              data-slot="quadrant-dot-ring"
+              d={sketchEllipsePath(
+                dot.x,
+                dot.y,
+                DOT_RING_RADIUS,
+                DOT_RING_RADIUS,
+                { seed: SKETCH_SEED + 501 },
+              )}
               fill={palette.dotRing}
+              stroke={palette.dot}
+              strokeOpacity={0.45}
+              strokeWidth={1.2}
+              vectorEffect="non-scaling-stroke"
               style={{ transition: RING_TRANSITION }}
             />
             <circle
               data-slot="quadrant-dot"
               cx={dot.x}
               cy={dot.y}
-              r={14}
+              r={DOT_CORE_RADIUS}
               fill={palette.dot}
               style={{ transition: DOT_TRANSITION }}
+            />
+            <path
+              data-slot="quadrant-dot-sketch"
+              d={sketchEllipsePath(
+                dot.x,
+                dot.y,
+                DOT_SKETCH_RADIUS,
+                DOT_SKETCH_RADIUS,
+                { seed: SKETCH_SEED + 502 },
+              )}
+              fill="none"
+              stroke={palette.dot}
+              strokeWidth={1.4}
+              vectorEffect="non-scaling-stroke"
+              style={{ transition: GEOMETRY('d') }}
             />
           </>
         ) : (
@@ -476,23 +572,29 @@ export function HarmonicsPanel({
       </svg>
       <div
         data-slot="harmonics-banner"
+        className="vt-sketch-host vt-sketch-ink-border"
         style={{
           background: bannerBg,
           color: bannerColor,
-          borderRadius: token.borderRadiusLG,
+          borderRadius: token.borderRadiusLG * 2,
           padding: token.paddingSM,
           textAlign: 'center',
           fontWeight: 600,
           transition: [COLOR('background-color'), COLOR('color')].join(', '),
         }}
       >
+        <SketchLayer shape="rect" radius={token.borderRadiusLG * 2} wash />
         {bannerText}
       </div>
       <Section.Root>
         <Section.Title>摘要</Section.Title>
         <Section.Content>
           {cards.map((card) => (
-            <Metric.Root key={card.label} className="flex flex-col gap-1">
+            <Metric.Root
+              key={card.label}
+              className="vt-sketch-host vt-sketch-ink-border relative flex flex-col gap-1 bg-transparent"
+            >
+              <SketchLayer shape="rect" radius={8} inset={1.5} wash />
               <Metric.Label>{card.label}</Metric.Label>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span
@@ -521,7 +623,7 @@ export function HarmonicsPanel({
           ))}
         </Section.Content>
       </Section.Root>
-      <p className="text-[13px] leading-relaxed text-muted-foreground">
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
         柱图为 0–{LEVEL_SPAN_DB} 相对电平（{HARMONIC_MIN_DB} 至{' '}
         {HARMONIC_MAX_DB}{' '}
         dB）；显示最近一次检测到的浊音帧结果，保留到下一次检测更新；象限与摘要均为启发式参考，仅供训练对比，不构成医学诊断。

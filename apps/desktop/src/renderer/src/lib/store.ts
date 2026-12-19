@@ -47,7 +47,7 @@ function normalize(raw: VTState | null): VTState {
 
 /**
  * 唯一真源。放在模块级（而不是 React state）：动作函数因此能在组件外调用，
- * 页面也就能用 useStore(vtStore, selector) 精确订阅自己需要的切片。
+ * 页面也就能用 useSelector(vtStore, selector) 精确订阅自己需要的切片。
  */
 export const vtStore = new Store<VTState>(defaultState());
 

@@ -1,4 +1,4 @@
-import type { EssentiaInstance } from '../lib/analysis-engine';
+import type { EssentiaInstance } from '@/lib/analysis-engine';
 
 type EssentiaCoreModule = {
   default: new (wasm: unknown) => EssentiaInstance;

@@ -237,7 +237,7 @@ export function SpectrogramPanel({
         </div>
         <figcaption className="sr-only">{description}</figcaption>
       </figure>
-      <p className="text-[13px] leading-relaxed text-muted-foreground">
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
         滚动显示最近约 {seconds} 秒的频谱能量（{SPECTROGRAM_MIN_HZ}–
         {SPECTROGRAM_MAX_HZ} Hz，ERB
         感知频率刻度）；颜色由深可可到浅玫瑰表示能量由低到高，浅粉折线与圆点标记基频轨迹。

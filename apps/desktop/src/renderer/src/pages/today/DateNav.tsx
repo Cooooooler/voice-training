@@ -52,18 +52,18 @@ export function DateNav({
             share="text-morph"
           >
             <div
-              className="vt-display vt-num text-[52px] leading-none text-foreground"
+              className="vt-display vt-num text-[calc(52px*var(--vt-font-scale,1))] leading-none text-foreground"
               aria-hidden="true"
             >
               {dayNumber}
             </div>
           </ViewTransition>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="text-[15px] font-medium text-foreground">
+            <div className="text-[calc(15px*var(--vt-font-scale,1))] font-medium text-foreground">
               {viewDate} {weekday}
               {isToday ? ' · 今天' : ''}
             </div>
-            <div className="vt-num text-[12px] text-muted-foreground">
+            <div className="vt-num text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
               {day
                 ? doneN +
                   '/' +

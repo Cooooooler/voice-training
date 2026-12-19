@@ -1,8 +1,8 @@
 import { G2Chart } from '@/components/charts/G2Chart';
+import { buildHarmonicsSpec } from '@/components/harmonics/spec';
 import { useTheme } from '@/theme';
 import type { HarmonicsSummary } from '@vt/core';
 import { useMemo, type ReactNode } from 'react';
-import { buildHarmonicsSpec } from './spec';
 
 const CHART_HEIGHT = 196;
 

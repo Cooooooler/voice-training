@@ -21,7 +21,7 @@ export function NoteCard({
         <Field className="gap-2">
           <FieldLabel
             htmlFor={fieldId}
-            className="text-[13px] font-medium text-foreground"
+            className="text-[calc(13px*var(--vt-font-scale,1))] font-medium text-foreground"
           >
             今日备注：闷 / 挤 / 疼 / 气短 / 感觉不错
           </FieldLabel>

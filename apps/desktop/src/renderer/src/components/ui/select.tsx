@@ -5,7 +5,7 @@ import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { Select as SelectPrimitive } from 'radix-ui';
 import * as React from 'react';
 
-import { SketchLayer, sketchCheckPath } from './sketch';
+import { SketchLayer, sketchCheckPath } from '@/components/ui/sketch';
 
 const CHECK_PATH = sketchCheckPath(12, 12);
 

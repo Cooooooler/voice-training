@@ -1,8 +1,8 @@
-import type { VoiceAnalysisResult } from '@vt/core';
 import type {
   AnalysisReply,
   AnalyzeRequest,
-} from '../workers/analysis-protocol';
+} from '@/workers/analysis-protocol';
+import type { VoiceAnalysisResult } from '@vt/core';
 
 export interface DecodedAudio {
   pcm: Float32Array;

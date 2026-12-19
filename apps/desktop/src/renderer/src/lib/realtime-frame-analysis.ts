@@ -1,10 +1,4 @@
-import {
-  HARMONIC_COUNT,
-  matchHarmonicLevels,
-  spectralBalanceDb,
-  toDecibels,
-} from '@vt/core';
-import type { EssentiaInstance } from './analysis-engine';
+import type { EssentiaInstance } from '@/lib/analysis-engine';
 import {
   BALANCE_SPLIT_HZ,
   HARMONIC_TOLERANCE,
@@ -15,7 +9,13 @@ import {
   MIN_PITCH_CONFIDENCE,
   MIN_VOICED_RMS,
   PEAK_MAGNITUDE_FLOOR,
-} from './audio-analysis-config';
+} from '@/lib/audio-analysis-config';
+import {
+  HARMONIC_COUNT,
+  matchHarmonicLevels,
+  spectralBalanceDb,
+  toDecibels,
+} from '@vt/core';
 
 export interface RealtimeFrameResult {
   pitchHz: number | null;

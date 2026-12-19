@@ -117,7 +117,7 @@ export function HarmonicsQuadrant({
           </>
         ) : null}
       </svg>
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
         象限为固定阈值的启发式映射（H1–H2 4 dB、倾斜 -4 dB/oct），仅作训练参考。
       </p>
     </div>

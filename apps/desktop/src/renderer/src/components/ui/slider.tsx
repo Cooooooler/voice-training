@@ -1,7 +1,9 @@
+import { SketchLayer } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import { Slider as SliderPrimitive } from 'radix-ui';
 import * as React from 'react';
-import { SketchLayer } from './sketch';
+
+const RANGE_SEED = 20260105;
 
 function Slider({
   className,
@@ -33,28 +35,38 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          'vt-sketch-host vt-sketch-ink-border relative grow overflow-hidden rounded-full bg-transparent data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5',
+          'vt-sketch-host vt-sketch-ink-border relative grow overflow-hidden rounded-full bg-transparent data-[orientation=horizontal]:h-2 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-2',
         )}
       >
         <SketchLayer shape="rect" radius={999} roughness={0.6} inset={0.75} />
         <SliderPrimitive.Range
           data-slot="slider-range"
           className={cn(
-            'absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full',
+            'vt-sketch-host vt-sketch-fill-bar absolute bg-transparent data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full',
           )}
-        />
+        >
+          <SketchLayer
+            shape="rect"
+            radius={999}
+            roughness={0.7}
+            inset={0.75}
+            seed={RANGE_SEED}
+            wash
+          />
+        </SliderPrimitive.Range>
       </SliderPrimitive.Track>
       {Array.from({ length: _values.length }, (_, index) => (
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
-          className="vt-sketch-host block size-4 shrink-0 cursor-pointer rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow,scale] duration-(--vt-dur-press) ease-out hover:scale-110 hover:ring-4 focus-visible:scale-110 focus-visible:ring-4 focus-visible:outline-hidden active:scale-125 disabled:pointer-events-none disabled:opacity-50"
+          className="vt-sketch-host vt-sketch-paper block size-4 shrink-0 cursor-pointer ring-ring/50 transition-[color,box-shadow,scale] duration-(--vt-dur-press) ease-out hover:scale-110 hover:ring-4 focus-visible:scale-110 focus-visible:ring-4 focus-visible:outline-hidden active:scale-125 disabled:pointer-events-none disabled:opacity-50"
         >
           <SketchLayer
             shape="ellipse"
             inset={1}
             roughness={0.7}
             className="vt-sketch-ink-accent"
+            wash
           />
         </SliderPrimitive.Thumb>
       ))}

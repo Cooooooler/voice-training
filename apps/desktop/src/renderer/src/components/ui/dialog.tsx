@@ -4,7 +4,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
-import { SketchLayer } from './sketch';
+import { SketchLayer } from '@/components/ui/sketch';
 
 function Dialog({
   ...props

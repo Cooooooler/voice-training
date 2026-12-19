@@ -1,12 +1,15 @@
+import { HarmonicDetailCards } from '@/components/harmonics/HarmonicDetailCards';
+import { HarmonicsChart } from '@/components/harmonics/HarmonicsChart';
+import { HarmonicsQuadrant } from '@/components/harmonics/HarmonicsQuadrant';
+import { hasHarmonicsData } from '@/components/harmonics/spec';
 import type { HarmonicsSummary } from '@vt/core';
 import type { ReactNode } from 'react';
-import { HarmonicDetailCards } from './harmonics/HarmonicDetailCards';
-import { HarmonicsChart } from './harmonics/HarmonicsChart';
-import { HarmonicsQuadrant } from './harmonics/HarmonicsQuadrant';
-import { hasHarmonicsData } from './harmonics/spec';
 
-export { buildHarmonicsSpec, formatSignedDb } from './harmonics/spec';
-export type { HarmonicsPalette } from './harmonics/spec';
+export {
+  buildHarmonicsSpec,
+  formatSignedDb,
+} from '@/components/harmonics/spec';
+export type { HarmonicsPalette } from '@/components/harmonics/spec';
 
 export interface HarmonicsReportProps {
   readonly summary: HarmonicsSummary | null;
@@ -17,7 +20,7 @@ export function HarmonicsReport({
 }: Readonly<HarmonicsReportProps>): ReactNode {
   if (!hasHarmonicsData(summary)) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
         没有检测到稳定的浊音谐波（需要持续发声的片段）。
       </p>
     );

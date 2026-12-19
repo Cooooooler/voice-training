@@ -1,6 +1,6 @@
+import { SketchLayer, splitWidthClass } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import * as React from 'react';
-import { SketchLayer, splitWidthClass } from './sketch';
 
 function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
   const width = splitWidthClass(className ?? '');
