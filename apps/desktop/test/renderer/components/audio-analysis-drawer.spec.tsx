@@ -1,10 +1,8 @@
-import {
-  AudioAnalysisDrawer,
-  buildSpectrumSpec,
-} from '@/components/AudioAnalysisDrawer';
-import { buildG2Theme, ThemeProvider, type G2Palette } from '@/theme';
+import { AudioAnalysisDrawer } from '@/components/AudioAnalysisDrawer';
+import { ThemeProvider } from '@/theme';
 import { renderPage } from '@test/support/utils';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { VoiceAnalysisResult } from '@vt/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,11 +13,19 @@ const analysis = vi.hoisted(() => ({
 vi.mock('@/lib/audio-analysis', () => ({
   analyzeRecording: analysis.analyzeRecording,
 }));
-vi.mock('@/components/SpectrogramView', () => ({
-  SpectrogramView: ({ url }: { url: string | null }) => (
-    <div data-testid="spectrogram-view">{url ?? 'null'}</div>
+
+const FRAME_COUNT = 1500;
+const FRAME_DATA = {
+  pitchHistory: Array.from({ length: FRAME_COUNT }, (_, index) =>
+    index % 10 === 0 ? null : 150 + (index % 100),
   ),
-}));
+  rmsHistory: Array.from({ length: FRAME_COUNT }, (_, index) =>
+    index % 10 === 0 ? null : -36 + (index % 24),
+  ),
+  spectrogram: Array.from({ length: FRAME_COUNT }, (_, row) =>
+    Array.from({ length: 72 }, (_, column) => (row % 40) / 40 + column / 100),
+  ),
+};
 
 function makeResult(
   overrides: Partial<VoiceAnalysisResult> = {},
@@ -27,7 +33,7 @@ function makeResult(
   return {
     durationSec: 30,
     sampleRate: 48000,
-    frameCount: 1500,
+    frameCount: FRAME_COUNT,
     voicedFrameCount: 1200,
     harmonics: {
       count: 1200,
@@ -49,11 +55,9 @@ function makeResult(
       rmsDbP90: -18.4,
       peakDb: -6.1,
     },
-    spectrum: {
-      freqsHz: [31.25, 93.75, 156.25, 218.75],
-      magnitudeDb: [-90, -20, -35, -110],
-    },
-    spectralShape: { centroidHz: 812.4, rolloffHz: 2310.7, flatness: 0.0123 },
+    spectrum: { freqsHz: [], magnitudeDb: [] },
+    spectralShape: { centroidHz: null, rolloffHz: null, flatness: null },
+    ...FRAME_DATA,
     ...overrides,
   };
 }
@@ -69,35 +73,35 @@ function deferred<T>(): {
   return { promise, resolve };
 }
 
+function descriptionOf(chart: HTMLElement): string {
+  const id = chart.getAttribute('aria-describedby');
+  return id === null ? '' : (document.getElementById(id)?.textContent ?? '');
+}
+
+async function openWithResult(result: VoiceAnalysisResult): Promise<void> {
+  analysis.analyzeRecording.mockResolvedValueOnce(result);
+  renderPage(<AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />);
+  expect(await screen.findByText('音高中位数')).toBeInTheDocument();
+}
+
 beforeEach(() => {
   analysis.analyzeRecording.mockReset();
 });
 
 describe('AudioAnalysisDrawer', () => {
-  it('关闭状态不发起分析', () => {
+  it('关闭状态不发起分析，也不显示加载态', () => {
     renderPage(
-      <AudioAnalysisDrawer
-        open={false}
-        rel={null}
-        sourceUrl={null}
-        onClose={vi.fn()}
-      />,
+      <AudioAnalysisDrawer open={false} rel={null} onClose={vi.fn()} />,
     );
     expect(analysis.analyzeRecording).not.toHaveBeenCalled();
     expect(screen.queryByText('正在分析录音…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('打开后显示加载态，成功后展示完整分析结果', async () => {
+  it('打开后显示加载态与标题，成功后展示概览、默认音高页签与手绘层', async () => {
     const pending = deferred<VoiceAnalysisResult>();
     analysis.analyzeRecording.mockReturnValue(pending.promise);
-    renderPage(
-      <AudioAnalysisDrawer
-        open
-        rel="W01/a.webm"
-        sourceUrl="blob:audio"
-        onClose={vi.fn()}
-      />,
-    );
+    renderPage(<AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />);
     expect(analysis.analyzeRecording).toHaveBeenCalledWith('W01/a.webm');
     expect(screen.getByText('正在分析录音…')).toBeInTheDocument();
     expect(screen.getByText('声音分析 · W01/a.webm')).toBeInTheDocument();
@@ -107,114 +111,154 @@ describe('AudioAnalysisDrawer', () => {
       await pending.promise;
     });
 
-    expect(screen.getByText('紧致且明亮')).toBeInTheDocument();
-    expect(screen.getByText('198 Hz')).toBeInTheDocument();
-    expect(
-      screen.getByText('P10 150 Hz · P90 262 Hz · 1200 帧'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('-24.3 dBFS')).toBeInTheDocument();
-    expect(
-      screen.getByText('P10 -38.2 · P90 -18.4 · 峰值 -6.1 dBFS'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('812 Hz')).toBeInTheDocument();
-    expect(screen.getByText('2311 Hz')).toBeInTheDocument();
-    expect(screen.getByText('平坦度 0.0123')).toBeInTheDocument();
-    expect(screen.getByTestId('spectrogram-view')).toHaveTextContent(
-      'blob:audio',
+    expect(await screen.findByText('音高中位数')).toBeInTheDocument();
+    expect(screen.getByText('30 秒')).toBeInTheDocument();
+    expect(screen.getByText('80%')).toBeInTheDocument();
+    expect(screen.getByText('1200 / 1500 帧')).toBeInTheDocument();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      '音高',
+      '谐波',
+      '音量',
+      '声谱图',
+    ]);
+    expect(screen.getByRole('tab', { name: '音高' })).toHaveAttribute(
+      'aria-selected',
+      'true',
     );
-    const spectrumChart = await screen.findByRole('figure', {
-      name: '平均频谱图',
-    });
-    await waitFor(() => {
-      expect(spectrumChart.querySelector('svg')).not.toBeNull();
-    });
-    expect(spectrumChart.querySelector('polyline')).toBeNull();
-    expect(screen.getByText(/0–219 Hz/)).toBeInTheDocument();
+    expect(screen.getByText('198 Hz')).toBeInTheDocument();
+    const chart = screen.getByRole('img', { name: '实时音高曲线' });
+    expect(descriptionOf(chart)).toBe(
+      '整段录音的音高中位数 198 Hz，P10 150 Hz，P90 262 Hz，共 1200 个浊音帧。',
+    );
+    expect(
+      screen.getByText(/整段录音约 30 秒的音高轨迹；色带为 50–450 Hz/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '以上均为启发式参考指标，仅供训练对比，不构成医学诊断。分析由 essentia.js 在本机完成，不上传任何音频。',
+      ),
+    ).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelectorAll('svg.vt-sketch-svg').length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it('切到谐波页签显示谐波说明、摘要与象限图', async () => {
+    const user = userEvent.setup();
+    await openWithResult(makeResult());
+    await user.click(screen.getByRole('tab', { name: '谐波' }));
+    expect(
+      screen.getByRole('img', { name: '实时谐波与发声象限图' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('摘要')).toBeInTheDocument();
+    expect(screen.getByText('H1-H2: +0.2 dB')).toBeInTheDocument();
+    expect(screen.getByText('H1-H5: +6.9 dB')).toBeInTheDocument();
+    expect(screen.getByText('低频/高频平衡 -5.3 dB')).toBeInTheDocument();
+    expect(screen.getByText('H1-H5: -3.5 dB/oct')).toBeInTheDocument();
+    expect(screen.getByText('更紧致、更明亮')).toBeInTheDocument();
+    expect(
+      screen.getByText(/均取浊音帧中位数；象限与摘要为启发式参考/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: '实时音高曲线' })).toBeNull();
+  });
+
+  it('切到音量页签显示 RMS 中位数与峰值读数', async () => {
+    const user = userEvent.setup();
+    await openWithResult(makeResult());
+    await user.click(screen.getByRole('tab', { name: '音量' }));
+    expect(screen.getByText('RMS 音量')).toBeInTheDocument();
+    expect(screen.getByText('-24.3 dBFS')).toBeInTheDocument();
+    expect(screen.getByText('峰值')).toBeInTheDocument();
+    expect(screen.getByText('-6.1 dBFS')).toBeInTheDocument();
+    expect(screen.getByText('整段录音的 RMS 中位数')).toBeInTheDocument();
+    expect(screen.getByText('整段录音的峰值')).toBeInTheDocument();
+    const chart = screen.getByRole('img', { name: '实时音量曲线' });
+    expect(descriptionOf(chart)).toBe(
+      '整段录音的 RMS 音量中位数 -24.3 dBFS，P10 -38.2 dBFS，P90 -18.4 dBFS；峰值 -6.1 dBFS。',
+    );
+    expect(screen.getByText(/纵轴为 10–100 dB 的相对刻度/)).toBeInTheDocument();
+  });
+
+  it('切到声谱图页签显示 caption、figure 与基频轨迹', async () => {
+    const user = userEvent.setup();
+    await openWithResult(makeResult());
+    await user.click(screen.getByRole('tab', { name: '声谱图' }));
+    const figure = screen.getByRole('figure', { name: '实时声谱图' });
+    expect(figure.querySelector('canvas')).not.toBeNull();
+    expect(
+      screen.getByText(
+        /逐帧数据按时间桶降采样为 96 行（每行 72 列，100–3000 Hz/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /颜色由深可可到浅玫瑰表示能量由低到高；浅粉折线与圆点标记基频轨迹/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      figure.querySelectorAll('[data-slot="spectrogram-pitch-point"]').length,
+    ).toBeGreaterThan(0);
+    expect(
+      figure.querySelector('[data-slot="spectrogram-pitch-line"]'),
+    ).not.toBeNull();
   });
 
   it('分析失败时显示 Error 的 message，也兼容非 Error 拒绝值', async () => {
     analysis.analyzeRecording.mockRejectedValueOnce(new Error('解码失败'));
     const { unmount } = renderPage(
-      <AudioAnalysisDrawer
-        open
-        rel="W01/a.webm"
-        sourceUrl={null}
-        onClose={vi.fn()}
-      />,
+      <AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />,
     );
-    expect(await screen.findByText('分析失败')).toBeInTheDocument();
-    expect(screen.getByText('解码失败')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('分析失败');
+    expect(alert).toHaveTextContent('解码失败');
     unmount();
 
     analysis.analyzeRecording.mockRejectedValueOnce('未知错误');
-    renderPage(
-      <AudioAnalysisDrawer
-        open
-        rel="W01/b.webm"
-        sourceUrl={null}
-        onClose={vi.fn()}
-      />,
-    );
+    renderPage(<AudioAnalysisDrawer open rel="W01/b.webm" onClose={vi.fn()} />);
     expect(await screen.findByText('未知错误')).toBeInTheDocument();
   });
 
-  it('没有任何浊音数据时显示占位信息', async () => {
-    analysis.analyzeRecording.mockResolvedValue(
+  it('空数据时各页签显示空态与占位', async () => {
+    const user = userEvent.setup();
+    await openWithResult(
       makeResult({
         harmonics: null,
         pitch: null,
         volume: null,
-        spectrum: { freqsHz: [], magnitudeDb: [] },
-        spectralShape: { centroidHz: null, rolloffHz: null, flatness: null },
+        voicedFrameCount: 0,
+        pitchHistory: [],
+        rmsHistory: [],
+        spectrogram: [],
       }),
     );
-    renderPage(
-      <AudioAnalysisDrawer
-        open
-        rel="W01/c.webm"
-        sourceUrl={null}
-        onClose={vi.fn()}
-      />,
-    );
     expect(
-      await screen.findByText(
-        '没有检测到稳定的浊音谐波（需要持续发声的片段）。',
+      screen.getByText(
+        '没有检测到稳定浊音（需要持续发声的片段），音高面板暂无轨迹。',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText('未检测到稳定浊音')).toBeInTheDocument();
-    expect(screen.getByText('没有可用电平')).toBeInTheDocument();
     expect(
-      screen.getByText('没有可用的频谱数据（需要浊音片段）。'),
+      screen.getByText('整段录音没有检测到稳定浊音。'),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByTestId('spectrogram-view')).toHaveTextContent('null');
-  });
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
 
-  it('单点且平坦的频谱也能绘制', async () => {
-    analysis.analyzeRecording.mockResolvedValue(
-      makeResult({
-        spectrum: { freqsHz: [100], magnitudeDb: [-30] },
-      }),
-    );
-    renderPage(
-      <AudioAnalysisDrawer
-        open
-        rel="W01/d.webm"
-        sourceUrl="blob:d"
-        onClose={vi.fn()}
-      />,
-    );
+    await user.click(screen.getByRole('tab', { name: '谐波' }));
     expect(
-      await screen.findByRole('figure', { name: '平均频谱图' }),
+      screen.getByText('没有检测到稳定浊音，无法估计 H1–H5 谐波结构。'),
     ).toBeInTheDocument();
-    const spectrumChart = screen.getByRole('figure', { name: '平均频谱图' });
-    await waitFor(() => {
-      expect(spectrumChart.querySelector('svg')).not.toBeNull();
-    });
-    expect(
-      spectrumChart.querySelectorAll('path, circle').length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByText(/0–100 Hz/)).toBeInTheDocument();
+    expect(screen.getByText('等待稳定发声…')).toBeInTheDocument();
+    expect(screen.getByText('等待 H1–H2 读数')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: '音量' }));
+    expect(screen.getByText('整段录音没有可用电平。')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
+
+    await user.click(screen.getByRole('tab', { name: '声谱图' }));
+    expect(screen.getByText(/降采样为 0 行/)).toBeInTheDocument();
+    expect(screen.getByText('等待音频输入…')).toBeInTheDocument();
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.getByText('0 / 1500 帧')).toBeInTheDocument();
   });
 
   it('切换录音后丢弃前一个请求的过期结果', async () => {
@@ -224,21 +268,11 @@ describe('AudioAnalysisDrawer', () => {
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
     const { rerender } = renderPage(
-      <AudioAnalysisDrawer
-        open
-        rel="W01/a.webm"
-        sourceUrl="blob:a"
-        onClose={vi.fn()}
-      />,
+      <AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />,
     );
     rerender(
       <ThemeProvider>
-        <AudioAnalysisDrawer
-          open
-          rel="W01/b.webm"
-          sourceUrl="blob:b"
-          onClose={vi.fn()}
-        />
+        <AudioAnalysisDrawer open rel="W01/b.webm" onClose={vi.fn()} />
       </ThemeProvider>,
     );
     expect(analysis.analyzeRecording).toHaveBeenCalledTimes(2);
@@ -247,7 +281,7 @@ describe('AudioAnalysisDrawer', () => {
       first.resolve(makeResult());
       await first.promise;
     });
-    expect(screen.queryByText('紧致且明亮')).not.toBeInTheDocument();
+    expect(screen.queryByText('音高中位数')).not.toBeInTheDocument();
     expect(screen.getByText('正在分析录音…')).toBeInTheDocument();
 
     await act(async () => {
@@ -259,80 +293,6 @@ describe('AudioAnalysisDrawer', () => {
       await second.promise;
     });
     expect(await screen.findByText('246 Hz')).toBeInTheDocument();
-  });
-});
-
-const palette: G2Palette & { colorPrimary: string } = {
-  colorPrimary: 'var(--color-primary)',
-  fontFamily: 'sans-serif',
-  colorText: 'var(--color-text)',
-  colorTextSecondary: 'var(--color-text-secondary)',
-  colorTextTertiary: 'var(--color-text-tertiary)',
-  colorBorder: 'var(--color-border)',
-  colorBorderSecondary: 'var(--color-border-secondary)',
-};
-
-describe('buildSpectrumSpec', () => {
-  it('把幅度夹到 max−80..max 的窗口并隐藏坐标轴、图例与提示', () => {
-    const spec = buildSpectrumSpec(
-      {
-        freqsHz: [100, 200, 300, 400],
-        magnitudeDb: [-200, -30, -60, -10],
-      },
-      'light',
-      palette,
-    );
-    expect(spec).toMatchObject({
-      type: 'view',
-      theme: buildG2Theme('light', palette),
-      axis: false,
-      legend: false,
-      tooltip: false,
-      scale: { y: { domain: [-90, -10] } },
-      children: [
-        {
-          type: 'line',
-          data: [
-            { freq: 100, db: -90 },
-            { freq: 200, db: -30 },
-            { freq: 300, db: -60 },
-            { freq: 400, db: -10 },
-          ],
-          encode: { x: 'freq', y: 'db' },
-          style: { stroke: palette.colorPrimary, lineWidth: 1.5 },
-        },
-      ],
-    });
-  });
-
-  it('单点数据改用实心 point mark，并沿用深色主题', () => {
-    const spec = buildSpectrumSpec(
-      { freqsHz: [100], magnitudeDb: [-30] },
-      'dark',
-      palette,
-    );
-    expect(spec).toMatchObject({
-      type: 'view',
-      theme: buildG2Theme('dark', palette),
-      axis: false,
-      legend: false,
-      tooltip: false,
-      scale: { y: { domain: [-110, -30] } },
-      children: [
-        {
-          type: 'point',
-          data: [{ freq: 100, db: -30 }],
-          encode: {
-            x: 'freq',
-            y: 'db',
-            shape: { type: 'constant', value: 'point' },
-          },
-          style: {
-            fill: palette.colorPrimary,
-            stroke: palette.colorPrimary,
-          },
-        },
-      ],
-    });
+    expect(screen.getByText('声音分析 · W01/b.webm')).toBeInTheDocument();
   });
 });

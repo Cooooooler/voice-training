@@ -183,9 +183,7 @@ confirmDialog({
 | `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state` |
 | `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变；颜色取 `HEAT` 与 `TOKENS` |
 | `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 progressbar 节点） |
-| `SpectrogramView.tsx` | 波形/声谱图容器为 `<figure aria-label>`；wavesurfer 生命周期与 props 不变；颜色取 `tokens` |
-| `HarmonicsReport.tsx` | 拆为 `harmonics/spec.ts`、`HarmonicsChart`、`HarmonicDetailCards`、`HarmonicsQuadrant`；原导出（`buildHarmonicsSpec`、`formatSignedDb`、类型与组件）重导出；象限图 `<title>/<desc>/aria-describedby` |
-| `AudioAnalysisDrawer.tsx` | 拆为 `analysis/spectrum.ts`（`buildSpectrumSpec`）、`SpectrumChart`、`AnalysisReport`；用 shadcn `Sheet`（side=right，Title 必填）；`Metric`/`Section` 接入；加载态 `role=status` + `aria-live=polite` |
+| `AudioAnalysisDrawer.tsx` | shadcn `Sheet`（side=right，Title 必填）内渲染 `AnalysisReport`；`AnalysisReport` 用 shadcn `Tabs` 四个页签（音高/谐波/音量/声谱图）复用 `pages/realtime/` 的 `PitchPanel`/`HarmonicsPanel`/`VolumePanel`/`SpectrogramPanel`；`analysis/offline-history.ts` 做离线逐帧降采样；不再使用 wavesurfer.js，`sourceUrl` 已移除；加载态 `role=status` + `aria-live=polite`。旧 `SpectrogramView.tsx`、`HarmonicsReport.tsx`、`analysis/spectrum.ts`、`analysis/SpectrumChart.tsx`、`components/harmonics/*` 已移除 |
 | `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；Tabs 用 shadcn `Tabs` + `SwapTransition` |
 | `pages/TodayPage.tsx` | 局部组件与 `findNextAfter`/`daySubTitle` 在 `pages/today/`；`LoadingView` 接入 `LoadingState` |
 | `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`（shadcn `Table` + 客户端分页）、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |

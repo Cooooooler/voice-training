@@ -184,7 +184,6 @@ export default function RecordPage(): ReactNode {
         <AudioAnalysisDrawer
           open={analyzing !== null}
           rel={analyzing?.rel ?? null}
-          sourceUrl={analyzing ? (sources[analyzing.rel] ?? null) : null}
           onClose={() => setAnalyzing(null)}
         />
       </SpringStagger>

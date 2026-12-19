@@ -1,103 +1,182 @@
-import { HarmonicsReport } from '@/components/HarmonicsReport';
-import { SpectrogramView } from '@/components/SpectrogramView';
-import { SpectrumChart } from '@/components/analysis/SpectrumChart';
-import { Metric } from '@/components/ui/Metric';
-import { Section } from '@/components/ui/Section';
+import {
+  buildOfflineHistory,
+  durationLabel,
+  voicedShareLabel,
+} from '@/components/analysis/offline-history';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  PITCH_CHART_MAX_HZ,
+  PITCH_CHART_MIN_HZ,
+  SPECTROGRAM_MAX_HZ,
+  SPECTROGRAM_MIN_HZ,
+  VOLUME_CHART_MAX_DB,
+  VOLUME_CHART_MIN_DB,
+  VOLUME_DISPLAY_OFFSET_DB,
+} from '@/lib/realtime-analysis';
+import { HarmonicsPanel } from '@/pages/realtime/HarmonicsPanel';
+import { PitchPanel } from '@/pages/realtime/PitchPanel';
+import { SpectrogramPanel } from '@/pages/realtime/SpectrogramPanel';
+import { VolumePanel } from '@/pages/realtime/VolumePanel';
 import type { VoiceAnalysisResult } from '@vt/core';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 export interface AnalysisReportProps {
   readonly result: VoiceAnalysisResult;
-  readonly sourceUrl: string | null;
 }
+
+const PITCH_EMPTY_NOTE =
+  '没有检测到稳定浊音（需要持续发声的片段），音高面板暂无轨迹。';
+const PITCH_EMPTY_DESCRIPTION = '整段录音没有检测到稳定浊音。';
+const HARMONICS_EMPTY_NOTE = '没有检测到稳定浊音，无法估计 H1–H5 谐波结构。';
+const HARMONICS_NOTE =
+  '整段录音的 H1–H5 各阶电平、H1-H2、H1-H5、频谱倾斜与低频/高频平衡均取浊音帧中位数；象限与摘要为启发式参考，仅供训练对比，不构成医学诊断。';
+const VOLUME_EMPTY_DESCRIPTION = '整段录音没有可用电平。';
 
 export function AnalysisReport({
   result,
-  sourceUrl,
 }: Readonly<AnalysisReportProps>): ReactNode {
-  const { pitch, volume, spectralShape, spectrum } = result;
-  const pitchHint = pitch
-    ? 'P10 ' +
+  const history = useMemo(() => buildOfflineHistory(result), [result]);
+  const { pitch, harmonics, volume } = result;
+  const duration = durationLabel(result.durationSec);
+  const voicedShare = voicedShareLabel(
+    result.frameCount,
+    result.voicedFrameCount,
+  );
+  const hasPitch = pitch !== null && pitch.count > 0;
+
+  const pitchDescription = pitch
+    ? '整段录音的音高中位数 ' +
+      Math.round(pitch.median) +
+      ' Hz，P10 ' +
       Math.round(pitch.p10) +
-      ' Hz · P90 ' +
+      ' Hz，P90 ' +
       Math.round(pitch.p90) +
-      ' Hz · ' +
+      ' Hz，共 ' +
       pitch.count +
-      ' 帧'
-    : '未检测到稳定浊音';
-  const volumeHint = volume
-    ? 'P10 ' +
+      ' 个浊音帧。'
+    : PITCH_EMPTY_DESCRIPTION;
+  const pitchCaption =
+    '整段录音约 ' +
+    duration +
+    '的音高轨迹；色带为 ' +
+    PITCH_CHART_MIN_HZ +
+    '–' +
+    PITCH_CHART_MAX_HZ +
+    ' Hz 的常见音区参考，停顿处自动断开。';
+
+  const volumeDescription = volume
+    ? '整段录音的 RMS 音量中位数 ' +
+      volume.rmsDbMedian.toFixed(1) +
+      ' dBFS，P10 ' +
       volume.rmsDbP10.toFixed(1) +
-      ' · P90 ' +
+      ' dBFS，P90 ' +
       volume.rmsDbP90.toFixed(1) +
-      ' · 峰值 ' +
+      ' dBFS；峰值 ' +
       volume.peakDb.toFixed(1) +
-      ' dBFS'
-    : '没有可用电平';
+      ' dBFS。'
+    : VOLUME_EMPTY_DESCRIPTION;
+  const volumeCaption =
+    '整段录音约 ' +
+    duration +
+    '的 RMS 音量轨迹；纵轴为 ' +
+    VOLUME_CHART_MIN_DB +
+    '–' +
+    VOLUME_CHART_MAX_DB +
+    ' dB 的相对刻度（RMS dBFS + ' +
+    VOLUME_DISPLAY_OFFSET_DB +
+    '，非校准声压级）；数值越接近 0 dBFS 越响，请保持舒适音量。';
+
+  const spectrogramDescription =
+    '整段录音约 ' +
+    duration +
+    '的声谱图：纵轴为 ' +
+    SPECTROGRAM_MIN_HZ +
+    '–' +
+    SPECTROGRAM_MAX_HZ +
+    ' Hz 的 ERB 感知频率刻度，颜色由深可可到浅玫瑰表示能量由低到高；浅粉折线与圆点标记基频轨迹。';
+  const spectrogramCaption =
+    '整段录音约 ' +
+    duration +
+    '的声谱图与基频轨迹；逐帧数据按时间桶降采样为 ' +
+    history.spectrogram.length +
+    ' 行（每行 72 列，' +
+    SPECTROGRAM_MIN_HZ +
+    '–' +
+    SPECTROGRAM_MAX_HZ +
+    ' Hz，ERB 感知频率刻度）。';
+
   return (
-    <div className="flex flex-col gap-5">
-      <Section.Root>
-        <Section.Title level={5}>谐波</Section.Title>
-        <Section.Content>
-          <HarmonicsReport summary={result.harmonics} />
-        </Section.Content>
-      </Section.Root>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
+        <span>
+          时长 <span className="vt-num text-foreground">{duration}</span>
+        </span>
+        <span>
+          浊音帧占比{' '}
+          <span className="vt-num text-foreground">{voicedShare}</span>
+        </span>
+        <span className="vt-num">
+          {result.voicedFrameCount} / {result.frameCount} 帧
+        </span>
+      </div>
 
-      <Section.Root>
-        <Section.Title level={5}>音高 · 音量 · 频谱</Section.Title>
-        <Section.Content>
-          <div className="grid grid-cols-2 gap-3">
-            <Metric.Root>
-              <Metric.Label>音高中位数</Metric.Label>
-              <Metric.Value>
-                {pitch ? Math.round(pitch.median) + ' Hz' : '—'}
-              </Metric.Value>
-              <Metric.Hint>{pitchHint}</Metric.Hint>
-            </Metric.Root>
-            <Metric.Root>
-              <Metric.Label>音量（RMS 中位）</Metric.Label>
-              <Metric.Value>
-                {volume ? volume.rmsDbMedian.toFixed(1) + ' dBFS' : '—'}
-              </Metric.Value>
-              <Metric.Hint>{volumeHint}</Metric.Hint>
-            </Metric.Root>
-            <Metric.Root>
-              <Metric.Label>谱质心</Metric.Label>
-              <Metric.Value>
-                {spectralShape.centroidHz === null
-                  ? '—'
-                  : Math.round(spectralShape.centroidHz) + ' Hz'}
-              </Metric.Value>
-              <Metric.Hint>浊音帧谱能量的重心</Metric.Hint>
-            </Metric.Root>
-            <Metric.Root>
-              <Metric.Label>谱滚降 / 平坦度</Metric.Label>
-              <Metric.Value>
-                {spectralShape.rolloffHz === null
-                  ? '—'
-                  : Math.round(spectralShape.rolloffHz) + ' Hz'}
-              </Metric.Value>
-              <Metric.Hint>
-                {spectralShape.flatness === null
-                  ? '—'
-                  : '平坦度 ' + spectralShape.flatness.toFixed(4)}
-              </Metric.Hint>
-            </Metric.Root>
-          </div>
-          <SpectrumChart series={spectrum} />
-        </Section.Content>
-      </Section.Root>
+      <Tabs defaultValue="pitch">
+        <TabsList>
+          <TabsTrigger value="pitch">音高</TabsTrigger>
+          <TabsTrigger value="harmonics">谐波</TabsTrigger>
+          <TabsTrigger value="volume">音量</TabsTrigger>
+          <TabsTrigger value="spectrogram">声谱图</TabsTrigger>
+        </TabsList>
 
-      <Section.Root>
-        <Section.Title level={5}>声谱图</Section.Title>
-        <Section.Content>
-          <SpectrogramView url={sourceUrl} />
-        </Section.Content>
-      </Section.Root>
+        <TabsContent value="pitch" className="[animation:none]">
+          {hasPitch ? null : (
+            <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+              {PITCH_EMPTY_NOTE}
+            </p>
+          )}
+          <PitchPanel
+            hz={pitch?.median ?? null}
+            pitchHistory={history.pitch}
+            hzLabel="音高中位数"
+            description={pitchDescription}
+            caption={pitchCaption}
+          />
+        </TabsContent>
 
-      <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
-        谐波与象限为启发式参考指标，仅供训练对比，不构成医学诊断。分析由
-        essentia.js 在本机完成。
+        <TabsContent value="harmonics" className="[animation:none]">
+          {harmonics === null ? (
+            <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+              {HARMONICS_EMPTY_NOTE}
+            </p>
+          ) : null}
+          <HarmonicsPanel summary={harmonics} note={HARMONICS_NOTE} />
+        </TabsContent>
+
+        <TabsContent value="volume" className="[animation:none]">
+          <VolumePanel
+            rmsDb={volume?.rmsDbMedian ?? null}
+            peakDb={volume?.peakDb ?? null}
+            volumeHistory={history.rms}
+            rmsHint="整段录音的 RMS 中位数"
+            peakHint="整段录音的峰值"
+            description={volumeDescription}
+            caption={volumeCaption}
+          />
+        </TabsContent>
+
+        <TabsContent value="spectrogram" className="[animation:none]">
+          <SpectrogramPanel
+            history={history.spectrogram}
+            pitchHistory={history.spectrogramPitch}
+            description={spectrogramDescription}
+            caption={spectrogramCaption}
+          />
+        </TabsContent>
+      </Tabs>
+
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+        以上均为启发式参考指标，仅供训练对比，不构成医学诊断。分析由 essentia.js
+        在本机完成，不上传任何音频。
       </p>
     </div>
   );

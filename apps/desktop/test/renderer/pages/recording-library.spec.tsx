@@ -29,13 +29,11 @@ vi.mock('@/components/AudioAnalysisDrawer', () => ({
   AudioAnalysisDrawer: (props: {
     open: boolean;
     rel: string | null;
-    sourceUrl: string | null;
     onClose: () => void;
   }) =>
     props.open ? (
       <div data-testid="analysis-drawer">
         <span>{props.rel}</span>
-        <span>{props.sourceUrl}</span>
         <button onClick={props.onClose}>关闭分析</button>
       </div>
     ) : null,
@@ -439,7 +437,7 @@ describe('RecordPage', () => {
     await user.click(screen.getByRole('button', { name: /分析/ }));
     const drawer = await screen.findByTestId('analysis-drawer');
     expect(within(drawer).getByText('W01/a.webm')).toBeInTheDocument();
-    expect(within(drawer).getByText('blob:audio/webm:1')).toBeInTheDocument();
+    expect(within(drawer).queryByText(/blob:/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '关闭分析' }));
     expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();
   });

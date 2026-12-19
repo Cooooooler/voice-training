@@ -1,6 +1,6 @@
 # voice-training
 
-跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19（React Compiler）+ Vite 8 + shadcn/ui（Radix）+ Tailwind 4 + TanStack Router/Store；图表用 AntV G2（rough.js 手绘渲染）、wavesurfer.js 与自绘 SVG；控件与外壳的手绘笔触走 drawably 纯路径函数；动效用 View Transition API 与 @react-spring/web，音频分析用本地 essentia.js。pnpm + Turborepo monorepo。
+跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19（React Compiler）+ Vite 8 + shadcn/ui（Radix）+ Tailwind 4 + TanStack Router/Store；图表用 AntV G2（rough.js 手绘渲染）与自绘 Canvas/SVG 声谱；控件与外壳的手绘笔触走 drawably 纯路径函数；动效用 View Transition API 与 @react-spring/web，音频分析用本地 essentia.js。pnpm + Turborepo monorepo。
 
 本文件面向在本仓工作的 coding agent。加载顺序：`~/.dsh/AGENTS.md`（机器级：环境基线、常驻服务、路径、指令加载顺序、机器级硬规则）→ 本文件（仓库事实与约定）。**本文件每轮都会被注入，受字节预算约束**（注入机制见 `~/.dsh/AGENTS.md` 的「指令文件加载顺序」）。新增内容前先问「必须每轮可见吗」：不是就写进 `docs/`（设计契约 `docs/design-system.md`、组件层 `docs/components.md`、测试口径 `docs/testing.md`），正文只留一行指针与触发条件。同一件事只在一处写，跨节用「见 §x」；机器级坑只在全局文件里，不在此重复。
 
@@ -70,7 +70,7 @@ src/renderer/src/workers/     essentia.js 分析 worker（ESM，静态同源加�
 src/renderer/src/theme/       主题唯一入口（ThemeProvider/useTheme、tokens 与色板、buildG2Theme）
 ```
 
-图表挂载点：`components/charts/`（`G2Chart`、`LiveG2Chart`、`RadarScores`）；波形/声谱：`SpectrogramView.tsx`（wavesurfer.js + Spectrogram 插件）；分析报告：`components/analysis/`、`components/harmonics/`
+图表挂载点：`components/charts/`（`G2Chart`、`LiveG2Chart`、`RadarScores`）；波形/声谱：`pages/realtime/SpectrogramPanel.tsx`（自绘 Canvas/SVG）；分析报告：`components/analysis/`（`AnalysisReport` 复用 `pages/realtime/` 面板，`offline-history.ts` 离线降采样）
 
 ## 4 约定
 
@@ -131,7 +131,7 @@ src/renderer/src/theme/       主题唯一入口（ThemeProvider/useTheme、toke
 - **Electron 启动**：环境里有 `ELECTRON_RUN_AS_NODE=1` 时先 `unset ELECTRON_RUN_AS_NODE`（PowerShell：`Remove-Item Env:ELECTRON_RUN_AS_NODE`），否则报 `Cannot read properties of undefined (reading 'whenReady')`。
 - **core 先构建**：`@vt/desktop` 运行时从 `@vt/core` 的 `dist/` 导入；启动/构建 desktop 前需要 core 产物（turbo 的 `^build` 会自动做）。Vitest 通过别名直连 core 源码，本地跑 desktop 测试不需要先构建 core；typecheck 也读源码。
 - **electron-vite 配置（三份构建）**：`apps/desktop/electron.vite.config.ts` 一次配置 main/preload/renderer；renderer 的插件顺序是 tanstackRouter（必须在 react 前，生成 `routeTree.gen.ts`）→ react → `@rolldown/plugin-babel` 的 `reactCompilerPreset` → tailwindcss（v4 官方 Vite 插件）→ `cspPlugin` → `essentiaRuntimePlugin`。CSP 由 `cspPlugin` 注入 `index.html` 的 `<meta>`（打包后走 `file://`，响应头拦不到）：生产 `script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'`，dev 额外放行 inline/ws；`worker.format = 'es'`、`resolve.tsconfigPaths = true`。
-- **实时音频分析（essentia.js）**：音高/音量/谐波/频谱/声谱由渲染端 worker 里的本地 essentia.js 计算（`src/renderer/src/workers/`、`lib/`）；其 Emscripten 产物不能打包进 worker，由 `essentiaRuntimePlugin` 按同源静态文件提供（dev 中间件 / build 拷到 `out/renderer/essentia/`），CSP 需保留 `unsafe-eval` + `wasm-unsafe-eval`。波形与声谱展示用 `wavesurfer.js` + Spectrogram 插件（`SpectrogramView.tsx`）。
+- **实时音频分析（essentia.js）**：音高/音量/谐波/频谱/声谱由渲染端 worker 里的本地 essentia.js 计算（`src/renderer/src/workers/`、`lib/`）；其 Emscripten 产物不能打包进 worker，由 `essentiaRuntimePlugin` 按同源静态文件提供（dev 中间件 / build 拷到 `out/renderer/essentia/`），CSP 需保留 `unsafe-eval` + `wasm-unsafe-eval`。波形与声谱展示用自绘 canvas/SVG（`pages/realtime/SpectrogramPanel.tsx`），分析抽屉用 `AnalysisReport` 复用实时页面板，不再依赖 wavesurfer.js。
 - **图表与动效**：静态/实时图表走 AntV G2（`G2Chart`/`LiveG2Chart`，主题由 `@/theme` 的 `buildG2Theme` 生成；G2 spec 与 SVG 内联样式从 `useTheme().tokens` / `*_PALETTE` 取色，不要另写色值）；动效有两套——页面级用 React `ViewTransition` 原语（`Motion.tsx`）与 `router.tsx` 的 `defaultViewTransition`（路由切换打 `route` 类型，CSS 在 `styles.css`），弹簧动效用 `@react-spring/web`（`SpringMotion.tsx`）。`prefers-reduced-motion` 降级在 `styles.css` 全局处理，不要绕过。 页面内块级入场用 `SpringStagger`（今日练习列表 `DayExercises` 每张 `ExerciseCard` 一项、错峰 32ms 上移淡入，切换日期重播；`ExerciseCard` 勾选回弹用 `SpringPop`）；新增列表沿用同一原语，不要自写定时器或逐项 `animation-delay`。
 - **锁文件/环境**：CI 用 `pnpm install --frozen-lockfile`；Node/pnpm 版本唯一源是根 `package.json` 的 `engines.node` 与 `packageManager`（不再维护 `.nvmrc`）。共享依赖升级要看 React Compiler bailout 与 electron-vite 三份构建。
 - **生成物**：`apps/desktop/src/renderer/src/routeTree.gen.ts` 由 `@tanstack/router-plugin` 生成，已提交（CI typecheck 在 build 前需要它），但被 ESLint/Prettier/Sonar 忽略，禁止手改。`dist/`、`out/`、`release/`、`coverage/`、`.turbo/`、`.tanstack/`、`*.tsbuildinfo` 不入库。
