@@ -96,13 +96,15 @@ export function useRecordingPlayer(
       patch({ playing: false });
       toast.error('无法试听：' + errorMessage(err));
     };
+    let result: unknown;
     try {
-      const result = audio.play() as unknown;
-      if (result && typeof (result as Promise<void>).then === 'function') {
-        (result as Promise<void>).catch(fail);
-      }
+      result = audio.play();
     } catch (err) {
       fail(err);
+      return;
+    }
+    if (result && typeof (result as Promise<void>).then === 'function') {
+      (result as Promise<void>).catch(fail);
     }
   });
 
