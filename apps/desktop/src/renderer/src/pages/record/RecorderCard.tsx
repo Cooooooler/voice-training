@@ -9,11 +9,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import type { PitchStats } from '@/hooks/usePitchMeter';
+import { PITCH_TICKS, meterPct, mmss } from '@/pages/record/helpers';
 import { HEAT, useTheme } from '@/theme';
 import { Mic } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { PitchStats } from '../../hooks/usePitchMeter';
-import { PITCH_TICKS, meterPct, mmss } from './helpers';
 
 const KIND_OPTIONS = [
   { value: '基线', label: '基线 / 复评' },
@@ -65,7 +65,9 @@ export function RecorderCard({
   return (
     <Card className="gap-4 py-5">
       <CardHeader>
-        <CardTitle className="vt-display text-[16px]">录音与实时音高</CardTitle>
+        <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+          录音与实时音高
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-3">
@@ -98,7 +100,7 @@ export function RecorderCard({
                 开始录音
               </Button>
             )}
-            <span className="vt-record-timer vt-num text-[14px] text-foreground">
+            <span className="vt-record-timer vt-num text-[calc(14px*var(--vt-font-scale,1))] text-foreground">
               {mmss(elapsedMs)}
               {justSaved ? ' (已保存)' : ''}
             </span>
@@ -106,10 +108,10 @@ export function RecorderCard({
 
           <div>
             <div className="mb-[6px] flex items-baseline justify-between">
-              <span className="text-[12px] text-muted-foreground">
+              <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                 实时音高
               </span>
-              <span className="vt-num text-[18px] font-semibold text-foreground">
+              <span className="vt-num text-[calc(18px*var(--vt-font-scale,1))] font-semibold text-foreground">
                 {reading}
               </span>
             </div>
@@ -127,7 +129,7 @@ export function RecorderCard({
               {PITCH_TICKS.map((t) => (
                 <span
                   key={t}
-                  className="vt-num absolute text-[11px] text-muted-foreground"
+                  className="vt-num absolute text-[calc(11px*var(--vt-font-scale,1))] text-muted-foreground"
                   style={{
                     left: meterPct(t) + '%',
                     transform: 'translateX(-50%)',
@@ -138,7 +140,7 @@ export function RecorderCard({
               ))}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="vt-num text-[12px] text-muted-foreground">
+              <span className="vt-num text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                 {statsText}
               </span>
               <Button
@@ -152,7 +154,7 @@ export function RecorderCard({
             </div>
           </div>
 
-          <p className="m-0 text-[12px] text-muted-foreground">
+          <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
             麦克风只在本地使用，音频文件直接写到 recordings/
             目录，不上传任何服务器。
           </p>

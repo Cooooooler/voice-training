@@ -41,7 +41,7 @@
 - 颜色、字号、圆角、阴影来自 `styles.css` 的 shadcn CSS 变量（`background/card/foreground/muted/primary/border/ring/destructive` 等）与 `@/theme` 的 `catColor` / `HEAT` / `*_PALETTE` / `TOKENS`。
 - 两张色卡（浅色 `F4EFE6 / FBF8F2 / 221F1A / A4442A`，深色 `1C1916 / 232019 / EDE6DA / D9784F`）是主题起点，完整表见 `docs/design-system.md` §1。`COLOR_CARD` 保留原色，`PAGE_VARS` / `UI_VARS` 负责外壳变量映射；组件里不写十六进制。
 - 主按钮与选中态使用 `bg-primary text-primary-foreground`；页面底色、导航、表面、描边、图表与热力图都从同一色板派生。
-- 读数统一加 `vt-num`（tabular-nums + 紧字距）；标题统一加 `vt-display`（字重 600 落到 500 + 紧字距 + 平衡换行）。全站字体是 Maple Mono CN，不要在组件里另写字体栈——需要新字重先改 `styles.css` 的 `@import` 与 `theme/tokens.ts`。
+- 读数统一加 `vt-num`（tabular-nums + 紧字距，固定 Maple Mono CN）；标题统一加 `vt-display`（跟随设置页的标题字体，手写体 400 / Maple 500，平衡换行）；正文跟随设置页的 `--vt-font-body`。不要在组件里另写字体栈——字体选项集中在 `theme/fonts.ts` 与 `styles.css` 的 `@import`，设置入口在设置页「外观」的两个下拉选择。
 - Tailwind 只用于布局与语义色类；不写 `text-xs/sm`、调色板类或业务十六进制；条件类名走 `cn`。
 
 ### 3.4 无障碍基线
@@ -61,7 +61,7 @@
 
 ### 3.6 反馈（toast / confirm）
 
-- 轻提示统一走 sonner：`import { toast } from 'sonner'` → `toast.success/error/info/warning`。`<Toaster />` 挂在应用根与测试 `renderPage` 中。
+- 轻提示统一走手绘 toast：`import { toast } from '@/components/ui/toast'` → `toast.success/error/info/warning(message)`（内部仍是 sonner `custom()` + `ToastCard`，`ToastCard` 用 `vt-sketch-host vt-sketch-tooltip` + `SketchLayer wash`，按 success/info/warning/error 取 `ink-accent` / `ink-border` / `ink-accent` / `ink-danger`）。`<Toaster />` 挂在应用根与测试 `renderPage` 中。不要再从 `sonner` 直接 import `toast`。
 - 破坏性确认统一走 `confirmDialog(options)`（`@/components/ui/confirm`）；宿主 `<ConfirmHost />` 挂在应用根与测试 `renderPage` 中。回调内 `async` 逻辑由调用方自行处理错误提示。
 
 ### 3.7 手绘层（SketchLayer）
@@ -73,10 +73,11 @@
   - `button` / `badge`：`asChild` 不铺层；`Button` 的 `link` 变体不铺层。button 走 `vt-sketch-solid` / `vt-sketch-hover`，badge 为胶囊 `radius={999}` + `wash`。
   - `input` / `textarea`：外层 `span.vt-sketch-host.vt-sketch-field-host.vt-sketch-ink-input`，内层控件带 `.vt-sketch-field` 去掉原生描边、背景与焦点环；调用方宽度类经 `splitWidthClass` 挪到宿主，内层保持 `w-full`。
   - `select`：`SelectTrigger`、`SelectContent`、`SelectItem`（手绘对勾 `sketchCheckPath()` + `.vt-sketch-check`）；`checkbox` 指示器同样内联手绘对勾。
-  - `table`：`TableHead` 叠底部手绘线、`TableFooter` 叠顶部手绘线；`TableRow` 只用 `.vt-sketch-row` 去规整底边，不铺整行手绘层。
+  - `table`：`TableHead` 与 `TableCell` 各叠底部手绘线（`shape="line"`，`at={1}`，`inset={4}`）、`TableFooter` 叠顶部手绘线；`TableRow` 只用 `.vt-sketch-row` 去规整底边，不铺整行手绘层。
   - `calendar`：仅在根作用域挂 `vt-sketch-ink-border` 提供墨色变量，不渲染 `SketchLayer`，下拉根（`dropdown_root`）未改。
-  - `tooltip`：经评估保持实底与箭头，不铺层。
-  - 其余（card、tabs、toggle、toggle-group、progress、separator、slider、pagination、dialog、sheet、popover、dropdown-menu、alert）：根元素为宿主并渲染 `SketchLayer`，形态按控件取 `shape` / `radius` / `inset`；dialog / sheet / popover / dropdown-menu / select-content 用 `vt-sketch-ink-soft`；slider 滑块用 `shape="ellipse"` + `vt-sketch-ink-accent`。
+  - `tooltip`：`TooltipContent` 加 `vt-sketch-host vt-sketch-ink-border vt-sketch-tooltip`，内层 `SketchLayer shape="rect" radius={8} wash` 铺纸面底 + 墨色手绘描边（`.vt-sketch-tooltip` 规则），箭头保留。
+  - `progress`：轨道铺 `SketchLayer shape="rect"`；填充指示条是 `vt-sketch-fill-bar`，内层再叠一层 `SketchLayer`（`wash`），颜色由 `indicatorStyle` 的 `background` 转成 `--vt-sketch-fill`，宽度仍由 `translateX` 控制。
+  - 其余（card、tabs、toggle、toggle-group、separator、slider、pagination、dialog、sheet、popover、dropdown-menu、alert）：根元素为宿主并渲染 `SketchLayer`，形态按控件取 `shape` / `radius` / `inset`；dialog / sheet / popover / dropdown-menu / select-content 用 `vt-sketch-ink-soft`；slider 滑块用 `shape="ellipse"` + `vt-sketch-ink-accent`。
 - **业务层直接使用**：优先通过 shadcn 原语；版面级装饰线（顶栏/标题栏/页头/分组分隔）可在业务组件直接 `import` `SketchLayer`，配 `.vt-sketch-host` + 语义墨色类（`vt-sketch-ink-border` / `-input` / `-muted` / `-accent` / `-danger` / `-soft`；弹层与对话框用浅一档的 `-soft`），仍不得在业务组件写色值。现有位置：`AppShell`（侧栏导航项 `vt-sketch-host vt-sketch-hover vt-sketch-ink-border` + `interactive` 层、顶栏底线）、`WindowTitleBar`（品牌标记 `vt-sketch-solid vt-sketch-fill-primary` 与标题栏底线）、`PageHeader`（标题下强调线 `vt-sketch-ink-accent`）、`ExerciseCard`（状态描边，计时态 `vt-sketch-ink-accent`）、`AudioAnalysisDrawer`（`SheetHeader` 手绘底线）、`AssessPage`（`Collapsible` 外框与内容顶部分隔线）、`ProgressPage`（每周说明左侧竖线 `vertical`）、`SettingsPage`（训练日 `ToggleGroup` 外框与主题色卡外框）。
 - **使用面限制**：图表走 rough.js 插件、实时读数走 `Meter`、表格行不整行铺层，见 `docs/design-system.md` §7.5。
 
@@ -182,9 +183,7 @@ confirmDialog({
 | `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state` |
 | `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变；颜色取 `HEAT` 与 `TOKENS` |
 | `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 progressbar 节点） |
-| `SpectrogramView.tsx` | 波形/声谱图容器为 `<figure aria-label>`；wavesurfer 生命周期与 props 不变；颜色取 `tokens` |
-| `HarmonicsReport.tsx` | 拆为 `harmonics/spec.ts`、`HarmonicsChart`、`HarmonicDetailCards`、`HarmonicsQuadrant`；原导出（`buildHarmonicsSpec`、`formatSignedDb`、类型与组件）重导出；象限图 `<title>/<desc>/aria-describedby` |
-| `AudioAnalysisDrawer.tsx` | 拆为 `analysis/spectrum.ts`（`buildSpectrumSpec`）、`SpectrumChart`、`AnalysisReport`；用 shadcn `Sheet`（side=right，Title 必填）；`Metric`/`Section` 接入；加载态 `role=status` + `aria-live=polite` |
+| `AudioAnalysisDrawer.tsx` | shadcn `Sheet`（side=right，Title 必填）内渲染 `AnalysisReport`；`AnalysisReport` 用 shadcn `Tabs` 四个页签（音高/谐波/音量/声谱图）复用 `pages/realtime/` 的 `PitchPanel`/`HarmonicsPanel`/`VolumePanel`/`SpectrogramPanel`；`analysis/offline-history.ts` 做离线逐帧降采样；不再使用 wavesurfer.js，`sourceUrl` 已移除；加载态 `role=status` + `aria-live=polite`。旧 `SpectrogramView.tsx`、`HarmonicsReport.tsx`、`analysis/spectrum.ts`、`analysis/SpectrumChart.tsx`、`components/harmonics/*` 已移除 |
 | `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；Tabs 用 shadcn `Tabs` + `SwapTransition` |
 | `pages/TodayPage.tsx` | 局部组件与 `findNextAfter`/`daySubTitle` 在 `pages/today/`；`LoadingView` 接入 `LoadingState` |
 | `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`（shadcn `Table` + 客户端分页）、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |

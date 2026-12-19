@@ -1,6 +1,6 @@
+import { SketchLayer } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import * as React from 'react';
-import { SketchLayer } from './sketch';
 
 function Card({ className, children, ...props }: React.ComponentProps<'div'>) {
   return (

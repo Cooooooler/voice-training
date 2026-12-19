@@ -1,6 +1,9 @@
+import {
+  createRoughRenderer,
+  enableRoughStyles,
+} from '@/components/charts/rough';
 import { Chart, type G2Spec } from '@antv/g2';
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
-import { createRoughRenderer, enableRoughStyles } from './rough';
 
 export type G2ChartProps = Omit<ComponentProps<'figure'>, 'children'> & {
   /** 纯函数生成的 G2 v5 spec；引用变化会重建图表，调用方用 useMemo 稳定它 */
@@ -46,6 +49,9 @@ export function G2Chart({
       if (disposed || width < 1 || chartHeight < 1) return;
       void chart
         .changeSize(Math.round(width), Math.round(chartHeight))
+        .then(() => {
+          if (!disposed) enableRoughStyles(chart);
+        })
         .catch(() => undefined);
     };
     const observer = new ResizeObserver((entries) => {

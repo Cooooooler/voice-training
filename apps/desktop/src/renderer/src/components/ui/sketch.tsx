@@ -1,5 +1,6 @@
 import { cn } from '@/lib/cn';
 import {
+  mulberry32,
   roughCheckmark,
   roughEllipse,
   roughLine,
@@ -29,6 +30,132 @@ function hashSeed(input: string): number {
 }
 
 /** 对勾路径：复选标记直接内联在按钮里，随 currentColor 走主题 */
+
+/** 图表内嵌 SVG 的手绘路径参数（固定 seed，避免实时更新时逐帧抖动） */
+export interface SketchPathOptions {
+  readonly seed?: number;
+  readonly roughness?: number;
+}
+
+export interface SketchPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+const CHART_SKETCH_SEED = 20260105;
+const CHART_SKETCH_ROUGHNESS = 1.4;
+
+function chartPen(options: SketchPathOptions): {
+  seed: number;
+  roughness: number;
+} {
+  return {
+    seed: options.seed ?? CHART_SKETCH_SEED,
+    roughness: options.roughness ?? CHART_SKETCH_ROUGHNESS,
+  };
+}
+
+/** 图表内嵌 SVG 用：圆角矩形手绘路径（闭合，可直接作 <path d> 填色/描边） */
+export function sketchRectPath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius = 10,
+  options: SketchPathOptions = {},
+): string {
+  if (width <= 0 || height <= 0) return '';
+  return roughRoundedRect(x, y, width, height, radius, chartPen(options));
+}
+
+/** 图表内嵌 SVG 用：直线手绘路径 */
+export function sketchLinePath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  options: SketchPathOptions = {},
+): string {
+  return roughLine(x1, y1, x2, y2, chartPen(options));
+}
+
+/** 图表内嵌 SVG 用：椭圆手绘路径 */
+export function sketchEllipsePath(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  options: SketchPathOptions = {},
+): string {
+  return roughEllipse(
+    cx,
+    cy,
+    Math.max(1, rx),
+    Math.max(1, ry),
+    chartPen(options),
+  );
+}
+
+/** 图表内嵌 SVG 用：排线填充手绘路径（用 stroke 上色，不要 fill） */
+export function sketchScribblePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  options: SketchPathOptions = {},
+): string {
+  if (width <= 0 || height <= 0) return '';
+  return scribbleFill(x, y, width, height, chartPen(options));
+}
+
+function smoothCurve(points: readonly SketchPoint[]): string {
+  if (points.length < 2) return '';
+  const first = points[0];
+  const last = points.at(-1);
+  if (!last) return '';
+  let d = 'M ' + first.x.toFixed(1) + ' ' + first.y.toFixed(1);
+  for (let i = 1; i < points.length - 1; i++) {
+    const current = points[i];
+    const next = points[i + 1];
+    const midX = (current.x + next.x) / 2;
+    const midY = (current.y + next.y) / 2;
+    d +=
+      ' Q ' +
+      current.x.toFixed(1) +
+      ' ' +
+      current.y.toFixed(1) +
+      ' ' +
+      midX.toFixed(1) +
+      ' ' +
+      midY.toFixed(1);
+  }
+  return d + ' L ' + last.x.toFixed(1) + ' ' + last.y.toFixed(1);
+}
+
+function jitterPoints(
+  points: readonly SketchPoint[],
+  rand: () => number,
+  amplitude: number,
+): SketchPoint[] {
+  return points.map((point) => ({
+    x: point.x + (rand() * 2 - 1) * amplitude,
+    y: point.y + (rand() * 2 - 1) * amplitude,
+  }));
+}
+
+/** 图表内嵌 SVG 用：手绘平滑曲线（两遍轻微抖动描边，路径点数固定） */
+export function sketchCurvePath(
+  points: readonly SketchPoint[],
+  options: SketchPathOptions = {},
+): string {
+  if (points.length < 2) return '';
+  const { seed, roughness } = chartPen(options);
+  const rand = mulberry32(seed);
+  const stroke = (): string =>
+    smoothCurve(jitterPoints(points, rand, roughness));
+  return stroke() + stroke();
+}
+
 export function sketchCheckPath(
   width: number,
   height: number,

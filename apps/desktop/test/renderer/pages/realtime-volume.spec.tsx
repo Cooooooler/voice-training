@@ -15,7 +15,7 @@ import type { G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const HISTORY = [-55, -40, null, -33, -20, -16];
 const TICKS = [
@@ -69,6 +69,7 @@ interface VolumeView {
   paddingBottom?: number;
   legend?: unknown;
   tooltip?: unknown;
+  interaction?: { tooltip?: unknown };
   axis?: {
     x?: unknown;
     y?: {
@@ -113,6 +114,31 @@ function DarkToggle(): ReactNode {
   );
 }
 
+const VOLUME_HOST_RECT = {
+  left: 0,
+  top: 0,
+  right: 960,
+  bottom: 420,
+  width: 960,
+  height: 420,
+  toJSON: () => ({}),
+} as DOMRect;
+
+function mockVolumeHost(): HTMLElement {
+  const chart = screen.getByRole('img', { name: '实时音量曲线' });
+  const host = chart.parentElement;
+  if (host === null) throw new Error('missing chart host');
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(VOLUME_HOST_RECT);
+  return host;
+}
+
+function hoverVolumeAt(host: HTMLElement, index: number): void {
+  fireEvent.pointerMove(host, {
+    clientX: 78 + (index / 142) * (960 - 78 - 8),
+    clientY: 200,
+  });
+}
+
 describe('buildVolumeSpec', () => {
   it('builds a 10-100 dB G2 view split by silence', () => {
     const spec = buildVolumeSpec(
@@ -125,9 +151,11 @@ describe('buildVolumeSpec', () => {
     expect(view.theme?.type).toBe('classic');
     expect(view.legend).toBe(false);
     expect(view.tooltip).toBe(false);
+    expect(view.interaction).toEqual({ tooltip: false });
     expect(view.margin).toBe(0);
     expect(view.paddingLeft).toBe(78);
     expect(view.axis?.x).toBe(false);
+    expect(view.axis?.y?.line).toBe(false);
     expect(view.axis?.y?.tickMethod?.()).toEqual(LEVEL_TICKS);
     expect(view.axis?.y?.labelFormatter?.(10)).toBe('10 dB');
     expect(view.axis?.y?.labelFormatter?.(100)).toBe('100 dB');
@@ -226,6 +254,14 @@ describe('VolumePanel', () => {
     );
     expect(screen.getByText('-18.2 dBFS')).toBeInTheDocument();
     expect(screen.getByText('-6.4 dBFS')).toBeInTheDocument();
+    const cards = [...document.querySelectorAll('[data-slot="metric"]')];
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card).toHaveClass('vt-sketch-host');
+      expect(
+        card.querySelectorAll('svg.vt-sketch-svg[aria-hidden="true"]'),
+      ).toHaveLength(1);
+    }
     const chart = screen.getByRole('img', { name: '实时音量曲线' });
     expect(chart).toHaveStyle({ aspectRatio: '960 / 420' });
     expect(descriptionOf(chart)).toContain('当前相对音量 84 dB。');
@@ -367,5 +403,46 @@ describe('VolumePanel', () => {
     const label = await within(chart).findByText('100 dB');
     expect(label.parentElement?.getAttribute('transform')).toBeNull();
     expect(descriptionOf(chart)).toContain('当前相对音量 75 dB。');
+  });
+
+  it('shows a hand-drawn tooltip for the hovered volume sample', () => {
+    renderPage(
+      <VolumePanel rmsDb={-18.24} peakDb={-6.41} volumeHistory={HISTORY} />,
+    );
+    const host = mockVolumeHost();
+    hoverVolumeAt(host, 0);
+    const tip = screen.getByRole('tooltip');
+    expect(tip).toHaveClass('vt-sketch-tooltip');
+    expect(tip.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+    expect(within(tip).getByText('音量')).toBeInTheDocument();
+    expect(tip).toHaveTextContent('相对音量45 dB');
+    expect(tip).toHaveTextContent('RMS-55.0 dBFS');
+    expect(tip.textContent).not.toMatch(/level|index|series/);
+
+    hoverVolumeAt(host, 2);
+    const blank = screen.getByRole('tooltip');
+    expect(within(blank).getAllByText('—')).toHaveLength(2);
+
+    fireEvent.pointerLeave(host);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('hides the tooltip outside the plot area or past the samples', () => {
+    renderPage(
+      <VolumePanel rmsDb={-18.24} peakDb={-6.41} volumeHistory={HISTORY} />,
+    );
+    const host = mockVolumeHost();
+    fireEvent.pointerMove(host, { clientX: 77, clientY: 200 });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerMove(host, { clientX: 500, clientY: 21 });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerMove(host, { clientX: 953, clientY: 200 });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    hoverVolumeAt(host, 0);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.mouseLeave(host);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    hoverVolumeAt(host, 6);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });

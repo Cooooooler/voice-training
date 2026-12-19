@@ -23,15 +23,15 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/toast';
 import { submitAssessment, vtStore } from '@/lib/store';
 import { useNavigate } from '@tanstack/react-router';
-import { useStore } from '@tanstack/react-store';
+import { useSelector } from '@tanstack/react-store';
 import { BASELINE_SCRIPT, DIMS } from '@vt/core';
 import type { Assessment, ScoreKey, Scores } from '@vt/shared';
 import dayjs from 'dayjs';
 import { ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
 
 const GOALS = [
   '日常对话',
@@ -67,7 +67,7 @@ function historyRows(assessments: Assessment[]): Assessment[] {
 export default function AssessPage(): ReactNode {
   // 本页要读 scores / profile / plan / assessments 四张切片，且 assessments 还要 reverse() 出新数组，
   // 逐片选择器每次都会返回新引用导致无限重渲染，所以整体订阅。
-  const state = useStore(vtStore);
+  const state = useSelector(vtStore);
   const navigate = useNavigate();
 
   const [self, setSelf] = useState<Record<ScoreKey, number>>(() =>
@@ -121,7 +121,7 @@ export default function AssessPage(): ReactNode {
       />
       <SpringStagger className="flex flex-col gap-4">
         <Alert>
-          <AlertDescription className="text-[13px] text-foreground">
+          <AlertDescription className="text-[calc(13px*var(--vt-font-scale,1))] text-foreground">
             {hint}
           </AlertDescription>
         </Alert>
@@ -129,7 +129,7 @@ export default function AssessPage(): ReactNode {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
           <Card>
             <CardHeader>
-              <CardTitle className="vt-display text-[16px]">
+              <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
                 基线录音与自评
               </CardTitle>
             </CardHeader>
@@ -145,7 +145,7 @@ export default function AssessPage(): ReactNode {
                   <CollapsibleTrigger asChild>
                     <Button
                       variant="ghost"
-                      className="group h-auto w-full justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-foreground"
+                      className="group h-auto w-full justify-between gap-2 rounded-lg px-3 py-2 text-left text-[calc(13px*var(--vt-font-scale,1))] font-medium text-foreground"
                     >
                       {BASELINE_SCRIPT.title}
                       <ChevronDown
@@ -165,7 +165,7 @@ export default function AssessPage(): ReactNode {
                     {BASELINE_SCRIPT.lines.map((line) => (
                       <p
                         key={line}
-                        className="m-0 my-1 text-[13px] leading-[1.7] text-muted-foreground"
+                        className="m-0 my-1 text-[calc(13px*var(--vt-font-scale,1))] leading-[1.7] text-muted-foreground"
                       >
                         {line}
                       </p>
@@ -174,7 +174,7 @@ export default function AssessPage(): ReactNode {
                 </Collapsible>
 
                 <div className="flex flex-col gap-3">
-                  <p className="m-0 mb-1 text-[12px] text-muted-foreground">
+                  <p className="m-0 mb-1 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                     自评（0 最差 / 100 最好，凭第一次听自己录音的直觉填）
                   </p>
                   {DIMS.map((d) => {
@@ -187,7 +187,7 @@ export default function AssessPage(): ReactNode {
                       >
                         <Label
                           id={labelId}
-                          className="w-[76px] flex-none text-[13px] font-normal text-foreground"
+                          className="w-[76px] flex-none text-[calc(13px*var(--vt-font-scale,1))] font-normal text-foreground"
                         >
                           {d.label}
                         </Label>
@@ -206,7 +206,7 @@ export default function AssessPage(): ReactNode {
                             }
                           />
                         </div>
-                        <span className="vt-num w-8 flex-none text-right text-[12px] text-muted-foreground">
+                        <span className="vt-num w-8 flex-none text-right text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                           {self[d.key]}
                         </span>
                       </fieldset>
@@ -220,7 +220,7 @@ export default function AssessPage(): ReactNode {
           <div className="flex flex-col gap-4">
             <Card>
               <CardHeader>
-                <CardTitle className="vt-display text-[16px]">
+                <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
                   音高与使用场景
                 </CardTitle>
               </CardHeader>
@@ -229,7 +229,7 @@ export default function AssessPage(): ReactNode {
                   <div className="flex flex-col gap-1.5">
                     <Label
                       htmlFor="assess-f0"
-                      className="text-[12px] font-normal text-muted-foreground"
+                      className="text-[calc(12px*var(--vt-font-scale,1))] font-normal text-muted-foreground"
                     >
                       习惯说话音高（Hz，可选）
                     </Label>
@@ -258,7 +258,7 @@ export default function AssessPage(): ReactNode {
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <p className="m-0 text-[12px] text-muted-foreground">
+                    <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       主要使用场景（多选，影响迁移练习的排期）
                     </p>
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -278,7 +278,7 @@ export default function AssessPage(): ReactNode {
                           />
                           <Label
                             htmlFor={'goal-' + g}
-                            className="text-[13px] font-normal text-foreground"
+                            className="text-[calc(13px*var(--vt-font-scale,1))] font-normal text-foreground"
                           >
                             {g}
                           </Label>
@@ -290,14 +290,14 @@ export default function AssessPage(): ReactNode {
                   <div className="flex flex-col gap-1.5">
                     <Label
                       htmlFor="assess-note"
-                      className="text-[12px] font-normal text-muted-foreground"
+                      className="text-[calc(12px*var(--vt-font-scale,1))] font-normal text-muted-foreground"
                     >
                       备注
                     </Label>
                     <Textarea
                       id="assess-note"
                       rows={3}
-                      className="text-[13px]"
+                      className="text-[calc(13px*var(--vt-font-scale,1))]"
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                     />
@@ -314,13 +314,15 @@ export default function AssessPage(): ReactNode {
 
         <Card>
           <CardHeader>
-            <CardTitle className="vt-display text-[16px]">复评历史</CardTitle>
+            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+              复评历史
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {history.length === 0 ? (
               <Empty className="border-0 p-0 md:p-0">
                 <EmptyHeader>
-                  <EmptyDescription className="text-[13px]">
+                  <EmptyDescription className="text-[calc(13px*var(--vt-font-scale,1))]">
                     还没有评估记录。
                   </EmptyDescription>
                 </EmptyHeader>
@@ -329,19 +331,19 @@ export default function AssessPage(): ReactNode {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="text-[12px] text-muted-foreground">
+                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       时间
                     </TableHead>
-                    <TableHead className="text-[12px] text-muted-foreground">
+                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       周次
                     </TableHead>
-                    <TableHead className="text-[12px] text-muted-foreground">
+                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       音高（F0）
                     </TableHead>
-                    <TableHead className="text-[12px] text-muted-foreground">
+                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       自评（五项）
                     </TableHead>
-                    <TableHead className="text-[12px] text-muted-foreground">
+                    <TableHead className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       备注
                     </TableHead>
                   </TableRow>
@@ -349,21 +351,21 @@ export default function AssessPage(): ReactNode {
                 <TableBody>
                   {history.map((a) => (
                     <TableRow key={a.at}>
-                      <TableCell className="vt-num text-[13px]">
+                      <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
                         {dayjs(a.at).format('YYYY-MM-DD HH:mm')}
                       </TableCell>
-                      <TableCell className="text-[13px]">
+                      <TableCell className="text-[calc(13px*var(--vt-font-scale,1))]">
                         {'第 ' + a.weekIndex + ' 周'}
                       </TableCell>
-                      <TableCell className="vt-num text-[13px]">
+                      <TableCell className="vt-num text-[calc(13px*var(--vt-font-scale,1))]">
                         {a.f0 ? a.f0 + ' Hz' : '—'}
                       </TableCell>
-                      <TableCell className="text-[13px] whitespace-normal">
+                      <TableCell className="text-[calc(13px*var(--vt-font-scale,1))] whitespace-normal">
                         {DIMS.map((d) => d.label + ' ' + a.self[d.key]).join(
                           ' · ',
                         )}
                       </TableCell>
-                      <TableCell className="text-[13px] whitespace-normal">
+                      <TableCell className="text-[calc(13px*var(--vt-font-scale,1))] whitespace-normal">
                         {a.note || '—'}
                       </TableCell>
                     </TableRow>

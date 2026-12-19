@@ -49,7 +49,7 @@ export function SectionTitle({
       id={headingId}
       data-slot="section-title"
       className={cn(
-        'vt-display m-0 text-[16px] font-semibold text-foreground',
+        'vt-display m-0 text-[calc(16px*var(--vt-font-scale,1))] font-semibold text-foreground',
         className,
       )}
     />

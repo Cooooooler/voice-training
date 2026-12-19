@@ -1,6 +1,9 @@
-import { analyzePcm } from '../lib/analysis-engine';
-import type { AnalysisReply, AnalyzeRequest } from './analysis-protocol';
-import { getEssentiaEngine } from './essentia-runtime';
+import { analyzePcm } from '@/lib/analysis-engine';
+import type {
+  AnalysisReply,
+  AnalyzeRequest,
+} from '@/workers/analysis-protocol';
+import { getEssentiaEngine } from '@/workers/essentia-runtime';
 
 interface WorkerScope {
   onmessage: ((event: MessageEvent<AnalyzeRequest>) => void) | null;

@@ -1,4 +1,3 @@
-import { PITCH_HISTORY_POINTS } from '@/lib/realtime-analysis';
 import { HarmonicsPanel } from '@/pages/realtime/HarmonicsPanel';
 import RealtimePage from '@/pages/RealtimePage';
 import { HARMONICS_PALETTE, ThemeProvider, useTheme } from '@/theme';
@@ -121,20 +120,11 @@ describe('RealtimePage', () => {
     ]);
     expect(screen.getByText('198 Hz')).toBeInTheDocument();
     const pitchChart = screen.getByRole('img', { name: '实时音高曲线' });
-    expect(within(pitchChart).getByText('女性')).toBeInTheDocument();
+    expect(await within(pitchChart).findByText('女性')).toBeInTheDocument();
     expect(within(pitchChart).getByText('中性')).toBeInTheDocument();
     expect(within(pitchChart).getByText('男性')).toBeInTheDocument();
     expect(within(pitchChart).getByText('450 Hz')).toBeInTheDocument();
     expect(within(pitchChart).getByText('50 Hz')).toBeInTheDocument();
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-zone"]'),
-    ).toHaveLength(3);
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-point"]'),
-    ).toHaveLength(4);
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-line"]'),
-    ).toHaveLength(2);
 
     await user.click(screen.getByRole('tab', { name: '谐波' }));
     const harmonicsChart = screen.getByRole('img', {
@@ -200,42 +190,6 @@ describe('RealtimePage', () => {
     ).not.toBeNull();
   });
 
-  it('breaks the pitch line across silence and keeps isolated readings as points', () => {
-    resetAudio({
-      running: true,
-      hz: 190,
-      pitchHistory: [180, null, 190, 200, 210, null, 220],
-    });
-    renderPage(<RealtimePage />);
-    const pitchChart = screen.getByRole('img', { name: '实时音高曲线' });
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-point"]'),
-    ).toHaveLength(4);
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-line"]'),
-    ).toHaveLength(1);
-  });
-
-  it('keeps a readable marker density across the 10-second pitch history', () => {
-    resetAudio({
-      running: true,
-      hz: 322,
-      pitchHistory: Array.from(
-        { length: PITCH_HISTORY_POINTS },
-        (_, index) => 180 + index,
-      ),
-    });
-    renderPage(<RealtimePage />);
-    expect(screen.getByText(/滚动显示最近约 10 秒/)).toBeInTheDocument();
-    const pitchChart = screen.getByRole('img', { name: '实时音高曲线' });
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-line"]'),
-    ).toHaveLength(1);
-    expect(
-      pitchChart.querySelectorAll('[data-slot="pitch-point"]'),
-    ).toHaveLength(49);
-  });
-
   it('toggles microphone monitoring through the header button', async () => {
     const user = userEvent.setup();
     const view = renderPage(<RealtimePage />);
@@ -267,10 +221,9 @@ describe('RealtimePage', () => {
     renderPage(<RealtimePage />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     const emptyPitch = screen.getByRole('img', { name: '实时音高曲线' });
-    expect(within(emptyPitch).getByText('等待音频输入…')).toBeInTheDocument();
     expect(
-      emptyPitch.querySelectorAll('[data-slot="pitch-point"]'),
-    ).toHaveLength(0);
+      await within(emptyPitch).findByText('等待音频输入…'),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: '谐波' }));
     expect(screen.getAllByText('—').length).toBeGreaterThan(4);
@@ -303,7 +256,10 @@ describe('RealtimePage', () => {
     ).toHaveLength(0);
 
     await user.click(screen.getByRole('tab', { name: '频谱' }));
-    expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);
+    const emptySpectrum = screen.getByRole('img', { name: '实时频谱图' });
+    expect(
+      await within(emptySpectrum).findByText('等待音频输入…'),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: '声谱图' }));
     expect(screen.getAllByText('等待音频输入…').length).toBeGreaterThan(0);

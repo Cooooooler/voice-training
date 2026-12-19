@@ -1,5 +1,5 @@
+import { routeTree } from '@/routeTree.gen';
 import { createHashHistory, createRouter } from '@tanstack/react-router';
-import { routeTree } from './routeTree.gen';
 
 /**
  * 桌面端用 hash 路由：打包后走 file://，history 模式拿不到服务器回落；

@@ -1,3 +1,4 @@
+import type { ChartPlotInsets } from '@/components/charts/ChartTooltip';
 import { ROUGH_STYLE } from '@/components/charts/rough';
 import {
   VOLUME_CHART_MAX_DB,
@@ -35,20 +36,28 @@ export interface VolumePoint {
 
 export const VOLUME_EMPTY_TEXT = '等待音频输入…';
 
+export const VOLUME_PLOT_INSETS = {
+  left: 78,
+  right: 8,
+  top: 22,
+  bottom: 18,
+} as const satisfies ChartPlotInsets;
+
 const VOLUME_LEVEL_TICKS = Array.from(
   { length: 10 },
   (_, index) => VOLUME_CHART_MIN_DB + index * 10,
 );
-const EMPTY_INDEX = (VOLUME_HISTORY_POINTS - 1) / 2;
 const EMPTY_LEVEL = (VOLUME_CHART_MIN_DB + VOLUME_CHART_MAX_DB) / 2;
 
 export function buildVolumeSpec(
   history: readonly (number | null)[],
   mode: ColorMode,
   token: ThemeTokens | VolumeChartToken,
+  points: number = VOLUME_HISTORY_POINTS,
 ): G2Spec {
   const palette = VOLUME_PALETTE[mode];
-  const segments = volumeSegments(history.slice(-VOLUME_HISTORY_POINTS));
+  const emptyIndex = (points - 1) / 2;
+  const segments = volumeSegments(history.slice(-points));
   const lineData: VolumeLinePoint[] = [];
   const pointData: VolumePoint[] = [];
   segments.forEach((segment, segmentIndex) => {
@@ -72,7 +81,7 @@ export function buildVolumeSpec(
     segments.length === 0
       ? [
           {
-            index: EMPTY_INDEX,
+            index: emptyIndex,
             level: EMPTY_LEVEL,
             text: VOLUME_EMPTY_TEXT,
           },
@@ -82,16 +91,17 @@ export function buildVolumeSpec(
     type: 'view',
     theme: buildG2Theme(mode, token),
     margin: 0,
-    paddingTop: 22,
-    paddingRight: 8,
-    paddingBottom: 18,
-    paddingLeft: 78,
+    paddingTop: VOLUME_PLOT_INSETS.top,
+    paddingRight: VOLUME_PLOT_INSETS.right,
+    paddingBottom: VOLUME_PLOT_INSETS.bottom,
+    paddingLeft: VOLUME_PLOT_INSETS.left,
     style: {
       viewFill: palette.plot,
       viewRadius: token.borderRadiusLG,
     },
     legend: false,
     tooltip: false,
+    interaction: { tooltip: false },
     axis: {
       x: false,
       y: {
@@ -107,17 +117,14 @@ export function buildVolumeSpec(
         gridStrokeOpacity: 1,
         gridLineWidth: 1,
         gridLineDash: [],
-        line: true,
-        lineStroke: palette.axis,
-        lineLineWidth: 1.5,
-        lineStrokeOpacity: 1,
+        line: false,
         tick: false,
       },
     },
     scale: {
       x: {
         type: 'linear',
-        domain: [0, VOLUME_HISTORY_POINTS - 1],
+        domain: [0, points - 1],
         nice: false,
       },
       y: {
@@ -138,8 +145,11 @@ export function buildVolumeSpec(
           lineCap: 'round',
           lineJoin: 'round',
           ...ROUGH_STYLE,
-          roughness: 0.9,
-          hachureGap: 4,
+          // 实时音量曲线是画面主角：比全局 ROUGH_STYLE 再大胆一点（seed 不变，不逐帧抖动）
+          roughness: 2.1,
+          bowing: 2.4,
+          hachureGap: 3,
+          fillWeight: 1.8,
         },
       },
       {
@@ -156,7 +166,8 @@ export function buildVolumeSpec(
           fill: palette.line,
           stroke: palette.line,
           ...ROUGH_STYLE,
-          roughness: 0.9,
+          roughness: 2.1,
+          bowing: 2.4,
           fillStyle: 'solid',
         },
       },

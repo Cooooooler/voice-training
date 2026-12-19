@@ -1,7 +1,7 @@
+import { SketchLayer } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import { Separator as SeparatorPrimitive } from 'radix-ui';
 import * as React from 'react';
-import { SketchLayer } from './sketch';
 
 function Separator({
   className,

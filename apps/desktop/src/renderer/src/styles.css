@@ -1,10 +1,14 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-/* Maple Mono CN（OFL-1.1，v7.9）：按 unicode-range 切片的 webfont，只下载用到的字形。
-   只引入实际用到的两档：400 正文 / 500 标题与强调（font-medium、font-semibold 都落到 500）。
-   包内另有 100/200/300 三档未引入；如需细体，在对应位置补 @import '@automann/maple-mono-cn/light.css'。 */
+/* 三套自托管 OFL-1.1 webfont，均按 unicode-range 分片、运行期不联网：
+   1. Maple Mono CN（@automann/maple-mono-cn）：读数/图表固定字体，400 与 500 两档。
+   2. 小赖 Xiaolai SC（@chinese-fonts/xiaolai）：可选的正文/标题手写体，仅 400 一档。
+   3. 霞鹜漫黑 LXGW Marker Gothic（@fontsource/lxgw-marker-gothic）：可选的标题马克笔体，仅 400 一档。
+   正文与标题的选择由 ThemeProvider 写到 --vt-font-body / --vt-font-title。 */
 @import '@automann/maple-mono-cn/regular.css';
 @import '@automann/maple-mono-cn/medium.css';
+@import '@chinese-fonts/xiaolai/dist/Xiaolai/result.css';
+@import '@fontsource/lxgw-marker-gothic/400.css';
 
 /*
  * 暖石 · 编辑感主题：纸面底、墨色正文、单一陶土色信号。
@@ -14,12 +18,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans:
-    'Maple Mono CN', 'Maple Mono', ui-monospace, SFMono-Regular, Consolas,
-    monospace;
-  --font-serif:
-    'Maple Mono CN', 'Maple Mono', ui-monospace, SFMono-Regular, Consolas,
-    monospace;
+  --font-sans: var(--vt-font-body);
+  --font-serif: var(--vt-font-title);
   --font-mono:
     'Maple Mono CN', 'Maple Mono', ui-monospace, SFMono-Regular, Consolas,
     monospace;
@@ -64,6 +64,18 @@
 
 :root {
   --radius: 0.625rem;
+  /* 字体偏好默认值：正文小赖、标题霞鹜漫黑、读数 Maple；ThemeProvider 会按设置覆盖 */
+  --vt-font-body:
+    'Xiaolai SC', 'Maple Mono CN', 'Maple Mono', ui-monospace, SFMono-Regular,
+    Consolas, monospace;
+  --vt-font-title:
+    'LXGW Marker Gothic', 'Xiaolai SC', 'Maple Mono CN', 'Maple Mono',
+    ui-monospace, SFMono-Regular, Consolas, monospace;
+  --vt-display-weight: 400;
+  --vt-display-tracking: 0em;
+  /* 基准字号由 ThemeProvider 按设置页偏好覆盖；全站文字随该比例缩放 */
+  --vt-font-size: 14px;
+  --vt-font-scale: 1;
 
   --background: #f4efe6;
   --foreground: #221f1a;
@@ -187,10 +199,10 @@
   body {
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
-    font-family: var(--font-sans);
+    font-family: var(--vt-font-body);
     background: var(--background);
     color: var(--foreground);
-    font-size: 14px;
+    font-size: calc(14px * var(--vt-font-scale, 1));
     line-height: 1.6;
   }
 
@@ -249,18 +261,20 @@
 }
 
 @layer components {
-  /* 编辑感排版：全站 Maple Mono CN；标题靠字号/字重/字距区分，读数 tabular-nums */
+  /* 排版：正文跟 --vt-font-body、标题跟 --vt-font-title（设置页可选），读数固定 Maple Mono CN */
   .vt-display {
-    font-family: var(--font-serif);
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    font-family: var(--vt-font-title);
+    font-weight: var(--vt-display-weight, 400);
+    /* 手写体只有 400 一档：禁止浏览器合成粗体，避免笔画粘连 */
+    font-synthesis-weight: none;
+    letter-spacing: var(--vt-display-tracking, 0em);
     line-height: 1.25;
     text-wrap: balance;
   }
 
   .vt-eyebrow {
     color: var(--vt-ink-faint);
-    font-size: 12px;
+    font-size: calc(12px * var(--vt-font-scale, 1));
     line-height: 1.5;
   }
 
@@ -734,6 +748,46 @@ html:active-view-transition-type(route)::view-transition-new(root) {
   }
   .vt-sketch-solid .vt-sketch-stroke {
     stroke: var(--vt-sketch-fill, var(--primary));
+  }
+
+  /* 手绘气泡：纸面实底 + 墨色描边（tooltip 等浮层），与控件同一套笔触 */
+  .vt-sketch-tooltip > .vt-sketch-svg .vt-sketch-wash {
+    fill: var(--popover);
+    fill-opacity: 1;
+    stroke: var(--vt-sketch-ink, var(--border));
+    stroke-width: 1.4;
+    opacity: 1;
+  }
+  .vt-sketch-tooltip > .vt-sketch-svg .vt-sketch-stroke {
+    stroke: var(--vt-sketch-ink, var(--border));
+  }
+
+  /* 进度条填充：手绘实心路径，颜色由调用方经 --vt-sketch-fill 传入，不随 hover 变化 */
+  .vt-sketch-fill-bar > .vt-sketch-svg .vt-sketch-wash {
+    fill-opacity: var(--vt-sketch-fill-opacity, 1);
+    stroke: var(--vt-sketch-fill, var(--primary));
+    stroke-width: 1.2;
+    opacity: 1;
+  }
+  .vt-sketch-fill-bar > .vt-sketch-svg .vt-sketch-stroke {
+    stroke: var(--vt-sketch-fill, var(--primary));
+  }
+
+  /* 纸面手绘钮：手绘轮廓内铺纸面色（滑块等实体小控件），描边取墨色 */
+  .vt-sketch-paper > .vt-sketch-svg .vt-sketch-wash {
+    fill: var(--card);
+    fill-opacity: 1;
+    stroke: var(--vt-sketch-ink, var(--primary));
+    stroke-width: 1.4;
+    opacity: 1;
+  }
+  .vt-sketch-paper > .vt-sketch-svg .vt-sketch-stroke {
+    stroke: var(--vt-sketch-ink, var(--primary));
+  }
+
+  /* 滑块宿主本身不画底/边，仅让焦点环跟随圆钮轮廓 */
+  [data-slot='slider-thumb'] {
+    border-radius: 9999px;
   }
 
   /* 选中/激活态：水洗落在手绘轮廓里 */

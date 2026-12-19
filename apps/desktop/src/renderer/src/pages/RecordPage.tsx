@@ -1,25 +1,25 @@
+import { AudioAnalysisDrawer } from '@/components/AudioAnalysisDrawer';
 import { Button } from '@/components/ui/button';
 import { confirmDialog } from '@/components/ui/confirm';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SpringStagger } from '@/components/ui/SpringMotion';
+import { toast } from '@/components/ui/toast';
+import { usePitchMeter } from '@/hooks/usePitchMeter';
+import { useRecorder } from '@/hooks/useRecorder';
+import { loadRecordingSources } from '@/lib/recordings';
 import { vtStore } from '@/lib/store';
-import { useStore } from '@tanstack/react-store';
+import { stamp } from '@/pages/record/helpers';
+import { RecorderCard } from '@/pages/record/RecorderCard';
+import { RecordingLibraryCard } from '@/pages/record/RecordingLibraryCard';
+import { useSelector } from '@tanstack/react-store';
 import { pad2, todayISO, weekIndexForDate } from '@vt/core';
 import type { RecordingItem } from '@vt/shared';
 import { useMemoizedFn, useRequest, useUnmount } from 'ahooks';
 import { FolderOpen } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
-import { AudioAnalysisDrawer } from '../components/AudioAnalysisDrawer';
-import { usePitchMeter } from '../hooks/usePitchMeter';
-import { useRecorder } from '../hooks/useRecorder';
-import { loadRecordingSources } from '../lib/recordings';
-import { stamp } from './record/helpers';
-import { RecorderCard } from './record/RecorderCard';
-import { RecordingLibraryCard } from './record/RecordingLibraryCard';
 
 export default function RecordPage(): ReactNode {
-  const plan = useStore(vtStore, (s) => s.plan);
+  const plan = useSelector(vtStore, (s) => s.plan);
   const meter = usePitchMeter();
 
   const [kind, setKind] = useState<string>('基线');
@@ -107,10 +107,16 @@ export default function RecordPage(): ReactNode {
     try {
       recorder.start(stream);
     } catch (e) {
+      meter.stopMeter();
       toast.error(
         '开始录音失败：' + (e instanceof Error ? e.message : String(e)),
       );
     }
+  });
+
+  const onStop = useMemoizedFn((): void => {
+    recorder.stop();
+    meter.stopMeter();
   });
 
   const onDelete = useMemoizedFn((rel: string): void => {
@@ -164,7 +170,7 @@ export default function RecordPage(): ReactNode {
           hz={meter.hz}
           stats={meter.stats}
           onStart={onStart}
-          onStop={recorder.stop}
+          onStop={onStop}
           onResetStats={meter.resetStats}
         />
         <RecordingLibraryCard
@@ -178,7 +184,6 @@ export default function RecordPage(): ReactNode {
         <AudioAnalysisDrawer
           open={analyzing !== null}
           rel={analyzing?.rel ?? null}
-          sourceUrl={analyzing ? (sources[analyzing.rel] ?? null) : null}
           onClose={() => setAnalyzing(null)}
         />
       </SpringStagger>

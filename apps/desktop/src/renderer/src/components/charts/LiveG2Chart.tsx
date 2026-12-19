@@ -1,6 +1,9 @@
+import {
+  createRoughRenderer,
+  enableRoughStyles,
+} from '@/components/charts/rough';
 import { Chart, type G2Spec } from '@antv/g2';
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
-import { createRoughRenderer, enableRoughStyles } from './rough';
 
 export type LiveG2ChartProps = Omit<ComponentProps<'figure'>, 'children'> & {
   /** 实时数据的 G2 v5 spec；引用变化时复用同一个 Chart 实例重渲染 */
@@ -25,7 +28,6 @@ export function LiveG2Chart({
 }: Readonly<LiveG2ChartProps>): ReactNode {
   const hostRef = useRef<HTMLElement | null>(null);
   const chartRef = useRef<InstanceType<typeof Chart> | null>(null);
-  const roughReadyRef = useRef(false);
 
   useEffect(() => {
     const host = hostRef.current as HTMLElement;
@@ -36,12 +38,14 @@ export function LiveG2Chart({
       ...(height === undefined ? {} : { height }),
     });
     chartRef.current = chart;
-    roughReadyRef.current = false;
     let disposed = false;
     const fit = (width: number, chartHeight: number): void => {
       if (disposed || width < 1 || chartHeight < 1) return;
       void chart
         .changeSize(Math.round(width), Math.round(chartHeight))
+        .then(() => {
+          if (!disposed) enableRoughStyles(chart);
+        })
         .catch(() => undefined);
     };
     const observer = new ResizeObserver((entries) => {
@@ -67,8 +71,8 @@ export function LiveG2Chart({
     if (chart === null) return;
     chart.options(spec);
     void chart.render().then(() => {
-      if (roughReadyRef.current || chartRef.current !== chart) return;
-      roughReadyRef.current = true;
+      if (chartRef.current !== chart) return;
+      // 幂等：首次登记 rough 选项，之后只给新出现的轴线 / 网格线 / 刻度补 rough 参数
       enableRoughStyles(chart);
     });
   }, [spec, height]);

@@ -1,4 +1,4 @@
-import type { RealtimeFrameResult } from '../lib/realtime-frame-analysis';
+import type { RealtimeFrameResult } from '@/lib/realtime-frame-analysis';
 
 export interface RealtimeFrameRequest {
   type: 'analyze-frame';

@@ -70,9 +70,13 @@ function pointCoord(sample: PitchSample, startX: number): string {
 export function SpectrogramPanel({
   history,
   pitchHistory = [],
+  description,
+  caption,
 }: Readonly<{
   history: readonly (readonly number[])[];
   pitchHistory?: readonly (number | null)[];
+  description?: string;
+  caption?: string;
 }>): ReactNode {
   const { tokens: token } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -86,7 +90,7 @@ export function SpectrogramPanel({
   const hasData = rows.some((row) => row.length > 0);
   const frameStartX = PLOT_RIGHT - rows.length * FRAME_WIDTH;
   const seconds = Math.round(SPECTROGRAM_HISTORY_SECONDS);
-  const description = hasData
+  const fallbackDescription = hasData
     ? '实时声谱图：滚动显示最近约 ' +
       seconds +
       ' 秒的频率能量，纵轴为 ' +
@@ -235,12 +239,18 @@ export function SpectrogramPanel({
             )}
           </svg>
         </div>
-        <figcaption className="sr-only">{description}</figcaption>
+        <figcaption className="sr-only">
+          {description ?? fallbackDescription}
+        </figcaption>
       </figure>
-      <p className="text-[13px] leading-relaxed text-muted-foreground">
-        滚动显示最近约 {seconds} 秒的频谱能量（{SPECTROGRAM_MIN_HZ}–
-        {SPECTROGRAM_MAX_HZ} Hz，ERB
-        感知频率刻度）；颜色由深可可到浅玫瑰表示能量由低到高，浅粉折线与圆点标记基频轨迹。
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
+        {caption ?? (
+          <>
+            滚动显示最近约 {seconds} 秒的频谱能量（{SPECTROGRAM_MIN_HZ}–
+            {SPECTROGRAM_MAX_HZ} Hz，ERB
+            感知频率刻度）；颜色由深可可到浅玫瑰表示能量由低到高，浅粉折线与圆点标记基频轨迹。
+          </>
+        )}
       </p>
     </div>
   );

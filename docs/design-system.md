@@ -4,7 +4,15 @@
 
 ## 1 设计方向
 
-暖石纸面 + 墨色正文 + 单一陶土色信号。运行期完全本地，全站统一使用 **Maple Mono CN**（OFL-1.1，自托管 woff2 分片，`@automann/maple-mono-cn@7.9.2`，按 unicode-range 只下载用到的字形）。等宽是这套字体的本性：编辑感来自字号阶梯、字重（400 正文 / 500 标题与强调）与留白，而不是衬线/无衬线的对比。实际引入 400 与 500 两档；`package.json` 的同一包内还带 100/200/300，需要时补一行 `@import '@automann/maple-mono-cn/light.css'`。
+暖石纸面 + 墨色正文 + 单一陶土色信号。运行期完全本地，三套自托管 woff2 分片字体（均 OFL-1.1，按 unicode-range 只下载用到的字形，运行期不联网）：
+
+| 角色 | 默认字体 | 包 | 说明 |
+| --- | --- | --- | --- |
+| 正文 `--vt-font-body` / `--font-sans` | 小赖 Xiaolai SC | `@chinese-fonts/xiaolai@3.0.0` | 手写体，仅 400 一档 |
+| 标题 `--vt-font-title` / `--font-serif` | 霞鹜漫黑 LXGW Marker Gothic | `@fontsource/lxgw-marker-gothic@5.3.2` | 马克笔手写体，仅 400 一档 |
+| 读数与图表 `--font-mono` / `FONT_MONO` | Maple Mono CN | `@automann/maple-mono-cn@7.9.2` | 等宽，400 与 500 两档，`tnum` 对齐靠等宽本身 |
+
+正文字体与标题字体可在「设置 → 外观」用两个下拉选择切换：内置 小赖 / Maple Mono / 霞鹜漫黑，另列「本机字体」分组（Chromium Local Font Access `window.queryLocalFonts()` 读取用户已安装字体，按族名去重排序，选中值存 `sys:<family>`，字体栈为 `<family>` 加 Maple Mono CN 兜底，族名在 `theme/fonts.ts` 里转义）。选择存在 `localStorage` 的 `vt.font.body` / `vt.font.title`，由 `ThemeProvider` 写到根元素 CSS 变量；`ThemeProvider` 首次挂载与每次打开字体下拉时刷新本机字体清单，读取失败时只影响本机字体分组（显示原因），内置字体照常可用。手写体没有 600 字重：`.vt-display` 在非 Maple 标题下把字重降到 400 并关闭合成粗体（`font-synthesis-weight: none`）、字距收到 0；Maple 标题保留 500 与 `-0.02em`。缺字回退到 Maple Mono CN。
 
 | 角色 | 浅色 | 深色 |
 | --- | --- | --- |
@@ -19,7 +27,7 @@
 ## 2 Tailwind 用法
 
 - Tailwind 只负责布局（flex/grid/gap/尺寸/间距/定位）与语义色类（`bg-background`、`text-foreground`、`text-muted-foreground`、`border-border`、`bg-card`、`bg-primary`、`text-primary-foreground`、`text-destructive` 等）。
-- 字体：全站 Maple Mono CN。标题用 `vt-display`（字重 600 落到 500 + 紧字距 + 平衡换行），读数用 `vt-num`（tabular-nums + 紧字距），小号说明用 `text-[12px] text-muted-foreground`。根字号 14px，正文行高 1.6。`theme/tokens.ts` 的 `FONT_SANS` / `FONT_SERIF` / `FONT_MONO` 三个常量都指向同一字体栈，图表与 SVG 通过 `tokens.fontFamily` / `FONT_MONO` 取同一族。
+- 字体：正文跟 `--vt-font-body`（默认小赖）、标题跟 `--vt-font-title`（默认霞鹜漫黑）、读数与图表固定 Maple Mono CN。标题用 `vt-display`（字体自动择一、平衡换行）；读数用 `vt-num`（tabular-nums + 紧字距），小号说明用 `text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground`。基准字号默认 14px（可选 13/14/15/16，存 `localStorage['vt.font.size']`），`ThemeProvider` 写 `--vt-font-size` 与 `--vt-font-scale`（N/14），`body` 字号与全站 `text-[Npx]` 随该比例缩放；正文行高 1.6。字体注册表在 `theme/fonts.ts`：`FONT_CHOICES` / `FONT_OPTIONS`（供设置页下拉）、`FONT_MONO` / `FONT_SANS` / `FONT_SERIF`（缺省栈）；`ThemeProvider` 通过 `useTheme()` 暴露 `bodyFont` / `setBodyFont` / `titleFont` / `setTitleFont`；图表与 SVG 通过 `tokens.fontFamily`（= 正文字体栈）或 `FONT_MONO` 取字体。
 - 间距用 `gap-*`，不用 `space-x/y-*`；等宽高用 `size-*`；条件类名统一走 `cn`（`@/lib/cn`）。
 - 圆角：卡片 `rounded-xl`，内层块 `rounded-lg`，控件交给 shadcn 组件默认值。
 - 图标统一 `lucide-react`，尺寸 `size-4`/`size-4.5`；纯装饰图标加 `aria-hidden="true"`；放在 `Button` 里的图标加 `data-icon="inline-start|inline-end"`。
@@ -41,7 +49,7 @@
 ## 4 主题、反馈与确认
 
 - `useTheme()` 返回 `{ mode, setMode, resolvedTheme, tokens }`。`tokens` 是当前明暗的 token 对象（`colorText`、`colorTextSecondary`、`colorTextTertiary`、`colorTextQuaternary`、`colorPrimary`、`colorBorder`、`colorBorderSecondary`、`colorBgContainer`、`colorFillQuaternary`、`colorFillSecondary`、`colorFillTertiary`、`fontFamily`、`fontSize`、`fontSizeSM`、`fontSizeLG`、`fontSizeHeading2`、`fontSizeHeading4`、`fontSizeHeading5`、`borderRadiusLG`、`paddingSM`）。图表 spec 构造与 SVG 内联样式用它，不再有 `theme.useToken()`。
-- 轻提示走 sonner：`import { toast } from 'sonner'` → `toast.success/error/info/warning`。<Toaster /> 已挂在应用根部与测试 `renderPage` 里。
+- 轻提示走 sonner，但界面入口是 `@/components/ui/toast`：`import { toast } from '@/components/ui/toast'` → `toast.success/error/info/warning(message)`。它用 `sonnerToast.custom()` 渲染手绘 `ToastCard`（`vt-sketch-host` + `vt-sketch-tooltip` + `SketchLayer wash` 纸面气泡，按语气换 `vt-sketch-ink-accent/-border/-danger` 与图标），消息文本原样作为 sonner 的标题节点，所以 `findByText` 断言仍成立。`<Toaster />` 已挂在应用根部与测试 `renderPage` 里，只保留自定义渲染所需的最小配置。
 - 破坏性确认走 `confirmDialog({ title, description, confirmLabel, cancelLabel?, destructive?, onConfirm })`（`@/components/ui/confirm`），宿主 `<ConfirmHost />` 已挂在应用根部与 `renderPage`。确认框按钮文本是 `confirmLabel`，例如「删除」「清空」「重建」。
 - 应用级行为变更（如确认框文案）需要同步测试里的期望。
 
@@ -57,12 +65,13 @@
 ## 6 图表
 
 - AntV G2 保留为静态/实时图表引擎：`G2Chart` / `LiveG2Chart`（`components/charts/`）不变，spec 构造函数的 `token` 参数类型改为 `G2Palette` 或 `ThemeTokens`（来自 `@/theme`）。
+- 手绘笔触统一走 `components/charts/rough.ts`：`ROUGH_STYLE`（数据标记，固定 seed 20260105）与 `ROUGH_AXIS_STYLE`（轴线 / 网格线 / 刻度）。G2 轴组件只转发 primitive style，rough 参数无法经 spec/theme 的 `grid*` 字段到达，由 `enableRoughStyles` 直接写到轴节点上；轴标签仍是 DOM 文本，不参与手绘。
 - 自绘 SVG / Canvas 面板继续使用 `PITCH_PALETTE`、`HARMONICS_PALETTE`、`SPECTRUM_PALETTE`、`SPECTROGRAM_PALETTE`、`VOLUME_PALETTE`、`HEAT`、`catColor`。
 - 图表的过渡只做 `transform/opacity` 或 SVG 属性动画，不逐帧改布局尺寸。
 
 ## 7 手绘笔触（drawably）
 
-全站统一手绘：保留暖石配色与 Maple Mono CN，手绘只落在控件轮廓和填充上——静态线条稳定，交互控件在悬停/按压时重画一笔。
+全站统一手绘：保留暖石配色与手写体，手绘只落在控件轮廓和填充上——静态线条稳定，交互控件在悬停/按压时重画一笔。
 
 ### 7.1 依赖与边界
 
@@ -87,7 +96,7 @@
 - 同文件另导出 `splitWidthClass(className)`：把调用方传入的宽度工具类（`w-[140px]` / `w-24` / `w-full` 等）从输入控件挪到外层宿主，内层控件保持 `w-full`，让手绘边框与输入框同宽。
 - `seed` 不传时按 `useId` 哈希派生并固定；尺寸由 `ResizeObserver` 跟随宿主重算；路径经 `variants(draw, { ...opts, boil: 0 }, 1)[0]` 取第一笔，挂载后线条稳定不逐帧抖动。
 - `sketchCheckPath(width, height, seed?)` 供复选指示器内联对勾路径，描边走 `currentColor`。
-- 接入方式：`button` / `badge` 的 `asChild` 不铺层（`Button` 的 `link` 变体也不铺层）；`input` / `textarea` 外层包 `span.vt-sketch-host.vt-sketch-field-host.vt-sketch-ink-input`，内层控件带 `.vt-sketch-field`，宽度类经 `splitWidthClass` 挪到宿主；`calendar` 只在根节点挂 `vt-sketch-ink-border` 提供墨色变量，不渲染 `SketchLayer`；`tooltip` 经评估保持实底与箭头，不铺层。
+- 接入方式：`button` / `badge` 的 `asChild` 不铺层（`Button` 的 `link` 变体也不铺层）；`input` / `textarea` 外层包 `span.vt-sketch-host.vt-sketch-field-host.vt-sketch-ink-input`，内层控件带 `.vt-sketch-field`，宽度类经 `splitWidthClass` 挪到宿主；`calendar` 只在根节点挂 `vt-sketch-ink-border` 提供墨色变量，不渲染 `SketchLayer`；`tooltip` 的 `TooltipContent` 是 `vt-sketch-host vt-sketch-ink-border vt-sketch-tooltip` 的纸面手绘气泡（`SketchLayer shape="rect"` 铺底 + 箭头保留，样式见 `.vt-sketch-tooltip` 规则）；Progress 填充指示条是 `vt-sketch-fill-bar`（内层 `SketchLayer` + `--vt-sketch-fill` 承接 `indicatorStyle` 颜色）；Table 的 `TableHead` 与 `TableCell` 各叠一条底部手绘线，`TableRow` 只保留 `.vt-sketch-row`。
 - 已接入原语（`components/ui/`）：button、badge、card、checkbox、input、textarea、tabs、toggle、toggle-group、progress、separator、table、slider、calendar（仅根作用域墨色类）、pagination、dialog、sheet、popover、dropdown-menu、select（`SelectTrigger` / `SelectContent` / `SelectItem` 手绘对勾）、alert；清单口径见 `docs/components.md` §3.7。
 
 ### 7.3 CSS 变量与修饰类
@@ -112,7 +121,7 @@
 
 ### 7.5 何时不该用手绘
 
-- **图表**：继续走 AntV G2 + rough.js 插件（`components/charts/rough.ts` 的 `ROUGH_STYLE`，固定 seed 20260105），`G2Chart` / `LiveG2Chart`、`Heatmap`、谐波与频谱 spec 都复用这套，不换 drawably。
+- **图表**：继续走 AntV G2 + rough.js 插件（`components/charts/rough.ts` 的 `ROUGH_STYLE`：roughness 1.7、bowing 2、hachureGap 3.5、fillWeight 1.6、固定 seed 20260105），`G2Chart` / `LiveG2Chart`、`Heatmap`、谐波与频谱 spec 都复用这套，不换 drawably；轴线与网格线经 `ROUGH_AXIS_STYLE` 同样走 rough 路径，实时音量折线在 `volume-spec.ts` 里再加大一档（roughness 2.1、bowing 2.4）。
 - **实时读数与音量条**：`Meter`、实时数字与音量条保持细直边（数值靠长度与位置读），不叠手绘抖动，避免每帧重绘干扰判读。`Progress` 与 `Slider` 的轨道/滑块已手绘化（静态 seed，不做逐帧重绘）。
 - **表格可读性**：数据行不整行铺手绘层；`table.tsx` 在 `TableHead` 底部与 `TableFooter` 顶部各叠一条手绘线，`TableRow` 只加 `.vt-sketch-row` 去掉规整底边，正文仍靠列对齐与行距读。
 - **内容本身**：波形、声谱、热力图等数据图形不改笔触，手绘只作用在控件轮廓层。

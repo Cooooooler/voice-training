@@ -40,7 +40,7 @@ export function MetricLabel({
     <span
       data-slot="metric-label"
       className={cn(
-        'text-[12px] leading-snug text-muted-foreground',
+        'text-[calc(12px*var(--vt-font-scale,1))] leading-snug text-muted-foreground',
         className,
       )}
       {...props}
@@ -60,7 +60,9 @@ export function MetricValue({
       data-slot="metric-value"
       className={cn(
         'vt-num leading-tight font-semibold text-foreground',
-        size === 'md' ? 'text-[22px]' : 'text-[18px]',
+        size === 'md'
+          ? 'text-[calc(22px*var(--vt-font-scale,1))]'
+          : 'text-[calc(18px*var(--vt-font-scale,1))]',
         className,
       )}
       {...props}

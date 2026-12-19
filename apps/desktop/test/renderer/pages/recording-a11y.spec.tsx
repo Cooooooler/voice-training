@@ -138,5 +138,6 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     vi.setSystemTime(new Date(2026, 0, 5, 10, 0, 5));
     await user.click(screen.getByRole('button', { name: '停止并保存' }));
     expect(screen.getByText('00:05 (已保存)')).toBeInTheDocument();
+    expect(pitch.stopMeter).toHaveBeenCalledTimes(1);
   });
 });

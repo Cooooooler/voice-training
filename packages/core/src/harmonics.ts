@@ -87,6 +87,12 @@ export interface VoiceAnalysisResult {
   volume: VolumeSummary | null;
   spectrum: SpectrumSeries;
   spectralShape: SpectralShapeSummary;
+  /** 逐帧基频（Hz），无声帧为 null；长度等于 frameCount */
+  pitchHistory: (number | null)[];
+  /** 逐帧 RMS 电平（dBFS），静音帧为 null；长度等于 frameCount */
+  rmsHistory: (number | null)[];
+  /** 逐帧声谱图行（100–3000 Hz 的 ERB 等距 0–1 能量，72 列）；长度等于 frameCount */
+  spectrogram: number[][];
 }
 
 function isFiniteNumber(value: number | null | undefined): value is number {

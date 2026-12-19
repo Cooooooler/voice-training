@@ -1,7 +1,7 @@
 import { LoadingState } from '@/components/ui/LoadingState';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ErrorBar } from '@/pages/today/ErrorBar';
 import type { ReactNode } from 'react';
-import { ErrorBar } from './ErrorBar';
 
 export function LoadingView({
   error,

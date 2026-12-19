@@ -1,6 +1,6 @@
+import type { HeatColumn } from '@/components/Heatmap';
+import { cellLabel } from '@/components/heatmap/cellLabel';
 import type { ReactNode } from 'react';
-import type { HeatColumn } from '../Heatmap';
-import { cellLabel } from './cellLabel';
 
 export type HeatmapScreenReaderProps = {
   columns: HeatColumn[];

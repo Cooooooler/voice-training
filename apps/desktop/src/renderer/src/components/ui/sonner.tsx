@@ -1,33 +1,23 @@
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-} from 'lucide-react';
-import * as React from 'react';
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
-/** sonner 宿主：明暗由 AppOverlays 从主题上下文传入，避免与 ThemeProvider 循环依赖 */
+/**
+ * sonner 宿主：明暗由 AppOverlays 从主题上下文传入，避免与 ThemeProvider 循环依赖。
+ * 应用内 toast 走 @/components/ui/toast 的 sonnerToast.custom(ToastCard)，
+ * 所以这里不再传 icons / 默认配色（custom toast 不渲染 sonner 自带图标与 data-styled 外观）。
+ */
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
-      icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+      toastOptions={{
+        style: {
+          background: 'transparent',
+          border: 'none',
+          boxShadow: 'none',
+          padding: 0,
+          width: 'auto',
+        },
       }}
-      style={
-        {
-          '--normal-bg': 'var(--popover)',
-          '--normal-text': 'var(--popover-foreground)',
-          '--normal-border': 'var(--border)',
-          '--border-radius': 'var(--radius)',
-        } as React.CSSProperties
-      }
       {...props}
     />
   );

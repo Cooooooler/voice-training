@@ -1,7 +1,7 @@
+import { SketchLayer, sketchCheckPath } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
 import * as React from 'react';
-import { SketchLayer, sketchCheckPath } from './sketch';
 
 const CHECK_PATH = sketchCheckPath(12, 12);
 

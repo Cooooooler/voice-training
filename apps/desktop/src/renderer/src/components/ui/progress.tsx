@@ -1,9 +1,28 @@
 'use client';
 
+import { SketchLayer } from '@/components/ui/sketch';
 import { cn } from '@/lib/utils';
 import { Progress as ProgressPrimitive } from 'radix-ui';
 import * as React from 'react';
-import { SketchLayer } from './sketch';
+
+const INDICATOR_SEED = 20260105;
+
+type IndicatorCssStyle = React.CSSProperties & {
+  '--vt-sketch-fill'?: string;
+};
+
+function splitIndicatorStyle(style?: React.CSSProperties): {
+  fill?: string;
+  rest?: React.CSSProperties;
+} {
+  if (!style) return {};
+  const { background, backgroundColor, ...rest } = style;
+  const source = background ?? backgroundColor;
+  return {
+    fill: typeof source === 'string' ? source : undefined,
+    rest,
+  };
+}
 
 function Progress({
   className,
@@ -15,6 +34,13 @@ function Progress({
   indicatorClassName?: string;
   indicatorStyle?: React.CSSProperties;
 }) {
+  const { fill, rest } = splitIndicatorStyle(indicatorStyle);
+  const indicatorCssStyle: IndicatorCssStyle = {
+    transform: `translateX(-${100 - (value || 0)}%)`,
+    ...rest,
+    ...(fill ? { '--vt-sketch-fill': fill } : {}),
+  };
+
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
@@ -28,14 +54,20 @@ function Progress({
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className={cn(
-          'h-full w-full flex-1 bg-primary transition-transform duration-(--vt-dur-move) ease-out',
+          'vt-sketch-host vt-sketch-fill-bar h-full w-full flex-1 transition-transform duration-(--vt-dur-move) ease-out motion-reduce:transition-none',
           indicatorClassName,
         )}
-        style={{
-          transform: `translateX(-${100 - (value || 0)}%)`,
-          ...indicatorStyle,
-        }}
-      />
+        style={indicatorCssStyle}
+      >
+        <SketchLayer
+          shape="rect"
+          radius={999}
+          roughness={0.7}
+          inset={0.75}
+          seed={INDICATOR_SEED}
+          wash
+        />
+      </ProgressPrimitive.Indicator>
     </ProgressPrimitive.Root>
   );
 }

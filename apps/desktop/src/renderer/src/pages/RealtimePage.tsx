@@ -94,7 +94,7 @@ export default function RealtimePage(): ReactNode {
             </TabsContent>
           </Tabs>
         </Card>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
           所有分析都在本机实时完成，不上传任何音频。
         </p>
       </SpringStagger>

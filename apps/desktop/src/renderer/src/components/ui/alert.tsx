@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 
-import { SketchLayer } from './sketch';
+import { SketchLayer } from '@/components/ui/sketch';
 
 const alertVariants = cva(
   'vt-sketch-host relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border-0 px-4 py-3 text-sm has-[>svg:not(.vt-sketch-svg)]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg:not(.vt-sketch-svg)]:gap-x-3 [&>svg:not(.vt-sketch-svg)]:size-4 [&>svg:not(.vt-sketch-svg)]:translate-y-0.5 [&>svg:not(.vt-sketch-svg)]:text-current',

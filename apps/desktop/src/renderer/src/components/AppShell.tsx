@@ -22,7 +22,7 @@ import WindowTitleBar from '@/components/ui/WindowTitleBar';
 import { initFromDisk, vtMeta, vtStore } from '@/lib/store';
 import { ThemeSwitcher, useTheme } from '@/theme';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { useStore } from '@tanstack/react-store';
+import { useSelector } from '@tanstack/react-store';
 import {
   dayOf,
   globalStats,
@@ -67,8 +67,8 @@ function activeRoute(pathname: string): (typeof NAV)[number] {
 }
 
 function HeaderStats(): ReactNode {
-  const plan = useStore(vtStore, (s) => s.plan);
-  const checkins = useStore(vtStore, (s) => s.checkins);
+  const plan = useSelector(vtStore, (s) => s.plan);
+  const checkins = useSelector(vtStore, (s) => s.checkins);
   const state = { plan, checkins } as Parameters<typeof globalStats>[0];
   const stats = globalStats(state);
   const totalPct = stats.total
@@ -100,10 +100,10 @@ function HeaderStats(): ReactNode {
           className="flex flex-col gap-0.5"
           data-testid={'stat-' + it.title}
         >
-          <dt className="text-[11px] leading-tight text-muted-foreground">
+          <dt className="text-[calc(11px*var(--vt-font-scale,1))] leading-tight text-muted-foreground">
             {it.title}
           </dt>
-          <dd className="vt-num m-0 text-[13px] leading-tight font-semibold text-foreground">
+          <dd className="vt-num m-0 text-[calc(13px*var(--vt-font-scale,1))] leading-tight font-semibold text-foreground">
             {it.value}
           </dd>
         </div>
@@ -113,7 +113,7 @@ function HeaderStats(): ReactNode {
 }
 
 function PhaseBadge(): ReactNode {
-  const phase = useStore(vtStore, (s) =>
+  const phase = useSelector(vtStore, (s) =>
     s.plan
       ? s.plan.weeks[weekIndexForDate(s.plan, todayISO()) - 1]?.phase
       : null,
@@ -152,7 +152,7 @@ function SidebarToggle(): ReactNode {
 
 export default function AppShell(): ReactNode {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const loading = useStore(vtMeta, (m) => m.loading);
+  const loading = useSelector(vtMeta, (m) => m.loading);
   const { resolvedTheme } = useTheme();
   const [collapsed, setCollapsed] = useLocalStorageState<boolean>(
     'vt.sidebar.collapsed',

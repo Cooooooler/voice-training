@@ -1,6 +1,6 @@
+import { SketchLayer } from '@/components/ui/sketch';
 import { cn } from '@/lib/cn';
 import type { ReactNode } from 'react';
-import { SketchLayer } from './sketch';
 
 export interface PageHeaderProps {
   readonly title: ReactNode;
@@ -24,14 +24,14 @@ export function PageHeader({
       )}
     >
       <div className="min-w-0">
-        <h1 className="vt-display m-0 text-[30px] font-semibold text-foreground">
+        <h1 className="vt-display m-0 text-[calc(30px*var(--vt-font-scale,1))] font-semibold text-foreground">
           <span className="vt-sketch-host vt-sketch-ink-accent inline-block pb-1">
             {title}
             <SketchLayer shape="line" at={1} inset={2} roughness={1.5} />
           </span>
         </h1>
         {subTitle ? (
-          <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-1.5 text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
             {subTitle}
           </p>
         ) : null}

@@ -1,5 +1,8 @@
 import { G2Chart } from '@/components/charts/G2Chart';
 import { ROUGH_STYLE } from '@/components/charts/rough';
+import { cellLabel } from '@/components/heatmap/cellLabel';
+import { HeatmapLegend } from '@/components/heatmap/HeatmapLegend';
+import { HeatmapScreenReader } from '@/components/heatmap/HeatmapScreenReader';
 import {
   buildG2Theme,
   HEAT,
@@ -9,9 +12,6 @@ import {
 } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import { useMemo, type ReactNode } from 'react';
-import { cellLabel } from './heatmap/cellLabel';
-import { HeatmapLegend } from './heatmap/HeatmapLegend';
-import { HeatmapScreenReader } from './heatmap/HeatmapScreenReader';
 
 /** 一格：date 为 null 表示非训练日（缺格） */
 export interface HeatCell {
@@ -109,8 +109,6 @@ export function buildHeatmapSpec(
           radius: R,
           inset: 2.5,
           ...ROUGH_STYLE,
-          roughness: 0.8,
-          hachureGap: 4,
         },
         axis: {
           x: {

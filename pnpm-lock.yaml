@@ -158,6 +158,12 @@ importers:
       '@automann/maple-mono-cn':
         specifier: 7.9.2
         version: 7.9.2
+      '@chinese-fonts/xiaolai':
+        specifier: 3.0.0
+        version: 3.0.0
+      '@fontsource/lxgw-marker-gothic':
+        specifier: 5.3.2
+        version: 5.3.2
       '@react-spring/web':
         specifier: 10.1.2
         version: 10.1.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -218,9 +224,6 @@ importers:
       tw-animate-css:
         specifier: 1.5.0
         version: 1.5.0
-      wavesurfer.js:
-        specifier: 8.1.2
-        version: 8.1.2
     devDependencies:
       '@rolldown/plugin-babel':
         specifier: ^0.2.4
@@ -462,6 +465,9 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@chinese-fonts/xiaolai@3.0.0':
+    resolution: {integrity: sha512-22d5xFPzxPQZuvx8doHn6sHrzvrdG/0QuQWBXQoX9TlKVVAyTvEADWHQv9FBGHIYTINaCZTCnQ6O4rfic/bWdg==}
 
   '@commitizen/config@1.0.1':
     resolution: {integrity: sha512-nkXmq73uBNg/PJ7PNVNUZmNIhOWgPYPxxt2QZug57hjGwLU92t169eW87cG5hPtYnJVOhBW4O/aKy05PkCFYHQ==}
@@ -862,6 +868,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@fontsource/lxgw-marker-gothic@5.3.2':
+    resolution: {integrity: sha512-06cLRmXnd3VQmqcG9Vr9cXok2RNOr0hRKQUvISmxRqXrn4R+Xiu1RAjxqfcC/CJOQsyg6eq27iGx9HPQsDrqnQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4783,9 +4792,6 @@ packages:
     resolution: {integrity: sha512-4Nsy8K5Tr6SPDH9jhKJOHf7ChDrc1zufZTVSF7x72hwuEXBqxqk9G6cK+K2NRUtB3iELRJqjXb4JPDMBjMTl2Q==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
 
-  wavesurfer.js@8.1.2:
-    resolution: {integrity: sha512-c/hjdqWqoWTleFKJCnS4Ip0k0mvEDnT+mLpn3SGAcMUEn29rWCdYeFiZ5y4w4WCzImPjnU5xiQzKJMKkOBXFgg==}
-
   wcwidth@1.0.1:
     resolution: {integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==}
 
@@ -5155,6 +5161,8 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@chinese-fonts/xiaolai@3.0.0': {}
 
   '@commitizen/config@1.0.1':
     dependencies:
@@ -5529,6 +5537,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@fontsource/lxgw-marker-gothic@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -9198,8 +9208,6 @@ snapshots:
   w3c-xmlserializer@6.0.0:
     dependencies:
       xml-name-validator: 5.0.0
-
-  wavesurfer.js@8.1.2: {}
 
   wcwidth@1.0.1:
     dependencies:

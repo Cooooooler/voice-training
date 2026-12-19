@@ -20,6 +20,8 @@
     "@antv/g-svg": "catalog:",
     "@antv/g2": "catalog:",
     "@automann/maple-mono-cn": "7.9.2",
+    "@chinese-fonts/xiaolai": "3.0.0",
+    "@fontsource/lxgw-marker-gothic": "5.3.2",
     "@react-spring/web": "10.1.2",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-store": "^0.11.4",
@@ -39,8 +41,7 @@
     "react-dom": "catalog:",
     "sonner": "^2.0.8",
     "tailwind-merge": "catalog:",
-    "tw-animate-css": "1.5.0",
-    "wavesurfer.js": "8.1.2"
+    "tw-animate-css": "1.5.0"
   },
   "devDependencies": {
     "@rolldown/plugin-babel": "^0.2.4",

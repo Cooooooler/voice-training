@@ -46,7 +46,7 @@ export function RecordingLibraryCard({
   let content: ReactNode;
   if (error) {
     content = (
-      <p className="m-0 text-[13px] text-destructive">
+      <p className="m-0 text-[calc(13px*var(--vt-font-scale,1))] text-destructive">
         读取录音列表失败：{error}
       </p>
     );
@@ -56,14 +56,16 @@ export function RecordingLibraryCard({
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
-        <p className="m-0 text-[13px] text-muted-foreground">读取中…</p>
+        <p className="m-0 text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
+          读取中…
+        </p>
       </div>
     );
   } else if (items.length === 0) {
     content = (
       <Empty className="border-0 p-6 md:p-8">
         <EmptyHeader>
-          <EmptyDescription className="text-[13px]">
+          <EmptyDescription className="text-[calc(13px*var(--vt-font-scale,1))]">
             还没有录音。录第一段基线会存到 recordings/W01/ 下。
           </EmptyDescription>
         </EmptyHeader>
@@ -72,7 +74,7 @@ export function RecordingLibraryCard({
   } else {
     content = (
       <div className="flex flex-col gap-3">
-        <Table className="text-[13px]">
+        <Table className="text-[calc(13px*var(--vt-font-scale,1))]">
           <TableHeader>
             <TableRow>
               <TableHead>文件</TableHead>
@@ -104,7 +106,7 @@ export function RecordingLibraryCard({
                       className="h-8 w-full max-w-[210px]"
                     />
                   ) : (
-                    <span className="text-[12px] text-muted-foreground">
+                    <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
                       无法读取
                     </span>
                   )}
@@ -154,7 +156,9 @@ export function RecordingLibraryCard({
   return (
     <Card className="gap-4 py-5">
       <CardHeader>
-        <CardTitle className="vt-display text-[16px]">录音库</CardTitle>
+        <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
+          录音库
+        </CardTitle>
       </CardHeader>
       <CardContent>{content}</CardContent>
     </Card>

@@ -207,12 +207,16 @@ describe('G2Chart', () => {
 
   it('ROUGH_STYLE 是一套固定的手绘参数，供挂载点与各 spec 共用', () => {
     expect(ROUGH_STYLE.fillStyle).toBe('hachure');
-    expect(ROUGH_STYLE.roughness).toBeGreaterThanOrEqual(0.8);
-    expect(ROUGH_STYLE.roughness).toBeLessThanOrEqual(1.2);
-    expect(ROUGH_STYLE.hachureGap).toBeGreaterThanOrEqual(4);
-    expect(ROUGH_STYLE.hachureGap).toBeLessThanOrEqual(6);
-    expect(ROUGH_STYLE.fillWeight).toBeGreaterThanOrEqual(1);
-    expect(ROUGH_STYLE.fillWeight).toBeLessThanOrEqual(1.5);
+    // 对齐 drawably 控件的粗笔触：roughness / bowing 加粗，hachure 更密更实，且保留双笔
+    expect(ROUGH_STYLE.roughness).toBeGreaterThanOrEqual(1.6);
+    expect(ROUGH_STYLE.roughness).toBeLessThanOrEqual(2);
+    expect(ROUGH_STYLE.bowing).toBeGreaterThanOrEqual(1.5);
+    expect(ROUGH_STYLE.bowing).toBeLessThanOrEqual(3);
+    expect(ROUGH_STYLE.hachureGap).toBeGreaterThanOrEqual(3);
+    expect(ROUGH_STYLE.hachureGap).toBeLessThanOrEqual(4);
+    expect(ROUGH_STYLE.fillWeight).toBeGreaterThanOrEqual(1.6);
+    expect(ROUGH_STYLE.fillWeight).toBeLessThanOrEqual(2);
+    expect(ROUGH_STYLE.disableMultiStroke).toBe(false);
     expect(Number.isInteger(ROUGH_STYLE.seed)).toBe(true);
     expect(ROUGH_STYLE.seed).toBeGreaterThan(0);
   });
@@ -261,5 +265,35 @@ describe('G2Chart', () => {
     }
     staticView.unmount();
     liveView.unmount();
+  });
+
+  it('坐标轴网格线与轴线也走 rough 路径，不再渲染成直尺线', async () => {
+    const view = renderPage(
+      <LiveG2Chart
+        spec={{
+          ...barSpec('G1', -10),
+          axis: {
+            y: { grid: true, gridStroke: '#2c2a35', gridLineWidth: 1 },
+          },
+        }}
+        ariaLabel="手绘网格实时图"
+        height={160}
+      />,
+    );
+    const host = screen.getByRole('figure', { name: '手绘网格实时图' });
+    await screen.findByText('G1');
+    await waitFor(() => {
+      const grids = host.querySelectorAll('g.grid-line[data-wrapgroup]');
+      expect(grids.length).toBeGreaterThan(0);
+      for (const grid of Array.from(grids)) {
+        expect(grid.querySelector('path')?.getAttribute('d') ?? '').toContain(
+          'C',
+        );
+      }
+      expect(host.querySelector('g.axis-line[data-wrapgroup]')).not.toBeNull();
+    });
+    // 轴标签仍是 DOM 文本，保持清晰可读
+    expect(screen.getByText('G1')).toBeInTheDocument();
+    view.unmount();
   });
 });
