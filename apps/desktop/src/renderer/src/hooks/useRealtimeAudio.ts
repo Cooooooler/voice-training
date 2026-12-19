@@ -16,7 +16,8 @@ import {
   summarizeHarmonics,
   type HarmonicsSummary,
 } from '@vt/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemoizedFn, useUnmount } from 'ahooks';
+import { useRef, useState } from 'react';
 
 export interface RealtimeAudioSnapshot {
   hz: number | null;
@@ -94,7 +95,7 @@ export function useRealtimeAudio(): RealtimeAudio {
   const peakRef = useRef<number[]>([]);
   const lastSampleRef = useRef(0);
 
-  const release = useCallback((): void => {
+  const release = useMemoizedFn((): void => {
     runIdRef.current += 1;
     inFlightRef.current = false;
     if (rafRef.current !== null) {
@@ -110,109 +111,104 @@ export function useRealtimeAudio(): RealtimeAudio {
     ctxRef.current = null;
     analyserRef.current = null;
     if (ctx) void ctx.close();
-  }, []);
+  });
 
-  const tick = useCallback(
-    (ts: number): void => {
-      if (!runningRef.current) return;
-      rafRef.current = requestAnimationFrame(tick);
-      if (ts - lastSampleRef.current < REALTIME_SAMPLE_INTERVAL_MS) return;
-      const analyser = analyserRef.current;
-      const ctx = ctxRef.current;
-      if (!analyser || !ctx || inFlightRef.current) return;
-      lastSampleRef.current = ts;
-      const time = (timeBufRef.current ??= new Float32Array(analyser.fftSize));
-      analyser.getFloatTimeDomainData(time);
-      let analyzer = analyzerRef.current;
-      if (analyzer === null) {
-        try {
-          analyzer = createRealtimeFrameAnalyzer();
-          analyzerRef.current = analyzer;
-        } catch (error) {
-          runningRef.current = false;
-          release();
-          setState({
-            running: false,
-            error: errorMessage(error),
-            snapshot: EMPTY_SNAPSHOT,
-          });
-          return;
-        }
+  const tick = useMemoizedFn((ts: number): void => {
+    if (!runningRef.current) return;
+    rafRef.current = requestAnimationFrame(tick);
+    if (ts - lastSampleRef.current < REALTIME_SAMPLE_INTERVAL_MS) return;
+    const analyser = analyserRef.current;
+    const ctx = ctxRef.current;
+    if (!analyser || !ctx || inFlightRef.current) return;
+    lastSampleRef.current = ts;
+    const time = (timeBufRef.current ??= new Float32Array(analyser.fftSize));
+    analyser.getFloatTimeDomainData(time);
+    let analyzer = analyzerRef.current;
+    if (analyzer === null) {
+      try {
+        analyzer = createRealtimeFrameAnalyzer();
+        analyzerRef.current = analyzer;
+      } catch (error) {
+        runningRef.current = false;
+        release();
+        setState({
+          running: false,
+          error: errorMessage(error),
+          snapshot: EMPTY_SNAPSHOT,
+        });
+        return;
       }
-      const run = runIdRef.current;
-      const sampleRate = ctx.sampleRate;
-      const fftSize = time.length;
-      inFlightRef.current = true;
-      analyzer.analyze(time, sampleRate).then(
-        (result) => {
-          if (run !== runIdRef.current) return;
-          inFlightRef.current = false;
-          const hz = result.pitchHz;
-          const pitchHistory = [...pitchHistoryRef.current, hz].slice(
-            -PITCH_HISTORY_POINTS,
-          );
-          pitchHistoryRef.current = pitchHistory;
-          const volumeHistory = [
-            ...volumeHistoryRef.current,
-            result.rmsDb,
-          ].slice(-VOLUME_HISTORY_POINTS);
-          volumeHistoryRef.current = volumeHistory;
-          const row = downsampleSpectrogramRow(
-            result.spectrumDb,
+    }
+    const run = runIdRef.current;
+    const sampleRate = ctx.sampleRate;
+    const fftSize = time.length;
+    inFlightRef.current = true;
+    analyzer.analyze(time, sampleRate).then(
+      (result) => {
+        if (run !== runIdRef.current) return;
+        inFlightRef.current = false;
+        const hz = result.pitchHz;
+        const pitchHistory = [...pitchHistoryRef.current, hz].slice(
+          -PITCH_HISTORY_POINTS,
+        );
+        pitchHistoryRef.current = pitchHistory;
+        const volumeHistory = [...volumeHistoryRef.current, result.rmsDb].slice(
+          -VOLUME_HISTORY_POINTS,
+        );
+        volumeHistoryRef.current = volumeHistory;
+        const row = downsampleSpectrogramRow(
+          result.spectrumDb,
+          sampleRate,
+          fftSize,
+        );
+        const history = [...historyRef.current, row].slice(-SPECTROGRAM_ROWS);
+        historyRef.current = history;
+        const spectrumPeakDb = updateSpectrumPeak(
+          peakRef.current,
+          result.spectrumDb,
+        );
+        peakRef.current = spectrumPeakDb;
+        const harmonicsDb = hz === null ? EMPTY_HARMONICS : result.harmonicsDb;
+        if (hz !== null) {
+          lastHarmonicsRef.current = summarizeHarmonics([
+            { harmonicsDb: result.harmonicsDb, balanceDb: result.balanceDb },
+          ]);
+        }
+        setState({
+          running: true,
+          error: null,
+          snapshot: {
+            hz,
+            pitchHistory,
+            volumeHistory,
+            rmsDb: result.rmsDb,
+            peakDb: result.peakDb,
+            harmonicsDb,
+            harmonicsSummary: lastHarmonicsRef.current,
+            spectrumDb: result.spectrumDb,
+            spectrumPeakDb,
+            history,
             sampleRate,
             fftSize,
-          );
-          const history = [...historyRef.current, row].slice(-SPECTROGRAM_ROWS);
-          historyRef.current = history;
-          const spectrumPeakDb = updateSpectrumPeak(
-            peakRef.current,
-            result.spectrumDb,
-          );
-          peakRef.current = spectrumPeakDb;
-          const harmonicsDb =
-            hz === null ? EMPTY_HARMONICS : result.harmonicsDb;
-          if (hz !== null) {
-            lastHarmonicsRef.current = summarizeHarmonics([
-              { harmonicsDb: result.harmonicsDb, balanceDb: result.balanceDb },
-            ]);
-          }
-          setState({
-            running: true,
-            error: null,
-            snapshot: {
-              hz,
-              pitchHistory,
-              volumeHistory,
-              rmsDb: result.rmsDb,
-              peakDb: result.peakDb,
-              harmonicsDb,
-              harmonicsSummary: lastHarmonicsRef.current,
-              spectrumDb: result.spectrumDb,
-              spectrumPeakDb,
-              history,
-              sampleRate,
-              fftSize,
-            },
-          });
-        },
-        (error: unknown) => {
-          if (run !== runIdRef.current) return;
-          inFlightRef.current = false;
-          runningRef.current = false;
-          release();
-          lastHarmonicsRef.current = null;
-          setState({
-            running: false,
-            error: errorMessage(error),
-            snapshot: EMPTY_SNAPSHOT,
-          });
-        },
-      );
-    },
-    [release],
-  );
+          },
+        });
+      },
+      (error: unknown) => {
+        if (run !== runIdRef.current) return;
+        inFlightRef.current = false;
+        runningRef.current = false;
+        release();
+        lastHarmonicsRef.current = null;
+        setState({
+          running: false,
+          error: errorMessage(error),
+          snapshot: EMPTY_SNAPSHOT,
+        });
+      },
+    );
+  });
 
-  const openAudio = useCallback(async (): Promise<void> => {
+  const openAudio = useMemoizedFn(async (): Promise<void> => {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -237,9 +233,9 @@ export function useRealtimeAudio(): RealtimeAudio {
       for (const track of stream.getTracks()) track.stop();
       throw error;
     }
-  }, []);
+  });
 
-  const start = useCallback(async (): Promise<void> => {
+  const start = useMemoizedFn(async (): Promise<void> => {
     if (runningRef.current) return;
     runningRef.current = true;
     setState((prev) => ({ ...prev, error: null }));
@@ -266,23 +262,21 @@ export function useRealtimeAudio(): RealtimeAudio {
         snapshot: EMPTY_SNAPSHOT,
       });
     }
-  }, [openAudio, release, tick]);
+  });
 
-  const stop = useCallback((): void => {
+  const stop = useMemoizedFn((): void => {
     runningRef.current = false;
     release();
     lastHarmonicsRef.current = null;
     setState({ running: false, error: null, snapshot: EMPTY_SNAPSHOT });
-  }, [release]);
+  });
 
-  useEffect(() => {
-    return () => {
-      runningRef.current = false;
-      release();
-      analyzerRef.current?.dispose();
-      analyzerRef.current = null;
-    };
-  }, [release]);
+  useUnmount(() => {
+    runningRef.current = false;
+    release();
+    analyzerRef.current?.dispose();
+    analyzerRef.current = null;
+  });
 
   return {
     ...state.snapshot,

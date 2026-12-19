@@ -1,7 +1,8 @@
 import { analyzeRecording } from '@/lib/audio-analysis';
 import type { VoiceAnalysisResult } from '@vt/core';
+import { useRequest } from 'ahooks';
 import { Alert, Drawer, Spin, Typography } from 'antd';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { AnalysisReport } from './analysis/AnalysisReport';
 
 export { buildSpectrumSpec } from './analysis/spectrum';
@@ -23,31 +24,24 @@ export function AudioAnalysisDrawer({
   sourceUrl,
   onClose,
 }: Readonly<AudioAnalysisDrawerProps>): ReactNode {
-  const [settled, setSettled] = useState<SettledState | null>(null);
+  const { data } = useRequest(
+    async (): Promise<SettledState> => {
+      if (rel === null) throw new Error('未选择录音');
+      try {
+        const result = await analyzeRecording(rel);
+        return { rel, status: 'ready', result };
+      } catch (error) {
+        return {
+          rel,
+          status: 'error',
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    { ready: open && rel !== null, refreshDeps: [open, rel] },
+  );
 
-  useEffect(() => {
-    if (!open || rel === null) return;
-    let cancelled = false;
-    analyzeRecording(rel).then(
-      (result) => {
-        if (!cancelled) setSettled({ rel, status: 'ready', result });
-      },
-      (error: unknown) => {
-        if (!cancelled) {
-          setSettled({
-            rel,
-            status: 'error',
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [open, rel]);
-
-  const current = settled !== null && settled.rel === rel ? settled : null;
+  const current = data && data.rel === rel ? data : null;
 
   let content: ReactNode;
   if (current === null) {

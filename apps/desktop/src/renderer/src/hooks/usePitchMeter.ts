@@ -4,7 +4,8 @@ import {
   type RealtimeFrameAnalyzer,
 } from '@/lib/realtime-frame-client';
 import { median, pct } from '@vt/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemoizedFn, useUnmount } from 'ahooks';
+import { useRef, useState } from 'react';
 
 /** 每 70ms 采一帧（旧版 app.js:198-226 的节流值） */
 const SAMPLE_INTERVAL_MS = 70;
@@ -77,7 +78,7 @@ export function usePitchMeter(): PitchMeter {
   const runRef = useRef(0);
   const inFlightRef = useRef(false);
 
-  const ensureMic = useCallback(async (): Promise<MediaStream> => {
+  const ensureMic = useMemoizedFn(async (): Promise<MediaStream> => {
     if (streamRef.current && analyserRef.current) return streamRef.current;
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -105,14 +106,14 @@ export function usePitchMeter(): PitchMeter {
       for (const t of stream.getTracks()) t.stop();
       throw e;
     }
-  }, []);
+  });
 
-  const resume = useCallback(async (): Promise<void> => {
+  const resume = useMemoizedFn(async (): Promise<void> => {
     const ctx = ctxRef.current;
     if (ctx?.state === 'suspended') await ctx.resume();
-  }, []);
+  });
 
-  const startMeter = useCallback((): void => {
+  const startMeter = useMemoizedFn((): void => {
     if (rafRef.current !== null) return;
     activeRef.current = true;
     runRef.current += 1;
@@ -163,40 +164,38 @@ export function usePitchMeter(): PitchMeter {
       );
     };
     rafRef.current = requestAnimationFrame(tick);
-  }, []);
+  });
 
-  const stopMeter = useCallback((): void => {
+  const stopMeter = useMemoizedFn((): void => {
     activeRef.current = false;
     runRef.current += 1;
     inFlightRef.current = false;
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     setHz(null);
-  }, []);
+  });
 
-  const resetStats = useCallback((): void => {
+  const resetStats = useMemoizedFn((): void => {
     framesRef.current = [];
     statsRef.current = null;
     setStats(null);
-  }, []);
+  });
 
-  useEffect(() => {
-    return () => {
-      activeRef.current = false;
-      runRef.current += 1;
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-      const stream = streamRef.current;
-      streamRef.current = null;
-      if (stream) for (const t of stream.getTracks()) t.stop();
-      const ctx = ctxRef.current;
-      ctxRef.current = null;
-      analyserRef.current = null;
-      if (ctx) void ctx.close();
-      analyzerRef.current?.dispose();
-      analyzerRef.current = null;
-    };
-  }, []);
+  useUnmount(() => {
+    activeRef.current = false;
+    runRef.current += 1;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    const stream = streamRef.current;
+    streamRef.current = null;
+    if (stream) for (const t of stream.getTracks()) t.stop();
+    const ctx = ctxRef.current;
+    ctxRef.current = null;
+    analyserRef.current = null;
+    if (ctx) void ctx.close();
+    analyzerRef.current?.dispose();
+    analyzerRef.current = null;
+  });
 
   return {
     hz,

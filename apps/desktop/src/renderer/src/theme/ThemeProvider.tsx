@@ -1,10 +1,9 @@
-import { useLocalStorageState } from 'ahooks';
+import { useLocalStorageState, useMemoizedFn } from 'ahooks';
 import { App as AntdApp, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
   useMemo,
   useSyncExternalStore,
@@ -100,10 +99,7 @@ export function ThemeProvider({
 
   const resolvedTheme: ColorMode = resolveTheme(safeMode, systemDark);
 
-  const setMode = useCallback(
-    (next: ThemeMode) => setStored(next),
-    [setStored],
-  );
+  const setMode = useMemoizedFn((next: ThemeMode) => setStored(next));
 
   const contextValue = useMemo(
     () => ({ mode: safeMode, setMode, resolvedTheme }),

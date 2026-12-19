@@ -92,7 +92,10 @@ describe('ExerciseCard', () => {
 
   describe('countdown', () => {
     beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      // ahooks useCountDown 按 Date.now() 计算剩余时间：只假 interval 不推进会停在 01:00
+      vi.useFakeTimers({
+        toFake: ['setInterval', 'clearInterval', 'Date'],
+      });
     });
     afterEach(() => {
       vi.useRealTimers();

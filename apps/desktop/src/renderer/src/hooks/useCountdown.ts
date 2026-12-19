@@ -1,5 +1,5 @@
 import { pad2 } from '@vt/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCountDown as useAhooksCountdown } from 'ahooks';
 
 export interface UseCountdownOptions {
   /** 这一项的时长（分钟），倒计时归零后停止 */
@@ -25,39 +25,16 @@ export function useCountdown({
   onFinish,
 }: UseCountdownOptions): Countdown {
   const total = Math.max(0, Math.round(minutes * 60));
-  const [left, setLeft] = useState(total);
-  const [finished, setFinished] = useState(false);
-  /** 已经应用到 state 上的 (时长, 计时中) 组合，用来判断要不要在渲染期重置 */
-  const [applied, setApplied] = useState({ total, active });
-  const onFinishRef = useRef(onFinish);
-
-  useEffect(() => {
-    onFinishRef.current = onFinish;
+  const [countdownMs] = useAhooksCountdown({
+    leftTime: active && total > 0 ? total * 1000 : undefined,
+    interval: 1000,
+    onEnd: onFinish,
   });
-
-  // 换了一项或这一项被重新开始：渲染期直接重置，不放进 effect（effect 里同步 setState 会多一轮渲染）
-  if (applied.total !== total || applied.active !== active) {
-    setApplied({ total, active });
-    setLeft(total);
-    setFinished(false);
-  }
-
-  useEffect(() => {
-    if (!active || total <= 0) return;
-    let rest = total;
-    const handle = setInterval(() => {
-      rest -= 1;
-      if (rest > 0) {
-        setLeft(rest);
-        return;
-      }
-      clearInterval(handle);
-      setLeft(0);
-      setFinished(true);
-      onFinishRef.current();
-    }, 1000);
-    return () => clearInterval(handle);
-  }, [active, total]);
+  const left =
+    active && total > 0
+      ? Math.min(total, Math.ceil(countdownMs / 1000))
+      : total;
+  const finished = active && total > 0 && countdownMs === 0;
 
   return {
     left,

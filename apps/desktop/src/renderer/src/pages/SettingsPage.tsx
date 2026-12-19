@@ -7,6 +7,7 @@ import {
 import { PageContainer } from '@ant-design/pro-components';
 import { useStore } from '@tanstack/react-store';
 import { DOW, todayISO } from '@vt/core';
+import { useMemoizedFn } from 'ahooks';
 import {
   App,
   Button,
@@ -18,7 +19,7 @@ import {
   theme,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTheme, type ThemeMode } from '../theme';
 
 const FALLBACK_DAYS = [1, 2, 3, 4, 5];
@@ -60,38 +61,35 @@ export default function SettingsPage(): ReactNode {
     setMinutes(profile.minutes || 20);
   }
 
-  const toggleDay = useCallback((d: number): void => {
+  const toggleDay = useMemoizedFn((d: number): void => {
     setDays((prev) => {
       const i = prev.indexOf(d);
       if (i >= 0) return prev.length > 1 ? prev.filter((x) => x !== d) : prev;
       return [...prev, d].sort((a, b) => a - b);
     });
-  }, []);
+  });
 
-  const save = useCallback(
-    (rebuildAll: boolean): void => {
-      const min = Math.max(10, Math.min(40, Number(minutes) || 20));
-      const patch = {
-        startDate: start || todayISO(),
-        trainingDays: days.slice(),
-        minutes: min,
-      };
-      if (!state.plan) {
-        saveProfile(patch, 'keep');
-        message.warning('还没有路线，先去「复评」做基线');
-        return;
-      }
-      saveProfile(patch, rebuildAll ? 'rebuildAll' : 'rebuildUpcoming');
-      message.success(
-        rebuildAll
-          ? '已按当前分数重建全部日程（打卡记录保留）'
-          : '已保留历史，重排今天及以后的练习',
-      );
-    },
-    [days, message, minutes, start, state.plan],
-  );
+  const save = useMemoizedFn((rebuildAll: boolean): void => {
+    const min = Math.max(10, Math.min(40, Number(minutes) || 20));
+    const patch = {
+      startDate: start || todayISO(),
+      trainingDays: days.slice(),
+      minutes: min,
+    };
+    if (!state.plan) {
+      saveProfile(patch, 'keep');
+      message.warning('还没有路线，先去「复评」做基线');
+      return;
+    }
+    saveProfile(patch, rebuildAll ? 'rebuildAll' : 'rebuildUpcoming');
+    message.success(
+      rebuildAll
+        ? '已按当前分数重建全部日程（打卡记录保留）'
+        : '已保留历史，重排今天及以后的练习',
+    );
+  });
 
-  const rebuildAll = useCallback((): void => {
+  const rebuildAll = useMemoizedFn((): void => {
     modal.confirm({
       title: '按当前分数重建全部日程',
       content:
@@ -101,9 +99,9 @@ export default function SettingsPage(): ReactNode {
       cancelText: '取消',
       onOk: () => save(true),
     });
-  }, [modal, save]);
+  });
 
-  const exportAll = useCallback(async (): Promise<void> => {
+  const exportAll = useMemoizedFn(async (): Promise<void> => {
     const res = await window.vt.data.exportJson(
       JSON.stringify(state, null, 2),
       'voice-training-' + today + '.json',
@@ -111,19 +109,19 @@ export default function SettingsPage(): ReactNode {
     if (res.ok) message.success('已导出到 ' + res.path);
     else if (res.error === '已取消') message.info('已取消导出');
     else message.error('导出失败：' + res.error);
-  }, [message, state, today]);
+  });
 
-  const openDataFolder = useCallback(async (): Promise<void> => {
+  const openDataFolder = useMemoizedFn(async (): Promise<void> => {
     const res = await window.vt.data.openFolder();
     if (res.ok) message.success('已打开 ' + res.dir);
     else message.error('打开失败：' + res.error);
-  }, [message]);
+  });
 
-  const openRecFolder = useCallback(async (): Promise<void> => {
+  const openRecFolder = useMemoizedFn(async (): Promise<void> => {
     const res = await window.vt.rec.openFolder();
     if (res.ok) message.success('已打开 ' + res.dir);
     else message.error('打开失败：' + res.error);
-  }, [message]);
+  });
 
   const hintStyle = { fontSize: 12, color: token.colorTextSecondary };
   const labelStyle = { fontSize: 12, color: token.colorTextSecondary };

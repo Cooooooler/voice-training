@@ -4,14 +4,9 @@ import { PageContainer } from '@ant-design/pro-components';
 import { useStore } from '@tanstack/react-store';
 import { pad2, todayISO, weekIndexForDate } from '@vt/core';
 import type { RecordingItem } from '@vt/shared';
+import { useMemoizedFn, useRequest, useUnmount } from 'ahooks';
 import { App, Button } from 'antd';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { AudioAnalysisDrawer } from '../components/AudioAnalysisDrawer';
 import { usePitchMeter } from '../hooks/usePitchMeter';
 import { useRecorder } from '../hooks/useRecorder';
@@ -26,85 +21,78 @@ export default function RecordPage(): ReactNode {
   const meter = usePitchMeter();
 
   const [kind, setKind] = useState<string>('基线');
-  const [items, setItems] = useState<RecordingItem[]>([]);
-  const [sources, setSources] = useState<Record<string, string>>({});
-  const [listError, setListError] = useState<string | null>(null);
-  const [listing, setListing] = useState(true);
   const [analyzing, setAnalyzing] = useState<RecordingItem | null>(null);
 
   const urlsRef = useRef<Record<string, string>>({});
-  const genRef = useRef(0);
-  const aliveRef = useRef(true);
+  const runRef = useRef(0);
 
-  const refresh = useCallback(async (): Promise<void> => {
-    const gen = ++genRef.current;
-    const res = await window.vt.rec.list();
-    if (gen !== genRef.current || !aliveRef.current) return;
-    if (!res.ok) {
-      setListError(res.error);
-      setItems([]);
-      setListing(false);
+  const { data, error, loading, refreshAsync } = useRequest(
+    async () => {
+      // runRef 只用于过期时回收 objectURL，与 useRequest 的取消计数无关
+      const run = ++runRef.current;
+      const res = await window.vt.rec.list();
+      if (!res.ok) throw new Error(res.error);
+      const sources = await loadRecordingSources(res.items);
+      if (run !== runRef.current) {
+        for (const u of Object.values(sources)) URL.revokeObjectURL(u);
+        throw new Error('stale');
+      }
+      return { items: res.items, sources };
+    },
+    {
+      onError() {
+        // 错误已由 error state 交给列表区展示，这里不再重复打印
+      },
+      onSuccess(next) {
+        const old = urlsRef.current;
+        urlsRef.current = next.sources;
+        for (const u of Object.values(old)) URL.revokeObjectURL(u);
+      },
+    },
+  );
+
+  useUnmount(() => {
+    runRef.current += 1;
+    const urls = urlsRef.current;
+    urlsRef.current = {};
+    for (const u of Object.values(urls)) URL.revokeObjectURL(u);
+  });
+
+  const items = data?.items ?? [];
+  const sources = data?.sources ?? {};
+  const listing = loading;
+  const listError = error
+    ? error instanceof Error
+      ? error.message
+      : String(error)
+    : null;
+
+  const upload = useMemoizedFn(async (blob: Blob): Promise<void> => {
+    if (!blob.size) {
+      message.warning('没录到声音');
       return;
     }
-    setItems(res.items);
-    setListError(null);
-    // 并发读（见 loadRecordingSources）：全部回来之后再统一判 gen、统一登记/回收 objectURL
-    const created = await loadRecordingSources(res.items);
-    if (gen !== genRef.current || !aliveRef.current) {
-      for (const u of Object.values(created)) URL.revokeObjectURL(u);
-      return;
-    }
-    const old = urlsRef.current;
-    urlsRef.current = created;
-    setSources(created);
-    for (const u of Object.values(old)) URL.revokeObjectURL(u);
-    setListing(false);
-  }, []);
-
-  useEffect(() => {
-    aliveRef.current = true;
-    // 挂载时拉一次录音列表本就是 effect 的正当用途；refresh 里没有同步 setState，
-    // 只有 await 之后的异步结果，不会造成级联渲染。
-    void refresh();
-    return () => {
-      aliveRef.current = false;
-      genRef.current += 1;
-      const urls = urlsRef.current;
-      urlsRef.current = {};
-      for (const u of Object.values(urls)) URL.revokeObjectURL(u);
-    };
-  }, [refresh]);
-
-  const upload = useCallback(
-    async (blob: Blob): Promise<void> => {
-      if (!blob.size) {
-        message.warning('没录到声音');
+    const week = 'W' + pad2(weekIndexForDate(plan, todayISO()));
+    const name = kind + '-' + stamp(new Date());
+    try {
+      const data = new Uint8Array(await blob.arrayBuffer());
+      const res = await window.vt.rec.save({ week, name, data });
+      if (!res.ok) {
+        message.error('上传失败：' + res.error);
         return;
       }
-      const week = 'W' + pad2(weekIndexForDate(plan, todayISO()));
-      const name = kind + '-' + stamp(new Date());
-      try {
-        const data = new Uint8Array(await blob.arrayBuffer());
-        const res = await window.vt.rec.save({ week, name, data });
-        if (!res.ok) {
-          message.error('上传失败：' + res.error);
-          return;
-        }
-        message.success('已保存到 recordings/' + res.rel);
-        setListing(true);
-        await refresh();
-      } catch (e) {
-        message.error(
-          '上传失败：' + (e instanceof Error ? e.message : String(e)),
-        );
-      }
-    },
-    [kind, message, refresh, plan],
-  );
+      message.success('已保存到 recordings/' + res.rel);
+      await refreshAsync().catch(() => undefined);
+    } catch (e) {
+      message.error(
+        '上传失败：' + (e instanceof Error ? e.message : String(e)),
+      );
+    }
+  });
 
   const recorder = useRecorder(upload);
 
-  const onStart = useCallback(async (): Promise<void> => {
+  const onStart = useMemoizedFn(async (): Promise<void> => {
     let stream: MediaStream;
     try {
       stream = await meter.ensureMic();
@@ -124,36 +112,32 @@ export default function RecordPage(): ReactNode {
         '开始录音失败：' + (e instanceof Error ? e.message : String(e)),
       );
     }
-  }, [message, meter, recorder]);
+  });
 
-  const onDelete = useCallback(
-    (rel: string): void => {
-      modal.confirm({
-        title: '删除录音',
-        content: '删除 ' + rel + ' ？',
-        okText: '删除',
-        okButtonProps: { danger: true },
-        cancelText: '取消',
-        onOk: async () => {
-          const res = await window.vt.rec.remove(rel);
-          if (!res.ok) {
-            message.error('删除失败：' + res.error);
-            return;
-          }
-          message.success('已删除 ' + rel);
-          setListing(true);
-          await refresh();
-        },
-      });
-    },
-    [message, modal, refresh],
-  );
+  const onDelete = useMemoizedFn((rel: string): void => {
+    modal.confirm({
+      title: '删除录音',
+      content: '删除 ' + rel + ' ？',
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        const res = await window.vt.rec.remove(rel);
+        if (!res.ok) {
+          message.error('删除失败：' + res.error);
+          return;
+        }
+        message.success('已删除 ' + rel);
+        await refreshAsync().catch(() => undefined);
+      },
+    });
+  });
 
-  const openRecFolder = useCallback(async (): Promise<void> => {
+  const openRecFolder = useMemoizedFn(async (): Promise<void> => {
     const res = await window.vt.rec.openFolder();
     if (res.ok) message.success('已打开 ' + res.dir);
     else message.error('打开失败：' + res.error);
-  }, [message]);
+  });
 
   return (
     <PageContainer

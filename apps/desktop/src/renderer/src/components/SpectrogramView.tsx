@@ -1,6 +1,7 @@
 import { PauseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons';
+import { useBoolean, useMemoizedFn } from 'ahooks';
 import { Button, theme, Typography } from 'antd';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import SpectrogramPlugin from 'wavesurfer.js/plugins/spectrogram';
 
@@ -16,7 +17,7 @@ export function SpectrogramView({
   const waveRef = useRef<HTMLElement | null>(null);
   const specRef = useRef<HTMLElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [playing, { setTrue, setFalse }] = useBoolean(false);
 
   useEffect(() => {
     if (!url) return;
@@ -45,20 +46,20 @@ export function SpectrogramView({
       ],
     });
     wsRef.current = ws;
-    ws.on('play', () => setPlaying(true));
-    ws.on('pause', () => setPlaying(false));
-    ws.on('finish', () => setPlaying(false));
+    ws.on('play', setTrue);
+    ws.on('pause', setFalse);
+    ws.on('finish', setFalse);
     return () => {
       wsRef.current = null;
-      setPlaying(false);
+      setFalse();
       ws.destroy();
     };
-  }, [url, token.colorTextQuaternary, token.colorPrimary]);
+  }, [url, setFalse, setTrue, token.colorTextQuaternary, token.colorPrimary]);
 
-  const toggle = (): void => {
+  const toggle = useMemoizedFn((): void => {
     const ws = wsRef.current;
     if (ws) void ws.playPause();
-  };
+  });
 
   return (
     <div className="flex flex-col gap-2">
