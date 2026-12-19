@@ -96,9 +96,11 @@ export function useRecordingPlayer(
       patch({ playing: false });
       toast.error('无法试听：' + errorMessage(err));
     };
+    // 部分环境（如 jsdom）的 play() 同步抛错，其余返回 Promise；分开处理两者
+    const start = (): unknown => audio.play();
     let result: unknown;
     try {
-      result = audio.play();
+      result = start();
     } catch (err) {
       fail(err);
       return;
