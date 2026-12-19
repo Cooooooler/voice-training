@@ -25,6 +25,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { submitAssessment, vtStore } from '@/lib/store';
+import { AssessRecorder } from '@/pages/assess/AssessRecorder';
 import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
 import { BASELINE_SCRIPT, DIMS } from '@vt/core';
@@ -135,6 +136,7 @@ export default function AssessPage(): ReactNode {
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-5">
+                <AssessRecorder onF0={(hz) => setF0(hz)} />
                 <Collapsible className="vt-sketch-host vt-sketch-ink-border relative rounded-lg border-0">
                   <SketchLayer
                     shape="rect"
@@ -218,7 +220,7 @@ export default function AssessPage(): ReactNode {
           </Card>
 
           <div className="flex flex-col gap-4">
-            <Card>
+            <Card className="flex-1">
               <CardHeader>
                 <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
                   音高与使用场景

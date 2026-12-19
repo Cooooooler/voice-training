@@ -102,6 +102,20 @@ export async function flushNow(): Promise<void> {
   await persist(vtStore.state);
 }
 
+/** 清空全部训练数据并回到初始状态；失败时不动 store */
+export async function resetAllData(): Promise<void> {
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  const res = await window.vt.data.resetAll();
+  if (!res.ok) throw new Error(res.error);
+  vtStore.setState(() => defaultState());
+  vtMeta.setState((m) => ({ ...m, error: null }));
+  // 把默认状态写回磁盘，避免留下空的 state.json
+  await persist(vtStore.state);
+}
+
 let booted = false;
 
 /** 启动时读盘；重复调用无副作用（StrictMode 双挂载也安全） */

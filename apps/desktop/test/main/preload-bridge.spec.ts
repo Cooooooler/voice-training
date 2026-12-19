@@ -118,6 +118,12 @@ const invocations: Invocation[] = [
     args: ['{"a":1}', 'vt-state.json'],
   },
   {
+    name: 'data.resetAll',
+    run: () => api.data.resetAll(),
+    channel: 'data:reset',
+    args: [],
+  },
+  {
     name: 'window.setTitleBarTheme',
     run: () => api.window.setTitleBarTheme('dark'),
     channel: 'window:titlebar-theme',

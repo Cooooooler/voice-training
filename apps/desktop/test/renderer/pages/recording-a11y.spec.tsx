@@ -1,4 +1,4 @@
-import RecordPage from '@/pages/RecordPage';
+import AssessPage from '@/pages/AssessPage';
 import {
   installVt,
   renderPage,
@@ -7,7 +7,7 @@ import {
 } from '@test/support/utils';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pitch = vi.hoisted(() => ({
   hz: null as number | null,
@@ -29,8 +29,8 @@ vi.mock('@/hooks/usePitchMeter', () => ({
   usePitchMeter: () => pitch,
 }));
 
-vi.mock('@/components/AudioAnalysisDrawer', () => ({
-  AudioAnalysisDrawer: () => null,
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
 }));
 
 class FakeMediaRecorder {
@@ -51,6 +51,9 @@ class FakeMediaRecorder {
   });
 }
 
+let originalCreate: PropertyDescriptor | undefined;
+let originalRevoke: PropertyDescriptor | undefined;
+
 beforeEach(() => {
   resetStores(stateWithPlan());
   pitch.hz = null;
@@ -66,11 +69,33 @@ beforeEach(() => {
   } as unknown as MediaStream);
   pitch.resume.mockResolvedValue(undefined);
   installVt();
+  originalCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  Object.defineProperty(URL, 'createObjectURL', {
+    value: vi.fn(() => 'blob:a11y-1'),
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    value: vi.fn(),
+    configurable: true,
+    writable: true,
+  });
 });
 
-describe('RecordPage 实时音高读数与无障碍', () => {
+afterEach(() => {
+  for (const [key, desc] of [
+    ['createObjectURL', originalCreate],
+    ['revokeObjectURL', originalRevoke],
+  ] as const) {
+    if (desc) Object.defineProperty(URL, key, desc);
+    else Reflect.deleteProperty(URL, key);
+  }
+});
+
+describe('AssessPage 实时音高读数与无障碍', () => {
   it('无读数时音高条具备 meter 语义、占位与刻度', () => {
-    renderPage(<RecordPage />);
+    renderPage(<AssessPage />);
     const meter = screen.getByRole('meter', { name: '录音实时音高' });
     expect(meter).toHaveAttribute('aria-valuemin', '0');
     expect(meter).toHaveAttribute('aria-valuemax', '100');
@@ -92,7 +117,7 @@ describe('RecordPage 实时音高读数与无障碍', () => {
 
   it('有读数时按 70–320Hz 映射填充并朗读 Hz', () => {
     pitch.hz = 195;
-    renderPage(<RecordPage />);
+    renderPage(<AssessPage />);
     const meter = screen.getByRole('meter', { name: '录音实时音高' });
     expect(meter).toHaveAttribute('aria-valuenow', '50');
     expect(meter).toHaveAttribute('aria-valuetext', '195 Hz');
@@ -107,7 +132,7 @@ describe('RecordPage 实时音高读数与无障碍', () => {
 
   it('音高为 0 时仍显示暂无读数与零填充', () => {
     pitch.hz = 0;
-    renderPage(<RecordPage />);
+    renderPage(<AssessPage />);
     const meter = screen.getByRole('meter', { name: '录音实时音高' });
     expect(meter).toHaveAttribute('aria-valuenow', '0');
     expect(meter).toHaveAttribute('aria-valuetext', '暂无读数');
@@ -118,26 +143,28 @@ describe('RecordPage 实时音高读数与无障碍', () => {
     expect(fill?.style.transform).toBe('scaleX(0)');
   });
 
-  it('有统计时显示中位数与分位帧数，并可重置统计', async () => {
-    const user = userEvent.setup();
+  it('有统计帧时实时读数取整显示为 Hz 且音高条仍按读数映射', () => {
     pitch.stats = { median: 195.4, p10: 150.2, p90: 260.6, count: 12 };
-    renderPage(<RecordPage />);
-    expect(
-      screen.getByText('中位数 195 Hz · P10 150 · P90 261 · 12 帧'),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /重置统计/ }));
-    expect(pitch.resetStats).toHaveBeenCalledTimes(1);
+    pitch.hz = 195;
+    renderPage(<AssessPage />);
+    expect(screen.getByText('195 Hz')).toBeInTheDocument();
+    const meter = screen.getByRole('meter', { name: '录音实时音高' });
+    expect(meter).toHaveAttribute('aria-valuenow', '50');
+    expect(meter).toHaveAttribute('aria-valuetext', '195 Hz');
+    const visual = meter.previousElementSibling as HTMLElement;
+    const fill = visual.querySelector<HTMLElement>('[data-slot="meter-fill"]');
+    expect(fill?.style.transform).toBe('scaleX(0.5)');
   });
 
   it('停止录音后计时与已保存提示保留', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
-    renderPage(<RecordPage />);
+    renderPage(<AssessPage />);
     await user.click(screen.getByRole('button', { name: '开始录音' }));
-    await screen.findByRole('button', { name: '停止并保存' });
+    await screen.findByRole('button', { name: '停止录音' });
     vi.setSystemTime(new Date(2026, 0, 5, 10, 0, 5));
-    await user.click(screen.getByRole('button', { name: '停止并保存' }));
-    expect(screen.getByText('00:05 (已保存)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '停止录音' }));
+    expect(await screen.findByText('00:05 (已保存)')).toBeInTheDocument();
     expect(pitch.stopMeter).toHaveBeenCalledTimes(1);
   });
 });

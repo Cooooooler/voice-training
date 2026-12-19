@@ -1,57 +1,54 @@
-import type { RecordingItem } from '@vt/shared';
+import type {
+  Assessment,
+  Checkin,
+  Plan,
+  PlanDay,
+  Profile,
+  RecordingItem,
+  Scores,
+  VTState,
+} from '@vt/shared';
+import { eq } from 'drizzle-orm';
 import { app } from 'electron';
 import type { Dirent } from 'node:fs';
 import { existsSync, promises as fsp } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
+import {
+  assessmentGoalsTable,
+  assessmentsTable,
+  checkinDoneTable,
+  checkinsTable,
+  closeDb,
+  getDb,
+  metaTable,
+  planDayItemsTable,
+  planDaysTable,
+  planTable,
+  planTrainingDaysTable,
+  planWeeksTable,
+  profileDaysTable,
+  profileGoalsTable,
+  profileTable,
+  scoresTable,
+  snapshotsTable,
+  type AppDb,
+  type Slot,
+} from './db';
 
 export interface StoragePaths {
   root: string;
   dataDir: string;
   recDir: string;
-  stateFile: string;
-  backupFile: string;
+  dbFile: string;
 }
 
 export function dataRoot(): string {
   // 判空与使用必须是同一个值：只用 trim() 判空、却把原值交给 resolve，
-  // 会让 " C:\\x"（前导空格）在 win32 上被当成相对路径拼到 cwd 上，数据写到意想不到的地方。
+  // 会让带前导空格的值在 win32 上被当成相对路径拼到 cwd 上，数据写到意想不到的地方。
   const override = process.env.VT_DATA_ROOT?.trim();
   // 用户数据根：应用目录在打包后位于只读的 app.asar 内，开发时又是仓库根（会被 git 忽略清单跳过），
   // 都不是数据的正确落点。VT_DATA_ROOT 仍是最高优先（单测与临时目录用）。
   return override ? resolve(override) : app.getPath('userData');
-}
-
-/**
- * 迁移来源候选根，按优先级排列：第一个真的存着 data/state.json 的那个才是老根。
- *
- * 1. `app.getAppPath()`——打包后是 asar 里的旧位置，开发时是 apps/desktop；
- * 2. 它的上两级——重构前是单包仓库，appPath 就是仓库根，那批老数据现在落在 apps/desktop 之外；
- *    打包后这个位置在 asar 外、通常不存在，existsSync 自然跳过。
- */
-export function legacyDataRoots(): string[] {
-  const appPath = app.getAppPath();
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const candidate of [appPath, resolve(appPath, '../..')]) {
-    const root = resolve(candidate);
-    // win32 路径大小写不敏感，去重要折叠大小写再比
-    const key = process.platform === 'win32' ? root.toLowerCase() : root;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(root);
-  }
-  return out;
-}
-
-/** 候选根里第一个真的存着 data/state.json 的那个；一个都没有就返回 null */
-function pickLegacyRoot(targetDataDir: string): string | null {
-  for (const root of legacyDataRoots()) {
-    const dataDir = join(root, 'data');
-    // 候选根与目标重合时跳过：不能从自己搬给自己
-    if (resolve(dataDir) === resolve(targetDataDir)) continue;
-    if (existsSync(join(dataDir, 'state.json'))) return root;
-  }
-  return null;
 }
 
 export function paths(): StoragePaths {
@@ -62,8 +59,7 @@ export function paths(): StoragePaths {
     root,
     dataDir,
     recDir,
-    stateFile: join(dataDir, 'state.json'),
-    backupFile: join(dataDir, 'state.backup.json'),
+    dbFile: join(dataDir, 'voice-training.db'),
   };
 }
 
@@ -71,8 +67,14 @@ export async function ensureDirs(): Promise<void> {
   const p = paths();
   await fsp.mkdir(p.dataDir, { recursive: true });
   await fsp.mkdir(p.recDir, { recursive: true });
-  // 上一次进程在 tmp+rename 之间被杀会留下孤儿文件，启动时清掉
-  await fsp.rm(p.stateFile + '.tmp', { force: true }).catch(() => undefined);
+}
+
+/** 开发阶段不做旧格式兼容：保留入口供启动流程调用，直接什么也不迁 */
+export async function migrateLegacyData(): Promise<{
+  migrated: boolean;
+  copied: number;
+}> {
+  return { migrated: false, copied: 0 };
 }
 
 function safeName(name: string): string {
@@ -87,138 +89,464 @@ function safeName(name: string): string {
   );
 }
 
-async function atomicWrite(file: string, text: string): Promise<void> {
-  const tmp = file + '.tmp';
-  await fsp.writeFile(tmp, text, 'utf8');
-  await fsp.rename(tmp, file);
+const DEFAULT_PROFILE: Profile = {
+  startDate: '',
+  trainingDays: [],
+  minutes: 20,
+  goals: [],
+};
+
+/** 补齐缺省字段：渲染端总是保存完整 VTState，这里也容忍部分对象（v/profile 等缺失时给默认值） */
+function withDefaults(raw: Partial<VTState>): VTState {
+  return {
+    v: raw.v ?? 1,
+    createdAt: raw.createdAt ?? 0,
+    profile: { ...DEFAULT_PROFILE, ...raw.profile },
+    plan: raw.plan ?? null,
+    checkins: raw.checkins ?? {},
+    assessments: raw.assessments ?? [],
+    scores: raw.scores ?? null,
+  };
 }
 
-/** 拷一个文件并在目标处原子落地：目标要么不存在、要么就是完整文件 */
-async function copyFileAtomic(from: string, to: string): Promise<void> {
-  const tmp = to + '.tmp';
-  try {
-    await fsp.copyFile(from, tmp);
-    await fsp.rename(tmp, to);
-  } catch (e) {
-    await fsp.rm(tmp, { force: true }).catch(() => undefined);
-    throw e;
-  }
+function deleteSlot(db: AppDb, slot: Slot): void {
+  db.delete(metaTable).where(eq(metaTable.slot, slot)).run();
+  db.delete(profileTable).where(eq(profileTable.slot, slot)).run();
+  db.delete(profileDaysTable).where(eq(profileDaysTable.slot, slot)).run();
+  db.delete(profileGoalsTable).where(eq(profileGoalsTable.slot, slot)).run();
+  db.delete(planTable).where(eq(planTable.slot, slot)).run();
+  db.delete(planTrainingDaysTable)
+    .where(eq(planTrainingDaysTable.slot, slot))
+    .run();
+  db.delete(planWeeksTable).where(eq(planWeeksTable.slot, slot)).run();
+  db.delete(planDaysTable).where(eq(planDaysTable.slot, slot)).run();
+  db.delete(planDayItemsTable).where(eq(planDayItemsTable.slot, slot)).run();
+  db.delete(checkinsTable).where(eq(checkinsTable.slot, slot)).run();
+  db.delete(checkinDoneTable).where(eq(checkinDoneTable.slot, slot)).run();
+  db.delete(assessmentsTable).where(eq(assessmentsTable.slot, slot)).run();
+  db.delete(assessmentGoalsTable)
+    .where(eq(assessmentGoalsTable.slot, slot))
+    .run();
+  db.delete(scoresTable).where(eq(scoresTable.slot, slot)).run();
+  db.delete(snapshotsTable).where(eq(snapshotsTable.slot, slot)).run();
 }
 
-/** 递归拷一棵目录树，保留层级与文件名；单条失败只 warn，返回成功条数 */
-async function copyTree(from: string, to: string): Promise<number> {
-  try {
-    await fsp.mkdir(to, { recursive: true });
-    const entries = await fsp.readdir(from, { withFileTypes: true });
-    let copied = 0;
-    for (const entry of entries) {
-      const src = join(from, entry.name);
-      const dest = join(to, entry.name);
-      if (entry.isDirectory()) {
-        copied += await copyTree(src, dest);
-      } else if (entry.isFile()) {
-        try {
-          await copyFileAtomic(src, dest);
-          copied += 1;
-        } catch (e) {
-          console.warn('[storage] 迁移文件失败：' + src, e);
-        }
+function metaSet(db: AppDb, slot: Slot, key: string, value: string): void {
+  db.insert(metaTable)
+    .values({ slot, key, value })
+    .onConflictDoUpdate({
+      target: [metaTable.slot, metaTable.key],
+      set: { value },
+    })
+    .run();
+}
+
+/** 把一个 VTState 按表写进指定槽位（调用方负责事务与先清旧行） */
+function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
+  metaSet(db, slot, 'v', String(state.v));
+  metaSet(db, slot, 'createdAt', String(state.createdAt));
+
+  const profile = state.profile;
+  db.insert(profileTable)
+    .values({ slot, startDate: profile.startDate, minutes: profile.minutes })
+    .run();
+  profile.trainingDays.forEach((weekday, position) => {
+    db.insert(profileDaysTable).values({ slot, position, weekday }).run();
+  });
+  profile.goals.forEach((goal, position) => {
+    db.insert(profileGoalsTable).values({ slot, position, goal }).run();
+  });
+
+  const plan = state.plan;
+  metaSet(db, slot, 'plan', plan === null ? 'null' : '1');
+  if (plan) {
+    const sc = plan.scores;
+    db.insert(planTable)
+      .values({
+        slot,
+        generatedAt: plan.generatedAt,
+        minutes: plan.minutes,
+        startDate: plan.startDate,
+        replannedAt: plan.replannedAt,
+        scoresSize: sc.size,
+        scoresPitch: sc.pitch,
+        scoresMelody: sc.melody,
+        scoresArtic: sc.artic,
+        scoresComfort: sc.comfort,
+        scoresPitchMeasured: sc.pitchMeasured ?? null,
+        scoresF0: sc.f0 ?? null,
+      })
+      .run();
+    plan.trainingDays.forEach((weekday, position) => {
+      db.insert(planTrainingDaysTable)
+        .values({ slot, position, weekday })
+        .run();
+    });
+    for (const w of plan.weeks) {
+      db.insert(planWeeksTable)
+        .values({
+          slot,
+          weekIndex: w.index,
+          phase: w.phase,
+          goal: w.goal,
+          why: w.why,
+        })
+        .run();
+      for (const d of w.days) {
+        db.insert(planDaysTable)
+          .values({
+            slot,
+            date: d.date,
+            weekIndex: d.weekIndex,
+            done: d.done === undefined ? null : Number(d.done),
+            replanned: d.replanned === undefined ? null : Number(d.replanned),
+            replannedFromDone:
+              d.replannedFromDone === undefined
+                ? null
+                : Number(d.replannedFromDone),
+          })
+          .run();
+        d.items.forEach((it, position) => {
+          db.insert(planDayItemsTable)
+            .values({
+              slot,
+              date: d.date,
+              position,
+              itemId: it.id,
+              min: it.min,
+            })
+            .run();
+        });
       }
-      // 符号链接等一律不搬，免得把 recordings 之外的路径带进来
-    }
-    return copied;
-  } catch (e) {
-    console.warn('[storage] 迁移目录失败：' + from, e);
-    return 0;
-  }
-}
-
-export interface MigrationResult {
-  migrated: boolean;
-  copied: number;
-}
-
-/**
- * 把老根里的数据一次性搬到新根（userData）。老根由 `legacyDataRoots()` 按优先级挑。
- *
- * - 触发：某个候选根有 data/state.json，而新根没有；
- * - copy 不 move：老数据原地保留，删不删由用户决定；
- * - 幂等：新根已有 state.json 直接跳过，所以重复启动不会重复拷；
- * - 不阻塞启动：任一文件失败只 console.warn 并继续；state.json 最后才落地（tmp+rename），
- *   它是「已迁移」的标记，半截文件永远不会被当成迁移完成。
- */
-export async function migrateLegacyData(): Promise<MigrationResult> {
-  const done: MigrationResult = { migrated: false, copied: 0 };
-  // VT_DATA_ROOT 生效时来源与目标都由调用方指定，迁移只会污染测试隔离
-  if (process.env.VT_DATA_ROOT?.trim()) return done;
-
-  const target = paths();
-  // 幂等：新根已有 state.json 就直接跳过，连候选根都不用扫
-  if (existsSync(target.stateFile)) return done;
-  const legacyRoot = pickLegacyRoot(target.dataDir);
-  if (!legacyRoot) return done;
-  const legacyData = join(legacyRoot, 'data');
-  const legacyState = join(legacyData, 'state.json');
-
-  try {
-    // 迁移先于 ensureDirs 跑，目标目录得自己建
-    await fsp.mkdir(target.dataDir, { recursive: true });
-    await fsp.mkdir(target.recDir, { recursive: true });
-  } catch (e) {
-    console.warn('[storage] 迁移失败：无法创建数据目录：' + target.root, e);
-    return done;
-  }
-
-  const legacyRec = join(legacyRoot, 'recordings');
-  if (existsSync(legacyRec)) {
-    done.copied += await copyTree(legacyRec, target.recDir);
-  }
-
-  const legacyBackup = join(legacyData, 'state.backup.json');
-  if (existsSync(legacyBackup)) {
-    try {
-      await copyFileAtomic(legacyBackup, target.backupFile);
-      done.copied += 1;
-    } catch (e) {
-      console.warn('[storage] 迁移 state.backup.json 失败：' + legacyBackup, e);
     }
   }
 
-  try {
-    await copyFileAtomic(legacyState, target.stateFile);
-    done.copied += 1;
-    done.migrated = true;
-  } catch (e) {
-    // state.json 没落地就不算迁移：下次启动会整轮重试（重复拷是安全的）
-    console.warn('[storage] 迁移 state.json 失败：' + legacyState, e);
+  for (const [date, ck] of Object.entries(state.checkins)) {
+    db.insert(checkinsTable)
+      .values({ slot, date, note: ck.note, at: ck.at ?? null })
+      .run();
+    ck.done.forEach((itemId, position) => {
+      db.insert(checkinDoneTable)
+        .values({ slot, date, position, itemId })
+        .run();
+    });
   }
-  return done;
+
+  for (const a of state.assessments) {
+    db.insert(assessmentsTable)
+      .values({
+        slot,
+        at: a.at,
+        date: a.date,
+        weekIndex: a.weekIndex,
+        f0: a.f0,
+        note: a.note,
+        selfSize: a.self.size,
+        selfPitch: a.self.pitch,
+        selfMelody: a.self.melody,
+        selfArtic: a.self.artic,
+        selfComfort: a.self.comfort,
+        selfF0: a.self.f0 ?? null,
+        selfPitchMeasured: a.self.pitchMeasured ?? null,
+      })
+      .run();
+    a.goals.forEach((goal, position) => {
+      db.insert(assessmentGoalsTable)
+        .values({ slot, at: a.at, position, goal })
+        .run();
+    });
+  }
+
+  const scores = state.scores;
+  metaSet(db, slot, 'has.scores', scores === null ? 'null' : '1');
+  if (scores) {
+    db.insert(scoresTable)
+      .values({
+        slot,
+        size: scores.size,
+        pitch: scores.pitch,
+        melody: scores.melody,
+        artic: scores.artic,
+        comfort: scores.comfort,
+        pitchMeasured: scores.pitchMeasured,
+        f0: scores.f0,
+      })
+      .run();
+  }
+}
+
+function scoreFromRow(row: Record<string, number | null>): Scores {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (v !== null) out[k] = v;
+  }
+  return out as unknown as Scores;
+}
+
+function rowToScores(row: {
+  size: number | null;
+  pitch: number | null;
+  melody: number | null;
+  artic: number | null;
+  comfort: number | null;
+  pitchMeasured: number | null;
+  f0: number | null;
+}): Scores {
+  return scoreFromRow({
+    size: row.size,
+    pitch: row.pitch,
+    melody: row.melody,
+    artic: row.artic,
+    comfort: row.comfort,
+    pitchMeasured: row.pitchMeasured,
+    f0: row.f0,
+  });
+}
+
+/** 从指定槽位的各表重组出一个完整 VTState；该槽位没有任何行时返回 null */
+function readSlot(db: AppDb, slot: Slot): VTState | null {
+  const meta = new Map(
+    db
+      .select()
+      .from(metaTable)
+      .where(eq(metaTable.slot, slot))
+      .all()
+      .map((r) => [r.key, r.value] as const),
+  );
+  if (!meta.size) return null;
+
+  const profileRow = db
+    .select()
+    .from(profileTable)
+    .where(eq(profileTable.slot, slot))
+    .get()!;
+  const profile: Profile = {
+    startDate: profileRow.startDate!,
+    trainingDays: db
+      .select()
+      .from(profileDaysTable)
+      .where(eq(profileDaysTable.slot, slot))
+      .all()
+      .sort((a, b) => a.position - b.position)
+      .map((r) => r.weekday),
+    minutes: profileRow.minutes!,
+    goals: db
+      .select()
+      .from(profileGoalsTable)
+      .where(eq(profileGoalsTable.slot, slot))
+      .all()
+      .sort((a, b) => a.position - b.position)
+      .map((r) => r.goal),
+  };
+
+  let plan: Plan | null = null;
+  if (meta.get('plan') === '1') {
+    const row = db
+      .select()
+      .from(planTable)
+      .where(eq(planTable.slot, slot))
+      .get()!;
+    const days = db
+      .select()
+      .from(planDaysTable)
+      .where(eq(planDaysTable.slot, slot))
+      .all();
+    const items = db
+      .select()
+      .from(planDayItemsTable)
+      .where(eq(planDayItemsTable.slot, slot))
+      .all();
+    const weekRows = db
+      .select()
+      .from(planWeeksTable)
+      .where(eq(planWeeksTable.slot, slot))
+      .all()
+      .sort((a, b) => a.weekIndex - b.weekIndex);
+    plan = {
+      generatedAt: row.generatedAt!,
+      minutes: row.minutes!,
+      trainingDays: db
+        .select()
+        .from(planTrainingDaysTable)
+        .where(eq(planTrainingDaysTable.slot, slot))
+        .all()
+        .sort((a, b) => a.position - b.position)
+        .map((r) => r.weekday),
+      startDate: row.startDate!,
+      scores: rowToScores({
+        size: row.scoresSize,
+        pitch: row.scoresPitch,
+        melody: row.scoresMelody,
+        artic: row.scoresArtic,
+        comfort: row.scoresComfort,
+        pitchMeasured: row.scoresPitchMeasured,
+        f0: row.scoresF0,
+      }),
+      replannedAt: row.replannedAt ?? undefined,
+      weeks: weekRows.map((w) => ({
+        index: w.weekIndex,
+        phase: w.phase!,
+        goal: w.goal!,
+        why: w.why!,
+        days: days
+          .filter((d) => d.weekIndex === w.weekIndex)
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((d) => {
+            const day: PlanDay = {
+              date: d.date,
+              weekIndex: d.weekIndex!,
+              items: items
+                .filter((it) => it.date === d.date)
+                .sort((a, b) => a.position - b.position)
+                .map((it) => ({ id: it.itemId, min: it.min! })),
+            };
+            if (d.done !== null) day.done = d.done === 1;
+            if (d.replanned !== null) day.replanned = d.replanned === 1;
+            if (d.replannedFromDone !== null) {
+              day.replannedFromDone = d.replannedFromDone === 1;
+            }
+            return day;
+          }),
+      })),
+    };
+  }
+
+  const checkRows = db
+    .select()
+    .from(checkinsTable)
+    .where(eq(checkinsTable.slot, slot))
+    .all();
+  const doneRows = db
+    .select()
+    .from(checkinDoneTable)
+    .where(eq(checkinDoneTable.slot, slot))
+    .all();
+  const checkins: Record<string, Checkin> = {};
+  for (const r of checkRows) {
+    const ck: Checkin = {
+      done: doneRows
+        .filter((d) => d.date === r.date)
+        .sort((a, b) => a.position - b.position)
+        .map((d) => d.itemId),
+      note: r.note!,
+    };
+    if (r.at !== null) ck.at = r.at;
+    checkins[r.date] = ck;
+  }
+
+  const aRows = db
+    .select()
+    .from(assessmentsTable)
+    .where(eq(assessmentsTable.slot, slot))
+    .all()
+    .sort((a, b) => a.at - b.at);
+  const goalRows = db
+    .select()
+    .from(assessmentGoalsTable)
+    .where(eq(assessmentGoalsTable.slot, slot))
+    .all();
+  const assessments: Assessment[] = aRows.map((row) => ({
+    at: row.at,
+    date: row.date!,
+    weekIndex: row.weekIndex!,
+    self: rowToScores({
+      size: row.selfSize,
+      pitch: row.selfPitch,
+      melody: row.selfMelody,
+      artic: row.selfArtic,
+      comfort: row.selfComfort,
+      pitchMeasured: row.selfPitchMeasured,
+      f0: row.selfF0,
+    }),
+    f0: row.f0,
+    goals: goalRows
+      .filter((g) => g.at === row.at)
+      .sort((x, y) => x.position - y.position)
+      .map((g) => g.goal),
+    note: row.note!,
+  }));
+
+  let scores: Scores | null = null;
+  if (meta.get('has.scores') === '1') {
+    const row = db
+      .select()
+      .from(scoresTable)
+      .where(eq(scoresTable.slot, slot))
+      .get()!;
+    const { slot: _slot, ...rest } = row;
+    scores = scoreFromRow(rest);
+  }
+
+  return {
+    v: Number(meta.get('v')),
+    createdAt: Number(meta.get('createdAt')),
+    profile,
+    plan,
+    checkins,
+    assessments,
+    scores,
+  };
 }
 
 export async function readState(): Promise<string | null> {
-  try {
-    return await fsp.readFile(paths().stateFile, 'utf8');
-  } catch {
-    return null;
-  }
+  const p = paths();
+  if (!existsSync(p.dbFile)) return null;
+  const state = readSlot(getDb(p.dbFile), 'current');
+  return state === null ? null : JSON.stringify(state);
 }
 
 let saveQueue: Promise<unknown> = Promise.resolve();
 
-/** 串行化保存：并发调用会抢同一个 .tmp，导致 rename 失败或丢内容 */
+/** 串行化保存：并发写入会互相覆盖，备份槽位也会错乱 */
 export function writeState(text: string): Promise<{ savedAt: number }> {
   const run = async (): Promise<{ savedAt: number }> => {
     const p = paths();
-    // 落盘前先拒绝非法载荷：语法非法要抛，语法合法但不是对象（如 "abc" / 123）同样要抛，
-    // 否则 readState 侧拿到的是一个永远解析不出 State 的字符串。
+    // 落盘前先拒绝非法载荷：语法非法要抛，语法合法但不是对象同样要抛
     const parsed: unknown = JSON.parse(text);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('invalid state payload');
     }
     await fsp.mkdir(p.dataDir, { recursive: true });
-    if (existsSync(p.stateFile)) await fsp.copyFile(p.stateFile, p.backupFile);
-    await atomicWrite(p.stateFile, text);
-    return { savedAt: Date.now() };
+    const now = Date.now();
+    const db = getDb(p.dbFile);
+    // 主状态与上一次写入的备份放进同一个事务：current → backup 的整份拷贝后再写新 current
+    db.transaction((tx) => {
+      const prev = readSlot(tx as unknown as AppDb, 'current');
+      deleteSlot(tx as unknown as AppDb, 'backup');
+      if (prev !== null) {
+        writeSlot(tx as unknown as AppDb, 'backup', prev);
+        const prevAt = tx
+          .select()
+          .from(snapshotsTable)
+          .where(eq(snapshotsTable.slot, 'current'))
+          .get()!.updatedAt;
+        tx.insert(snapshotsTable)
+          .values({ slot: 'backup', updatedAt: prevAt })
+          .onConflictDoUpdate({
+            target: snapshotsTable.slot,
+            set: { updatedAt: prevAt },
+          })
+          .run();
+      } else {
+        tx.delete(snapshotsTable)
+          .where(eq(snapshotsTable.slot, 'backup'))
+          .run();
+      }
+      deleteSlot(tx as unknown as AppDb, 'current');
+      writeSlot(
+        tx as unknown as AppDb,
+        'current',
+        withDefaults(parsed as Partial<VTState>),
+      );
+      tx.insert(snapshotsTable)
+        .values({ slot: 'current', updatedAt: now })
+        .onConflictDoUpdate({
+          target: snapshotsTable.slot,
+          set: { updatedAt: now },
+        })
+        .run();
+    });
+    return { savedAt: now };
   };
   const next = saveQueue.then(run, run);
   saveQueue = next.catch(() => undefined);
@@ -226,9 +554,27 @@ export function writeState(text: string): Promise<{ savedAt: number }> {
 }
 
 /**
- * 读一个周目录；读不出来（被删、被锁、根本不是目录）就返回空数组。
- * 单独抽出来是为了能用「指向文件/不存在路径」确定性地测这个容错分支。
+ * 清空全部训练数据：挂在 saveQueue 之后串行执行，避免与进行中的写盘竞争
+ * （否则一次延迟落盘可能在删除之后把旧 state 又写回来）。
  */
+export async function resetAllData(): Promise<void> {
+  const run = async (): Promise<void> => {
+    const p = paths();
+    // Windows 上打开着的数据库文件删不掉：先释放缓存连接再删库与附属文件
+    closeDb();
+    await fsp.rm(p.dbFile, { force: true });
+    await fsp.rm(p.dbFile + '-wal', { force: true });
+    await fsp.rm(p.dbFile + '-shm', { force: true });
+    await fsp.rm(p.dbFile + '-journal', { force: true });
+    await fsp.rm(p.recDir, { recursive: true, force: true });
+    await fsp.mkdir(p.dataDir, { recursive: true });
+    await fsp.mkdir(p.recDir, { recursive: true });
+  };
+  const next = saveQueue.then(run, run);
+  saveQueue = next.catch(() => undefined);
+  await next;
+}
+
 export async function readWeekDir(dir: string): Promise<Dirent[]> {
   try {
     return await fsp.readdir(dir, { withFileTypes: true });

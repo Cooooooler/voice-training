@@ -4,25 +4,14 @@ import { confirmDialog } from '@/components/ui/confirm';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { toast } from '@/components/ui/toast';
-import { usePitchMeter } from '@/hooks/usePitchMeter';
-import { useRecorder } from '@/hooks/useRecorder';
 import { loadRecordingSources } from '@/lib/recordings';
-import { vtStore } from '@/lib/store';
-import { stamp } from '@/pages/record/helpers';
-import { RecorderCard } from '@/pages/record/RecorderCard';
 import { RecordingLibraryCard } from '@/pages/record/RecordingLibraryCard';
-import { useSelector } from '@tanstack/react-store';
-import { pad2, todayISO, weekIndexForDate } from '@vt/core';
 import type { RecordingItem } from '@vt/shared';
 import { useMemoizedFn, useRequest, useUnmount } from 'ahooks';
 import { FolderOpen } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
 export default function RecordPage(): ReactNode {
-  const plan = useSelector(vtStore, (s) => s.plan);
-  const meter = usePitchMeter();
-
-  const [kind, setKind] = useState<string>('基线');
   const [analyzing, setAnalyzing] = useState<RecordingItem | null>(null);
 
   const urlsRef = useRef<Record<string, string>>({});
@@ -68,57 +57,6 @@ export default function RecordPage(): ReactNode {
     listError = error instanceof Error ? error.message : String(error);
   }
 
-  const upload = useMemoizedFn(async (blob: Blob): Promise<void> => {
-    if (!blob.size) {
-      toast.warning('没录到声音');
-      return;
-    }
-    const week = 'W' + pad2(weekIndexForDate(plan, todayISO()));
-    const name = kind + '-' + stamp(new Date());
-    try {
-      const data = new Uint8Array(await blob.arrayBuffer());
-      const res = await window.vt.rec.save({ week, name, data });
-      if (!res.ok) {
-        toast.error('上传失败：' + res.error);
-        return;
-      }
-      toast.success('已保存到 recordings/' + res.rel);
-      await refreshAsync().catch(() => undefined);
-    } catch (e) {
-      toast.error('上传失败：' + (e instanceof Error ? e.message : String(e)));
-    }
-  });
-
-  const recorder = useRecorder(upload);
-
-  const onStart = useMemoizedFn(async (): Promise<void> => {
-    let stream: MediaStream;
-    try {
-      stream = await meter.ensureMic();
-    } catch (e) {
-      toast.error(
-        '拿不到麦克风：' + (e instanceof Error ? e.message : String(e)),
-      );
-      return;
-    }
-    await meter.resume();
-    meter.resetStats();
-    meter.startMeter();
-    try {
-      recorder.start(stream);
-    } catch (e) {
-      meter.stopMeter();
-      toast.error(
-        '开始录音失败：' + (e instanceof Error ? e.message : String(e)),
-      );
-    }
-  });
-
-  const onStop = useMemoizedFn((): void => {
-    recorder.stop();
-    meter.stopMeter();
-  });
-
   const onDelete = useMemoizedFn((rel: string): void => {
     confirmDialog({
       title: '删除录音',
@@ -148,7 +86,7 @@ export default function RecordPage(): ReactNode {
     <>
       <PageHeader
         title="录音"
-        subTitle="本地录音 · 不上传任何服务器"
+        subTitle="录音入口在「复评」页；这里管理已保存的录音"
         extra={
           <Button variant="outline" onClick={() => void openRecFolder()}>
             <FolderOpen
@@ -161,18 +99,6 @@ export default function RecordPage(): ReactNode {
         }
       />
       <SpringStagger className="flex flex-col gap-4">
-        <RecorderCard
-          kind={kind}
-          onKindChange={setKind}
-          recording={recorder.recording}
-          elapsedMs={recorder.elapsedMs}
-          justSaved={recorder.justSaved}
-          hz={meter.hz}
-          stats={meter.stats}
-          onStart={onStart}
-          onStop={onStop}
-          onResetStats={meter.resetStats}
-        />
         <RecordingLibraryCard
           items={items}
           sources={sources}

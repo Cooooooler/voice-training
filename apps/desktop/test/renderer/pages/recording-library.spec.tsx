@@ -10,21 +10,6 @@ import userEvent from '@testing-library/user-event';
 import type { RecordingItem } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const pitch = vi.hoisted(() => ({
-  hz: null,
-  stats: null,
-  micOpened: false,
-  ensureMic: vi.fn(),
-  resume: vi.fn(),
-  startMeter: vi.fn(),
-  stopMeter: vi.fn(),
-  resetStats: vi.fn(),
-}));
-
-vi.mock('@/hooks/usePitchMeter', () => ({
-  usePitchMeter: () => pitch,
-}));
-
 vi.mock('@/components/AudioAnalysisDrawer', () => ({
   AudioAnalysisDrawer: (props: {
     open: boolean;
@@ -39,10 +24,6 @@ vi.mock('@/components/AudioAnalysisDrawer', () => ({
     ) : null,
 }));
 
-function makeStream(): MediaStream {
-  return { getTracks: () => [] } as unknown as MediaStream;
-}
-
 function item(overrides: Partial<RecordingItem> = {}): RecordingItem {
   return {
     rel: 'W01/a.webm',
@@ -53,6 +34,14 @@ function item(overrides: Partial<RecordingItem> = {}): RecordingItem {
   };
 }
 
+function okRead() {
+  return vi.fn(async (_rel: string) => ({
+    ok: true as const,
+    data: new Uint8Array([1, 2]),
+    mime: 'audio/webm',
+  }));
+}
+
 let urlSeq = 0;
 const createObjectURL = vi.fn((blob: Blob) => {
   urlSeq += 1;
@@ -61,32 +50,6 @@ const createObjectURL = vi.fn((blob: Blob) => {
 const revokeObjectURL = vi.fn();
 let originalCreateObjectURL: PropertyDescriptor | undefined;
 let originalRevokeObjectURL: PropertyDescriptor | undefined;
-
-class FakeMediaRecorder {
-  static instances: FakeMediaRecorder[] = [];
-  static isTypeSupported = vi.fn((_mime: string): boolean => true);
-  state: 'inactive' | 'recording' = 'inactive';
-  ondataavailable: ((event: BlobEvent) => void) | null = null;
-  onstop: (() => void) | null = null;
-  readonly stream: MediaStream;
-  readonly options: MediaRecorderOptions | undefined;
-  start = vi.fn((_timeslice?: number): void => {
-    this.state = 'recording';
-  });
-  stop = vi.fn((): void => {
-    if (this.state !== 'recording') return;
-    this.state = 'inactive';
-    this.ondataavailable?.({
-      data: new Blob(['fake-audio'], { type: 'audio/webm' }),
-    } as BlobEvent);
-    this.onstop?.();
-  });
-  constructor(stream: MediaStream, options?: MediaRecorderOptions) {
-    this.stream = stream;
-    this.options = options;
-    FakeMediaRecorder.instances.push(this);
-  }
-}
 
 beforeEach(() => {
   resetStores(stateWithPlan());
@@ -111,16 +74,10 @@ beforeEach(() => {
     configurable: true,
     writable: true,
   });
-  pitch.ensureMic.mockReset();
-  pitch.resume.mockReset();
-  pitch.startMeter.mockReset();
-  pitch.stopMeter.mockReset();
-  pitch.resetStats.mockReset();
-  pitch.ensureMic.mockResolvedValue(makeStream());
-  pitch.resume.mockResolvedValue(undefined);
-  FakeMediaRecorder.instances = [];
-  FakeMediaRecorder.isTypeSupported.mockClear();
-  vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(
+    () => undefined,
+  );
 });
 
 afterEach(() => {
@@ -138,16 +95,13 @@ afterEach(() => {
 });
 
 describe('RecordPage', () => {
-  it('挂载读取录音列表并渲染文件、大小与试听', async () => {
+  it('挂载读取列表并渲染文件、大小；点击试听才装载隐藏 audio 的 src', async () => {
+    const user = userEvent.setup();
     const list = vi.fn(async () => ({
       ok: true as const,
       items: [item()],
     }));
-    const read = vi.fn(async (_rel: string) => ({
-      ok: true as const,
-      data: new Uint8Array([1, 2]),
-      mime: 'audio/webm',
-    }));
+    const read = okRead();
     installVt({ rec: { list, read } });
 
     renderPage(<RecordPage />);
@@ -156,25 +110,57 @@ describe('RecordPage', () => {
     expect(screen.getByText('2 KB')).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledWith('W01/a.webm');
-    await waitFor(() => {
-      expect(document.querySelector('audio')).toHaveAttribute(
-        'src',
-        'blob:audio/webm:1',
-      );
-    });
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    const audio = document.querySelector('audio');
+    expect(audio).not.toBeNull();
+    expect(audio).not.toHaveAttribute('controls');
+    expect(audio).not.toHaveAttribute('src');
     const blob = createObjectURL.mock.calls[0]?.[0];
     expect(blob?.type).toBe('audio/webm');
     expect(blob?.size).toBe(2);
+
+    await user.click(screen.getByRole('button', { name: '试听 W01/a.webm' }));
+    expect(audio).toHaveAttribute('src', 'blob:audio/webm:1');
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: '暂停 W01/a.webm' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('00:00 / --:--')).toBeInTheDocument();
+  });
+
+  it('不再渲染录音入口：没有开始录音按钮，录音库与删除仍正常', async () => {
+    const user = userEvent.setup();
+    const list = vi.fn(async () => ({
+      ok: true as const,
+      items: [item()],
+    }));
+    const remove = vi.fn(async (_rel: string) => ({ ok: true as const }));
+    installVt({ rec: { list, read: okRead(), remove } });
+
+    renderPage(<RecordPage />);
+
+    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '开始录音' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('录音与实时音高')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('meter', { name: '录音实时音高' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('录音库')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '试听 W01/a.webm' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /删除/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('W01/a.webm'));
   });
 
   it('空列表显示空态文案', async () => {
     const list = vi.fn(async () => ({ ok: true as const, items: [] }));
-    const read = vi.fn(async (_rel: string) => ({
-      ok: true as const,
-      data: new Uint8Array(),
-      mime: 'audio/webm',
-    }));
+    const read = okRead();
     installVt({ rec: { list, read } });
 
     renderPage(<RecordPage />);
@@ -217,6 +203,9 @@ describe('RecordPage', () => {
 
     expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
     expect(await screen.findByText('无法读取')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '试听 W01/a.webm' }),
+    ).not.toBeInTheDocument();
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
@@ -263,10 +252,11 @@ describe('RecordPage', () => {
       .mockResolvedValueOnce({ ok: true, items: [item()] })
       .mockResolvedValueOnce({ ok: true, items: [] });
     const remove = vi.fn(async (_rel: string) => ({ ok: true as const }));
-    installVt({ rec: { list, remove } });
+    installVt({ rec: { list, remove, read: okRead() } });
 
     renderPage(<RecordPage />);
     await screen.findByText('W01/a.webm');
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
 
     await user.click(screen.getByRole('button', { name: /删除/ }));
     const dialog = await screen.findByRole('dialog');
@@ -276,7 +266,9 @@ describe('RecordPage', () => {
 
     await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('W01/a.webm'));
-    expect(await screen.findByText('已删除 W01/a.webm')).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText('已删除 W01/a.webm')).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(
       await screen.findByText(
         '还没有录音。录第一段基线会存到 recordings/W01/ 下。',
@@ -296,7 +288,7 @@ describe('RecordPage', () => {
       ok: false as const,
       error: '被占用',
     }));
-    installVt({ rec: { list, remove } });
+    installVt({ rec: { list, remove, read: okRead() } });
 
     renderPage(<RecordPage />);
     await screen.findByText('W01/a.webm');
@@ -311,126 +303,13 @@ describe('RecordPage', () => {
     expect(screen.getByText('W01/a.webm')).toBeInTheDocument();
   });
 
-  it('录音成功：开始/停止切换并上传 Blob 后刷新列表', async () => {
-    const user = userEvent.setup();
-    const stream = makeStream();
-    pitch.ensureMic.mockResolvedValue(stream);
-    const list = vi.fn(async () => ({
-      ok: true as const,
-      items: [] as RecordingItem[],
-    }));
-    list
-      .mockResolvedValueOnce({ ok: true, items: [] })
-      .mockResolvedValueOnce({ ok: true, items: [item({ size: 1024 })] });
-    const save = vi.fn(
-      async (_input: { week: string; name: string; data: Uint8Array }) => ({
-        ok: true as const,
-        rel: 'W01/a.webm',
-        bytes: 10,
-      }),
-    );
-    const read = vi.fn(async (_rel: string) => ({
-      ok: true as const,
-      data: new Uint8Array([1, 2]),
-      mime: 'audio/webm',
-    }));
-    installVt({ rec: { list, save, read } });
-
-    renderPage(<RecordPage />);
-    await screen.findByText(
-      '还没有录音。录第一段基线会存到 recordings/W01/ 下。',
-    );
-
-    await user.click(screen.getByRole('button', { name: '开始录音' }));
-    await screen.findByRole('button', { name: '停止并保存' });
-    expect(pitch.ensureMic).toHaveBeenCalledTimes(1);
-    expect(pitch.resume).toHaveBeenCalledTimes(1);
-    expect(pitch.resetStats).toHaveBeenCalledTimes(1);
-    expect(pitch.startMeter).toHaveBeenCalledTimes(1);
-    const recorder = FakeMediaRecorder.instances[0];
-    expect(recorder).toBeDefined();
-    expect(recorder?.stream).toBe(stream);
-    expect(recorder?.start).toHaveBeenCalledWith(250);
-    expect(recorder?.options?.mimeType).toBe('audio/webm;codecs=opus');
-
-    await user.click(screen.getByRole('button', { name: '停止并保存' }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-
-    const saved = save.mock.calls[0]?.[0];
-    expect(saved?.week).toBe('W01');
-    expect(saved?.name).toMatch(/^基线-\d{8}-\d{6}$/);
-    expect(saved?.data).toBeInstanceOf(Uint8Array);
-    expect(saved?.data.byteLength).toBeGreaterThan(0);
-
-    expect(
-      await screen.findByText('已保存到 recordings/W01/a.webm'),
-    ).toBeInTheDocument();
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('button', { name: '开始录音' }),
-    ).toBeInTheDocument();
-  });
-
-  it('rec.save 返回失败时显示上传失败', async () => {
-    const user = userEvent.setup();
-    pitch.ensureMic.mockResolvedValue(makeStream());
-    const list = vi.fn(async () => ({
-      ok: true as const,
-      items: [] as RecordingItem[],
-    }));
-    const save = vi.fn(
-      async (_input: { week: string; name: string; data: Uint8Array }) => ({
-        ok: false as const,
-        error: '磁盘已满',
-      }),
-    );
-    installVt({ rec: { list, save } });
-
-    renderPage(<RecordPage />);
-    await screen.findByText(
-      '还没有录音。录第一段基线会存到 recordings/W01/ 下。',
-    );
-    await user.click(screen.getByRole('button', { name: '开始录音' }));
-    await screen.findByRole('button', { name: '停止并保存' });
-    await user.click(screen.getByRole('button', { name: '停止并保存' }));
-
-    expect(await screen.findByText('上传失败：磁盘已满')).toBeInTheDocument();
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(list).toHaveBeenCalledTimes(1);
-  });
-
-  it('拿不到麦克风时提示错误且不开始录音', async () => {
-    const user = userEvent.setup();
-    pitch.ensureMic.mockRejectedValueOnce(new Error('没有权限'));
-    installVt();
-
-    renderPage(<RecordPage />);
-
-    await user.click(screen.getByRole('button', { name: '开始录音' }));
-    expect(
-      await screen.findByText('拿不到麦克风：没有权限'),
-    ).toBeInTheDocument();
-    expect(pitch.resume).not.toHaveBeenCalled();
-    expect(pitch.startMeter).not.toHaveBeenCalled();
-    expect(FakeMediaRecorder.instances).toHaveLength(0);
-    expect(
-      screen.getByRole('button', { name: '开始录音' }),
-    ).toBeInTheDocument();
-  });
-
   it('点击录音的“分析”按钮打开抽屉并可关闭', async () => {
     const user = userEvent.setup();
     const list = vi.fn(async () => ({
       ok: true as const,
       items: [item()],
     }));
-    const read = vi.fn(async (_rel: string) => ({
-      ok: true as const,
-      data: new Uint8Array([1, 2]),
-      mime: 'audio/webm',
-    }));
-    installVt({ rec: { list, read } });
+    installVt({ rec: { list, read: okRead() } });
     renderPage(<RecordPage />);
     expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
     expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();

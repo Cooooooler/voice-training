@@ -1,6 +1,7 @@
 import { app, BrowserWindow, session, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { closeDb } from './db';
 import { registerIpc } from './ipc';
 import { ensureDirs, migrateLegacyData } from './storage';
 import {
@@ -140,4 +141,9 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+// 退出前释放 SQLite 连接（回滚日志/句柄随进程结束本会自清，这里显式收口更稳）
+app.on('will-quit', () => {
+  closeDb();
 });

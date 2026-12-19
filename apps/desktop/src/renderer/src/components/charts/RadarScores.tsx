@@ -275,7 +275,7 @@ export default function RadarScores({
           <div
             role="tooltip"
             data-slot="radar-tooltip"
-            className="vt-sketch-host vt-sketch-ink-border vt-sketch-tooltip pointer-events-none absolute z-10 min-w-[104px] rounded-lg px-2.5 py-1.5 text-[calc(12px*var(--vt-font-scale,1))] text-popover-foreground"
+            className="vt-sketch-host vt-sketch-ink-border vt-sketch-tooltip pointer-events-none absolute z-10 min-w-[104px] rounded-lg px-2.5 py-1.5 text-[calc(12px*var(--vt-font-scale,1))] whitespace-nowrap text-popover-foreground"
             style={{
               left: hover.x,
               top: hover.y,

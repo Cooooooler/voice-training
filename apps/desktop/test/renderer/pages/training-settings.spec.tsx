@@ -20,6 +20,10 @@ vi.mock('@/lib/store', async (importOriginal) => {
 });
 
 const saveProfileMock = vi.mocked(saveProfile);
+const RESET = '初始化所有数据';
+const CONFIRM = '清空并重新开始';
+const OK_TOAST = '已初始化所有数据，可以重新开始基线了';
+const FAIL_TOAST = '初始化失败：磁盘被占用';
 
 async function setMinutes(
   user: ReturnType<typeof userEvent.setup>,
@@ -31,6 +35,18 @@ async function setMinutes(
   await user.keyboard(value);
   await user.tab();
   return input;
+}
+
+async function openReset(error?: string, prep?: () => void) {
+  prep?.();
+  const user = userEvent.setup();
+  const resetAll = vi.fn(async () =>
+    error ? { ok: false as const, error } : { ok: true as const },
+  );
+  const vt = installVt({ data: { resetAll } });
+  renderPage(<SettingsPage />);
+  await user.click(screen.getByRole('button', { name: RESET }));
+  return { user, resetAll, vt, dialog: await screen.findByRole('dialog') };
 }
 
 beforeEach(() => {
@@ -396,5 +412,37 @@ describe('SettingsPage', () => {
       expect(localStorage.getItem('vt.theme')).toBe('system'),
     );
     expect(await screen.findByText('当前：浅色')).toBeInTheDocument();
+  });
+
+  it('初始化所有数据：弹确认框，取消不调用 resetAll 且保留 plan', async () => {
+    const { user, resetAll, dialog } = await openReset();
+    expect(within(dialog).getByText(RESET)).toBeInTheDocument();
+    expect(within(dialog).getByText(/将删除全部训练进度/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(resetAll).not.toHaveBeenCalled();
+    expect(vtStore.state.plan).not.toBeNull();
+  });
+  it('初始化所有数据：确认后调用 resetAll，状态回默认并落盘提示', async () => {
+    const { user, resetAll, vt, dialog } = await openReset(undefined, () => {
+      const state = stateWithPlan();
+      state.checkins[String(1)] = { done: ['w1d1-1'], note: '旧' };
+      resetStores(state);
+    });
+    await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
+    expect(resetAll).toHaveBeenCalledTimes(1);
+    expect(vtStore.state.plan).toBeNull();
+    expect(vtStore.state.checkins).toEqual({});
+    expect(vtStore.state.assessments).toEqual([]);
+    expect(vtStore.state.profile.minutes).toBe(20);
+    expect(await screen.findByText(OK_TOAST)).toBeInTheDocument();
+    expect(vt.state.save).toHaveBeenCalledWith(
+      expect.objectContaining({ plan: null }),
+    );
+  });
+  it('初始化所有数据：失败时提示错误并保留 plan', async () => {
+    const { user, dialog } = await openReset('磁盘被占用');
+    await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
+    expect(await screen.findByText(FAIL_TOAST)).toBeInTheDocument();
+    expect(vtStore.state.plan).not.toBeNull();
   });
 });
