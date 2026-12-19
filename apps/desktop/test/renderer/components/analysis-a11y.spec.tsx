@@ -7,10 +7,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const analysis = vi.hoisted(() => ({
   analyzeRecording: vi.fn(),
+  analyzeFemininityRecording: vi.fn(),
 }));
 
 vi.mock('@/lib/audio-analysis', () => ({
   analyzeRecording: analysis.analyzeRecording,
+}));
+
+vi.mock('@/lib/femininity-analysis', () => ({
+  analyzeFemininityRecording: analysis.analyzeFemininityRecording,
 }));
 
 function makeResult(
@@ -65,6 +70,8 @@ async function openDrawer(result = makeResult()): Promise<void> {
 
 beforeEach(() => {
   analysis.analyzeRecording.mockReset();
+  analysis.analyzeFemininityRecording.mockReset();
+  analysis.analyzeFemininityRecording.mockRejectedValue(new Error('未启用'));
 });
 
 describe('分析抽屉无障碍语义', () => {
@@ -88,10 +95,10 @@ describe('分析抽屉无障碍语义', () => {
     expect(analysis.analyzeRecording).not.toHaveBeenCalled();
   });
 
-  it('四个模块页签以 role=tab 暴露，点击可切到对应面板的可访问名称', async () => {
+  it('五个模块页签以 role=tab 暴露，点击可切到对应面板的可访问名称', async () => {
     const user = userEvent.setup();
     await openDrawer();
-    for (const name of ['音高', '谐波', '音量', '声谱图']) {
+    for (const name of ['音高', '谐波', '音量', '声谱图', '女性化']) {
       expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     }
     expect(
@@ -116,6 +123,11 @@ describe('分析抽屉无障碍语义', () => {
     expect(
       screen.getByRole('figure', { name: '实时声谱图' }),
     ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: '女性化' }));
+    expect(
+      await screen.findByText(/女性化分析暂不可用：未启用/),
+    ).toBeInTheDocument();
   });
 
   it('页签可用方向键切换并同步 aria-selected 与焦点', async () => {
@@ -137,6 +149,11 @@ describe('分析抽屉无障碍语义', () => {
       'true',
     );
     await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: '女性化' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: '声谱图' })).toHaveAttribute(
       'aria-selected',
       'true',
