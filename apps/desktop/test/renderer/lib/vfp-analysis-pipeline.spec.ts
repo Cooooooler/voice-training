@@ -301,7 +301,7 @@ describe('女性化分析客户端', () => {
         })),
       },
     });
-    const pending = analyzeFemininityRecording('W01/a.webm');
+    const pending = analyzeFemininityRecording('R01/W01/a.webm');
     await vi.waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     const worker = FakeWorker.instances[0];
     const request = worker.postMessage.mock.calls[0][0] as {
@@ -329,7 +329,7 @@ describe('女性化分析客户端', () => {
       },
     });
     await expect(
-      analyzeFemininityRecording('W01/missing.webm'),
+      analyzeFemininityRecording('R01/W01/missing.webm'),
     ).rejects.toThrow('文件不存在');
   });
 });

@@ -27,6 +27,14 @@ const api: VTApi = {
       >,
     remove: (rel: string) =>
       ipcRenderer.invoke('rec:remove', rel) as Promise<Res>,
+    commit: (rel: string) =>
+      ipcRenderer.invoke('rec:commit', rel) as Promise<Res>,
+    discard: (rel: string) =>
+      ipcRenderer.invoke('rec:discard', rel) as Promise<Res>,
+    sweep: (used: string[]) =>
+      ipcRenderer.invoke('rec:sweep', used) as Promise<
+        Res<{ removed: number; committed: number }>
+      >,
     read: (rel: string) =>
       ipcRenderer.invoke('rec:read', rel) as Promise<
         Res<{ data: Uint8Array; mime: string }>

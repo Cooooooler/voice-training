@@ -24,10 +24,11 @@ import {
   useRecordingSeekHandlers,
   type RecordingPlayerController,
 } from '@/pages/record/RecordingPlayer';
+import { groupRecordingsByWeek } from '@/pages/record/helpers';
 import type { RecordingItem } from '@vt/shared';
 import dayjs from 'dayjs';
 import { LineChart, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 const PAGE_SIZE = 10;
 
@@ -141,11 +142,20 @@ export function RecordingLibraryCard({
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
   const [page, setPage] = useState(1);
   const player = useRecordingPlayer(items, sources);
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  // 周分组：周号升序，组内按文件名（D001、D002…）升序
+  const ordered = useMemo(
+    () => groupRecordingsByWeek(items).flatMap((g) => g.items),
+    [items],
+  );
+  const totalPages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pageItems = items.slice(
+  const pageItems = ordered.slice(
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE,
+  );
+  const pageGroups = useMemo(
+    () => groupRecordingsByWeek(pageItems),
+    [pageItems],
   );
 
   let content: ReactNode;
@@ -171,7 +181,7 @@ export function RecordingLibraryCard({
       <Empty className="border-0 p-6 md:p-8">
         <EmptyHeader>
           <EmptyDescription className="text-[calc(13px*var(--vt-font-scale,1))]">
-            还没有录音。录第一段基线会存到 recordings/W01/ 下。
+            还没有录音。录第一段基线会存到 recordings/R01/W01/ 下。
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -179,31 +189,42 @@ export function RecordingLibraryCard({
   } else {
     content = (
       <div className="flex flex-col gap-3">
-        <Table className="text-[calc(13px*var(--vt-font-scale,1))]">
-          <TableHeader>
-            <TableRow>
-              <TableHead>文件</TableHead>
-              <TableHead>时间</TableHead>
-              <TableHead>大小</TableHead>
-              <TableHead>试听</TableHead>
-              <TableHead>分析</TableHead>
-              <TableHead>操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pageItems.map((it) => (
-              <RecordingRow
-                key={it.rel}
-                it={it}
-                player={player}
-                available={Boolean(sources[it.rel])}
-                inUse={inUse[it.rel]}
-                onAnalyze={onAnalyze}
-                onDelete={onDelete}
-              />
-            ))}
-          </TableBody>
-        </Table>
+        {pageGroups.map((group) => (
+          <section
+            key={group.label || 'unknown'}
+            aria-label={'录音周分组 ' + (group.label || '未分组')}
+            className="flex flex-col gap-2"
+          >
+            <h3 className="vt-num m-0 text-[calc(13px*var(--vt-font-scale,1))] font-medium text-muted-foreground">
+              {group.label || '未分组'}
+            </h3>
+            <Table className="text-[calc(13px*var(--vt-font-scale,1))]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>文件</TableHead>
+                  <TableHead>时间</TableHead>
+                  <TableHead>大小</TableHead>
+                  <TableHead>试听</TableHead>
+                  <TableHead>分析</TableHead>
+                  <TableHead>操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {group.items.map((it) => (
+                  <RecordingRow
+                    key={it.rel}
+                    it={it}
+                    player={player}
+                    available={Boolean(sources[it.rel])}
+                    inUse={inUse[it.rel]}
+                    onAnalyze={onAnalyze}
+                    onDelete={onDelete}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </section>
+        ))}
         <PaginationBar
           page={safePage}
           pageCount={totalPages}
@@ -222,7 +243,13 @@ export function RecordingLibraryCard({
       </CardHeader>
       <CardContent>
         {content}
-        <audio ref={player.audioRef} preload="none" className="hidden" />
+        {/* 纯音频试听、无视频画面；S4084 误报，NOSONAR 须与元素首行同行 */}
+        {/* prettier-ignore */}
+        <audio // NOSONAR: 纯音频试听，无视频画面，字幕轨不适用
+          ref={player.audioRef}
+          preload="none"
+          className="hidden"
+        />
       </CardContent>
     </Card>
   );

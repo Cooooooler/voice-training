@@ -1,8 +1,10 @@
+import { calendarWeek } from '@vt/core';
 import type {
   Assessment,
   Checkin,
   Plan,
   PlanDay,
+  PlanWeek,
   Profile,
   RecordingItem,
   Scores,
@@ -23,10 +25,16 @@ import {
   metaTable,
   planDayItemsTable,
   planDaysTable,
+  planHistoryDaysTable,
+  planHistoryItemsTable,
+  planHistoryMissedTable,
+  planHistoryPracticedTable,
+  planHistoryTable,
+  planHistoryWeeksTable,
+  planMissedTable,
+  planPracticedTable,
   planTable,
-  planTrainingDaysTable,
   planWeeksTable,
-  profileDaysTable,
   profileGoalsTable,
   profileTable,
   scoresTable,
@@ -91,7 +99,7 @@ function safeName(name: string): string {
 
 const DEFAULT_PROFILE: Profile = {
   startDate: '',
-  trainingDays: [],
+  restDays: 2,
   minutes: 20,
   goals: [],
 };
@@ -103,6 +111,8 @@ function withDefaults(raw: Partial<VTState>): VTState {
     createdAt: raw.createdAt ?? 0,
     profile: { ...DEFAULT_PROFILE, ...raw.profile },
     plan: raw.plan ?? null,
+    history: raw.history ?? [],
+    round: raw.round ?? 1,
     checkins: raw.checkins ?? {},
     assessments: raw.assessments ?? [],
     scores: raw.scores ?? null,
@@ -112,15 +122,29 @@ function withDefaults(raw: Partial<VTState>): VTState {
 function deleteSlot(db: AppDb, slot: Slot): void {
   db.delete(metaTable).where(eq(metaTable.slot, slot)).run();
   db.delete(profileTable).where(eq(profileTable.slot, slot)).run();
-  db.delete(profileDaysTable).where(eq(profileDaysTable.slot, slot)).run();
   db.delete(profileGoalsTable).where(eq(profileGoalsTable.slot, slot)).run();
   db.delete(planTable).where(eq(planTable.slot, slot)).run();
-  db.delete(planTrainingDaysTable)
-    .where(eq(planTrainingDaysTable.slot, slot))
-    .run();
   db.delete(planWeeksTable).where(eq(planWeeksTable.slot, slot)).run();
   db.delete(planDaysTable).where(eq(planDaysTable.slot, slot)).run();
   db.delete(planDayItemsTable).where(eq(planDayItemsTable.slot, slot)).run();
+  db.delete(planMissedTable).where(eq(planMissedTable.slot, slot)).run();
+  db.delete(planPracticedTable).where(eq(planPracticedTable.slot, slot)).run();
+  db.delete(planHistoryTable).where(eq(planHistoryTable.slot, slot)).run();
+  db.delete(planHistoryWeeksTable)
+    .where(eq(planHistoryWeeksTable.slot, slot))
+    .run();
+  db.delete(planHistoryDaysTable)
+    .where(eq(planHistoryDaysTable.slot, slot))
+    .run();
+  db.delete(planHistoryItemsTable)
+    .where(eq(planHistoryItemsTable.slot, slot))
+    .run();
+  db.delete(planHistoryMissedTable)
+    .where(eq(planHistoryMissedTable.slot, slot))
+    .run();
+  db.delete(planHistoryPracticedTable)
+    .where(eq(planHistoryPracticedTable.slot, slot))
+    .run();
   db.delete(checkinsTable).where(eq(checkinsTable.slot, slot)).run();
   db.delete(checkinDoneTable).where(eq(checkinDoneTable.slot, slot)).run();
   db.delete(assessmentsTable).where(eq(assessmentsTable.slot, slot)).run();
@@ -143,11 +167,16 @@ function metaSet(db: AppDb, slot: Slot, key: string, value: string): void {
 
 function writeProfileSlot(db: AppDb, slot: Slot, profile: Profile): void {
   db.insert(profileTable)
-    .values({ slot, startDate: profile.startDate, minutes: profile.minutes })
+    .values({
+      slot,
+      startDate: profile.startDate,
+      restDays: profile.restDays,
+      pendingRestDays: profile.pendingRestDays ?? null,
+      pendingMinutes: profile.pendingMinutes ?? null,
+      pendingFrom: profile.pendingFrom ?? null,
+      minutes: profile.minutes,
+    })
     .run();
-  profile.trainingDays.forEach((weekday, position) => {
-    db.insert(profileDaysTable).values({ slot, position, weekday }).run();
-  });
   profile.goals.forEach((goal, position) => {
     db.insert(profileGoalsTable).values({ slot, position, goal }).run();
   });
@@ -158,11 +187,8 @@ function writePlanDaySlot(db: AppDb, slot: Slot, d: PlanDay): void {
     .values({
       slot,
       date: d.date,
-      weekIndex: d.weekIndex,
-      done: d.done === undefined ? null : Number(d.done),
-      replanned: d.replanned === undefined ? null : Number(d.replanned),
-      replannedFromDone:
-        d.replannedFromDone === undefined ? null : Number(d.replannedFromDone),
+      dayIndex: d.dayIndex,
+      locked: d.locked === undefined ? null : Number(d.locked),
     })
     .run();
   d.items.forEach((it, position) => {
@@ -178,31 +204,55 @@ function writePlanDaySlot(db: AppDb, slot: Slot, d: PlanDay): void {
   });
 }
 
-function writePlanWeekSlot(
-  db: AppDb,
-  slot: Slot,
-  w: Plan['weeks'][number],
-): void {
-  db.insert(planWeeksTable)
-    .values({
-      slot,
-      weekIndex: w.index,
-      phase: w.phase,
-      goal: w.goal,
-      why: w.why,
-    })
-    .run();
-  for (const d of w.days) writePlanDaySlot(db, slot, d);
-}
-
 function writePlanSlot(db: AppDb, slot: Slot, plan: Plan): void {
   const sc = plan.scores;
   db.insert(planTable)
     .values({
       slot,
+      round: plan.round,
       generatedAt: plan.generatedAt,
       minutes: plan.minutes,
+      restDays: plan.restDays,
       startDate: plan.startDate,
+      finishedAt: plan.finishedAt ?? null,
+      replannedAt: plan.replannedAt,
+      scoresSize: sc.size,
+      scoresPitch: sc.pitch,
+      scoresMelody: sc.melody,
+      scoresArtic: sc.artic,
+      scoresComfort: sc.comfort,
+      scoresPitchMeasured: sc.pitchMeasured ?? null,
+      scoresF0: sc.f0 ?? null,
+      pendingRecordings: plan.pendingRecordings?.length
+        ? JSON.stringify(plan.pendingRecordings)
+        : null,
+    })
+    .run();
+  for (const w of plan.weeks) {
+    db.insert(planWeeksTable).values({ slot, week: w.week }).run();
+    for (const d of w.days) writePlanDaySlot(db, slot, d);
+  }
+  for (const date of plan.missed) {
+    db.insert(planMissedTable).values({ slot, date }).run();
+  }
+  for (const date of plan.practiced) {
+    db.insert(planPracticedTable).values({ slot, date }).run();
+  }
+}
+
+/** 历史轮次按 round 作用域整份存一份快照（表结构与当前轮平行） */
+function writeHistoryPlanSlot(db: AppDb, slot: Slot, plan: Plan): void {
+  const sc = plan.scores;
+  const round = plan.round;
+  db.insert(planHistoryTable)
+    .values({
+      slot,
+      round,
+      generatedAt: plan.generatedAt,
+      minutes: plan.minutes,
+      restDays: plan.restDays,
+      startDate: plan.startDate,
+      finishedAt: plan.finishedAt ?? null,
       replannedAt: plan.replannedAt,
       scoresSize: sc.size,
       scoresPitch: sc.pitch,
@@ -213,10 +263,40 @@ function writePlanSlot(db: AppDb, slot: Slot, plan: Plan): void {
       scoresF0: sc.f0 ?? null,
     })
     .run();
-  plan.trainingDays.forEach((weekday, position) => {
-    db.insert(planTrainingDaysTable).values({ slot, position, weekday }).run();
-  });
-  for (const w of plan.weeks) writePlanWeekSlot(db, slot, w);
+  for (const w of plan.weeks) {
+    db.insert(planHistoryWeeksTable)
+      .values({ slot, round, week: w.week })
+      .run();
+    for (const d of w.days) {
+      db.insert(planHistoryDaysTable)
+        .values({
+          slot,
+          round,
+          date: d.date,
+          dayIndex: d.dayIndex,
+          locked: d.locked === undefined ? null : Number(d.locked),
+        })
+        .run();
+      d.items.forEach((it, position) => {
+        db.insert(planHistoryItemsTable)
+          .values({
+            slot,
+            round,
+            date: d.date,
+            position,
+            itemId: it.id,
+            min: it.min,
+          })
+          .run();
+      });
+    }
+  }
+  for (const date of plan.missed) {
+    db.insert(planHistoryMissedTable).values({ slot, round, date }).run();
+  }
+  for (const date of plan.practiced) {
+    db.insert(planHistoryPracticedTable).values({ slot, round, date }).run();
+  }
 }
 
 function writeCheckinsSlot(
@@ -226,7 +306,13 @@ function writeCheckinsSlot(
 ): void {
   for (const [date, ck] of Object.entries(checkins)) {
     db.insert(checkinsTable)
-      .values({ slot, date, note: ck.note, at: ck.at ?? null })
+      .values({
+        slot,
+        date,
+        note: ck.note,
+        at: ck.at ?? null,
+        round: ck.round ?? null,
+      })
       .run();
     ck.done.forEach((itemId, position) => {
       db.insert(checkinDoneTable)
@@ -247,7 +333,10 @@ function writeAssessmentsSlot(
         slot,
         at: a.at,
         date: a.date,
-        weekIndex: a.weekIndex,
+        round: a.round,
+        kind: a.kind,
+        dayIndex: a.kind === 'review' ? a.dayIndex : null,
+        week: a.week,
         f0: a.f0,
         note: a.note,
         recording: a.recording,
@@ -295,6 +384,11 @@ function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
   metaSet(db, slot, 'plan', state.plan === null ? 'null' : '1');
   if (state.plan) writePlanSlot(db, slot, state.plan);
 
+  metaSet(db, slot, 'has.history', state.history.length ? '1' : 'null');
+  for (const h of state.history) writeHistoryPlanSlot(db, slot, h);
+
+  metaSet(db, slot, 'round', String(state.round));
+
   writeCheckinsSlot(db, slot, state.checkins);
   writeAssessmentsSlot(db, slot, state.assessments);
   writeScoresSlot(db, slot, state.scores);
@@ -328,18 +422,68 @@ function rowToScores(row: {
   });
 }
 
-/** 从指定槽位的各表重组出一个完整 VTState；该槽位没有任何行时返回 null */
-function readSlot(db: AppDb, slot: Slot): VTState | null {
-  const meta = new Map(
-    db
-      .select()
-      .from(metaTable)
-      .where(eq(metaTable.slot, slot))
-      .all()
-      .map((r) => [r.key, r.value] as const),
-  );
-  if (!meta.size) return null;
+type PlanDayRow = {
+  date: string;
+  dayIndex: number | null;
+  locked: number | null;
+};
+type PlanItemRow = {
+  date: string;
+  position: number;
+  itemId: string;
+  min: number | null;
+};
 
+/** 把 plan_days / plan_day_items 行还原成按日期升序的 PlanDay[]（当前轮与历史轮共用） */
+function buildPlanDays(days: PlanDayRow[], items: PlanItemRow[]): PlanDay[] {
+  return [...days]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((d) => {
+      const day: PlanDay = {
+        date: d.date,
+        dayIndex: d.dayIndex!,
+        items: items
+          .filter((it) => it.date === d.date)
+          .sort((a, b) => a.position - b.position)
+          .map((it) => ({ id: it.itemId, min: it.min! })),
+      };
+      if (d.locked !== null) day.locked = d.locked === 1;
+      return day;
+    });
+}
+
+/**
+ * 把 plan_weeks / plan_days 行还原成 PlanWeek[]：以表里记录的周号为准建周（含没有训练日的空周），
+ * 再把训练日按 calendarWeek(startDate, date) 归入所属周；表里缺该周时补建。
+ */
+function buildPlanWeeks(
+  startDate: string,
+  weekRows: { week: number }[],
+  days: PlanDay[],
+): PlanWeek[] {
+  const byWeek = new Map<number, PlanWeek>();
+  for (const r of weekRows) {
+    byWeek.set(r.week, { week: r.week, days: [] });
+  }
+  for (const d of days) {
+    const week = calendarWeek(startDate, d.date);
+    let entry = byWeek.get(week);
+    if (!entry) {
+      entry = { week, days: [] };
+      byWeek.set(week, entry);
+    }
+    entry.days.push(d);
+  }
+  return [...byWeek.values()]
+    .sort((a, b) => a.week - b.week)
+    .map((w) => ({
+      week: w.week,
+      days: [...w.days].sort((a, b) => a.date.localeCompare(b.date)),
+    }));
+}
+
+/** 读 profile 及其 goals（含待生效设置） */
+function readProfile(db: AppDb, slot: Slot): Profile {
   const profileRow = db
     .select()
     .from(profileTable)
@@ -347,13 +491,7 @@ function readSlot(db: AppDb, slot: Slot): VTState | null {
     .get()!;
   const profile: Profile = {
     startDate: profileRow.startDate!,
-    trainingDays: db
-      .select()
-      .from(profileDaysTable)
-      .where(eq(profileDaysTable.slot, slot))
-      .all()
-      .sort((a, b) => a.position - b.position)
-      .map((r) => r.weekday),
+    restDays: profileRow.restDays!,
     minutes: profileRow.minutes!,
     goals: db
       .select()
@@ -363,79 +501,176 @@ function readSlot(db: AppDb, slot: Slot): VTState | null {
       .sort((a, b) => a.position - b.position)
       .map((r) => r.goal),
   };
-
-  let plan: Plan | null = null;
-  if (meta.get('plan') === '1') {
-    const row = db
-      .select()
-      .from(planTable)
-      .where(eq(planTable.slot, slot))
-      .get()!;
-    const days = db
-      .select()
-      .from(planDaysTable)
-      .where(eq(planDaysTable.slot, slot))
-      .all();
-    const items = db
-      .select()
-      .from(planDayItemsTable)
-      .where(eq(planDayItemsTable.slot, slot))
-      .all();
-    const weekRows = db
-      .select()
-      .from(planWeeksTable)
-      .where(eq(planWeeksTable.slot, slot))
-      .all()
-      .sort((a, b) => a.weekIndex - b.weekIndex);
-    plan = {
-      generatedAt: row.generatedAt!,
-      minutes: row.minutes!,
-      trainingDays: db
-        .select()
-        .from(planTrainingDaysTable)
-        .where(eq(planTrainingDaysTable.slot, slot))
-        .all()
-        .sort((a, b) => a.position - b.position)
-        .map((r) => r.weekday),
-      startDate: row.startDate!,
-      scores: rowToScores({
-        size: row.scoresSize,
-        pitch: row.scoresPitch,
-        melody: row.scoresMelody,
-        artic: row.scoresArtic,
-        comfort: row.scoresComfort,
-        pitchMeasured: row.scoresPitchMeasured,
-        f0: row.scoresF0,
-      }),
-      replannedAt: row.replannedAt ?? undefined,
-      weeks: weekRows.map((w) => ({
-        index: w.weekIndex,
-        phase: w.phase!,
-        goal: w.goal!,
-        why: w.why!,
-        days: days
-          .filter((d) => d.weekIndex === w.weekIndex)
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map((d) => {
-            const day: PlanDay = {
-              date: d.date,
-              weekIndex: d.weekIndex!,
-              items: items
-                .filter((it) => it.date === d.date)
-                .sort((a, b) => a.position - b.position)
-                .map((it) => ({ id: it.itemId, min: it.min! })),
-            };
-            if (d.done !== null) day.done = d.done === 1;
-            if (d.replanned !== null) day.replanned = d.replanned === 1;
-            if (d.replannedFromDone !== null) {
-              day.replannedFromDone = d.replannedFromDone === 1;
-            }
-            return day;
-          }),
-      })),
-    };
+  if (profileRow.pendingRestDays !== null) {
+    profile.pendingRestDays = profileRow.pendingRestDays;
   }
+  if (profileRow.pendingMinutes !== null) {
+    profile.pendingMinutes = profileRow.pendingMinutes;
+  }
+  if (profileRow.pendingFrom !== null)
+    profile.pendingFrom = profileRow.pendingFrom;
 
+  return profile;
+}
+
+/** 读当前轮的 plan（含 weeks/days/items 与账本）；该槽位没有 plan 行时返回 null */
+function readPlan(db: AppDb, slot: Slot): Plan | null {
+  const row = db.select().from(planTable).where(eq(planTable.slot, slot)).get();
+  if (!row) return null;
+  const plan: Plan = {
+    round: row.round!,
+    generatedAt: row.generatedAt!,
+    minutes: row.minutes!,
+    restDays: row.restDays!,
+    startDate: row.startDate!,
+    scores: rowToScores({
+      size: row.scoresSize,
+      pitch: row.scoresPitch,
+      melody: row.scoresMelody,
+      artic: row.scoresArtic,
+      comfort: row.scoresComfort,
+      pitchMeasured: row.scoresPitchMeasured,
+      f0: row.scoresF0,
+    }),
+    weeks: buildPlanWeeks(
+      row.startDate!,
+      db
+        .select()
+        .from(planWeeksTable)
+        .where(eq(planWeeksTable.slot, slot))
+        .all(),
+      buildPlanDays(
+        db
+          .select()
+          .from(planDaysTable)
+          .where(eq(planDaysTable.slot, slot))
+          .all(),
+        db
+          .select()
+          .from(planDayItemsTable)
+          .where(eq(planDayItemsTable.slot, slot))
+          .all(),
+      ),
+    ),
+    missed: db
+      .select()
+      .from(planMissedTable)
+      .where(eq(planMissedTable.slot, slot))
+      .all()
+      .map((r) => r.date)
+      .sort((a, b) => a.localeCompare(b)),
+    practiced: db
+      .select()
+      .from(planPracticedTable)
+      .where(eq(planPracticedTable.slot, slot))
+      .all()
+      .map((r) => r.date)
+      .sort((a, b) => a.localeCompare(b)),
+  };
+  applyPlanOptionals(plan, row);
+  return plan;
+}
+
+/** 把 plan 行的可空列挂回 Plan（finishedAt / replannedAt / 账本） */
+function applyPlanOptionals(
+  plan: Plan,
+  row: {
+    finishedAt: number | null;
+    replannedAt: number | null;
+    pendingRecordings: string | null;
+  },
+): void {
+  if (row.finishedAt !== null) plan.finishedAt = row.finishedAt;
+  if (row.replannedAt !== null) plan.replannedAt = row.replannedAt;
+  if (!row.pendingRecordings) return;
+  try {
+    const parsed: unknown = JSON.parse(row.pendingRecordings);
+    if (Array.isArray(parsed)) {
+      plan.pendingRecordings = parsed.filter(
+        (r): r is string => typeof r === 'string',
+      );
+    }
+  } catch {
+    // 坏账本按没有处理
+  }
+}
+
+/** 读历史轮次的 Plan[]（按 round 升序） */
+function readHistory(db: AppDb, slot: Slot): Plan[] {
+  const historyRows = db
+    .select()
+    .from(planHistoryTable)
+    .where(eq(planHistoryTable.slot, slot))
+    .all()
+    .sort((a, b) => a.round - b.round);
+  const historyDays = db
+    .select()
+    .from(planHistoryDaysTable)
+    .where(eq(planHistoryDaysTable.slot, slot))
+    .all();
+  const historyWeeks = db
+    .select()
+    .from(planHistoryWeeksTable)
+    .where(eq(planHistoryWeeksTable.slot, slot))
+    .all();
+  const historyItems = db
+    .select()
+    .from(planHistoryItemsTable)
+    .where(eq(planHistoryItemsTable.slot, slot))
+    .all();
+  const historyMissed = db
+    .select()
+    .from(planHistoryMissedTable)
+    .where(eq(planHistoryMissedTable.slot, slot))
+    .all();
+  const historyPracticed = db
+    .select()
+    .from(planHistoryPracticedTable)
+    .where(eq(planHistoryPracticedTable.slot, slot))
+    .all();
+  const history: Plan[] = historyRows.map((h) => {
+    const entry: Plan = {
+      round: h.round,
+      generatedAt: h.generatedAt!,
+      minutes: h.minutes!,
+      restDays: h.restDays!,
+      startDate: h.startDate!,
+      scores: rowToScores({
+        size: h.scoresSize,
+        pitch: h.scoresPitch,
+        melody: h.scoresMelody,
+        artic: h.scoresArtic,
+        comfort: h.scoresComfort,
+        pitchMeasured: h.scoresPitchMeasured,
+        f0: h.scoresF0,
+      }),
+      weeks: buildPlanWeeks(
+        h.startDate!,
+        historyWeeks.filter((w) => w.round === h.round),
+        buildPlanDays(
+          historyDays.filter((d) => d.round === h.round),
+          historyItems.filter((it) => it.round === h.round),
+        ),
+      ),
+      missed: historyMissed
+        .filter((m) => m.round === h.round)
+        .map((m) => m.date)
+        .sort((a, b) => a.localeCompare(b)),
+      practiced: historyPracticed
+        .filter((p) => p.round === h.round)
+        .map((p) => p.date)
+        .sort((a, b) => a.localeCompare(b)),
+    };
+    if (h.finishedAt !== null) entry.finishedAt = h.finishedAt;
+    if (h.replannedAt !== null) entry.replannedAt = h.replannedAt;
+    return entry;
+  });
+
+  return history;
+}
+
+/** 读全部打卡记录（含勾选明细） */
+function readCheckins(db: AppDb, slot: Slot): Record<string, Checkin> {
   const checkRows = db
     .select()
     .from(checkinsTable)
@@ -456,9 +691,15 @@ function readSlot(db: AppDb, slot: Slot): VTState | null {
       note: r.note!,
     };
     if (r.at !== null) ck.at = r.at;
+    if (r.round !== null) ck.round = r.round;
     checkins[r.date] = ck;
   }
 
+  return checkins;
+}
+
+/** 读评估记录：按 kind 还原 baseline / review 两种形状（缺 kind 的脏数据兜底为 review） */
+function readAssessments(db: AppDb, slot: Slot): Assessment[] {
   const aRows = db
     .select()
     .from(assessmentsTable)
@@ -470,47 +711,70 @@ function readSlot(db: AppDb, slot: Slot): VTState | null {
     .from(assessmentGoalsTable)
     .where(eq(assessmentGoalsTable.slot, slot))
     .all();
-  const assessments: Assessment[] = aRows.map((row) => ({
-    at: row.at,
-    date: row.date!,
-    weekIndex: row.weekIndex!,
-    self: rowToScores({
-      size: row.selfSize,
-      pitch: row.selfPitch,
-      melody: row.selfMelody,
-      artic: row.selfArtic,
-      comfort: row.selfComfort,
-      pitchMeasured: row.selfPitchMeasured,
-      f0: row.selfF0,
-    }),
-    f0: row.f0,
-    recording: row.recording,
-    goals: goalRows
-      .filter((g) => g.at === row.at)
-      .sort((x, y) => x.position - y.position)
-      .map((g) => g.goal),
-    note: row.note!,
-  }));
+  const assessments: Assessment[] = aRows.map((row) => {
+    const base = {
+      at: row.at,
+      date: row.date!,
+      round: row.round!,
+      week: row.week!,
+      self: rowToScores({
+        size: row.selfSize,
+        pitch: row.selfPitch,
+        melody: row.selfMelody,
+        artic: row.selfArtic,
+        comfort: row.selfComfort,
+        pitchMeasured: row.selfPitchMeasured,
+        f0: row.selfF0,
+      }),
+      f0: row.f0,
+      recording: row.recording,
+      goals: goalRows
+        .filter((g) => g.at === row.at)
+        .sort((x, y) => x.position - y.position)
+        .map((g) => g.goal),
+      note: row.note!,
+    };
+    // 老库在 ensureAssessmentKind 里已经回填过 kind；这里只兜底缺失的脏数据
+    if (row.kind === 'baseline') return { ...base, kind: 'baseline' };
+    return { ...base, kind: 'review', dayIndex: row.dayIndex ?? 0 };
+  });
 
-  let scores: Scores | null = null;
-  if (meta.get('has.scores') === '1') {
-    const row = db
+  return assessments;
+}
+
+/** 读当前分数；没有时为 null */
+function readScores(db: AppDb, slot: Slot, has: boolean): Scores | null {
+  if (!has) return null;
+  const row = db
+    .select()
+    .from(scoresTable)
+    .where(eq(scoresTable.slot, slot))
+    .get()!;
+  const { slot: _slot, ...rest } = row;
+  return scoreFromRow(rest);
+}
+
+/** 从指定槽位的各表重组出一个完整 VTState；该槽位没有任何行时返回 null */
+function readSlot(db: AppDb, slot: Slot): VTState | null {
+  const meta = new Map(
+    db
       .select()
-      .from(scoresTable)
-      .where(eq(scoresTable.slot, slot))
-      .get()!;
-    const { slot: _slot, ...rest } = row;
-    scores = scoreFromRow(rest);
-  }
-
+      .from(metaTable)
+      .where(eq(metaTable.slot, slot))
+      .all()
+      .map((r) => [r.key, r.value] as const),
+  );
+  if (!meta.size) return null;
   return {
     v: Number(meta.get('v')),
     createdAt: Number(meta.get('createdAt')),
-    profile,
-    plan,
-    checkins,
-    assessments,
-    scores,
+    profile: readProfile(db, slot),
+    plan: meta.get('plan') === '1' ? readPlan(db, slot) : null,
+    history: readHistory(db, slot),
+    round: Number(meta.get('round')),
+    checkins: readCheckins(db, slot),
+    assessments: readAssessments(db, slot),
+    scores: readScores(db, slot, meta.get('has.scores') === '1'),
   };
 }
 
@@ -613,80 +877,237 @@ export async function readWeekDir(dir: string): Promise<Dirent[]> {
   }
 }
 
+/** 把一个周目录里的录音文件读进 out；stat 失败的单个文件跳过 */
+async function collectWeekRecordings(
+  weekDir: string,
+  round: string,
+  week: string,
+  out: RecordingItem[],
+): Promise<void> {
+  for (const f of await readWeekDir(weekDir)) {
+    if (!f.isFile()) continue;
+    try {
+      const st = await fsp.stat(join(weekDir, f.name));
+      out.push({
+        rel: round + '/' + week + '/' + f.name,
+        round,
+        week,
+        size: st.size,
+        mtime: st.mtimeMs,
+      });
+    } catch {
+      continue;
+    }
+  }
+}
+
+/** 列出一个轮目录下所有周的录音 */
+async function collectRoundRecordings(
+  roundDir: string,
+  round: string,
+  out: RecordingItem[],
+): Promise<void> {
+  for (const w of await readWeekDir(roundDir)) {
+    if (!w.isDirectory()) continue;
+    await collectWeekRecordings(join(roundDir, w.name), round, w.name, out);
+  }
+}
+
 export async function listRecordings(): Promise<RecordingItem[]> {
   const out: RecordingItem[] = [];
   const { recDir } = paths();
-  let dirs;
-  try {
-    dirs = await fsp.readdir(recDir, { withFileTypes: true });
-  } catch {
-    return out;
-  }
-  for (const d of dirs) {
-    if (!d.isDirectory()) continue;
-    const sub = join(recDir, d.name);
-    // 周目录可能在列举期间被删或不可读（用户手动清理、杀毒软件锁文件）。
-    // 跳过坏掉的那一条，不要让整次列举 reject —— 界面上少一条录音远好过整个列表打不开。
-    const files = await readWeekDir(sub);
-    if (!files.length) continue;
-    for (const f of files) {
-      if (!f.isFile()) continue;
-      try {
-        const st = await fsp.stat(join(sub, f.name));
-        out.push({
-          rel: d.name + '/' + f.name,
-          week: d.name,
-          size: st.size,
-          mtime: st.mtimeMs,
-        });
-      } catch {
-        continue;
-      }
-    }
+  // .staging 是待提交录音的暂存区；轮/周目录可能被删或不可读，读不出来当空
+  for (const r of await readWeekDir(recDir)) {
+    if (!r.isDirectory() || r.name === STAGING_DIR) continue;
+    await collectRoundRecordings(join(recDir, r.name), r.name, out);
   }
   out.sort((a, b) => b.mtime - a.mtime);
   return out;
 }
 
+/** 待提交录音的暂存目录名（位于 recordings 根下，录音库列表会跳过它） */
+const STAGING_DIR = '.staging';
+
+/** 正式录音的相对路径（'Rxx/Wyy/文件名'）→ 磁盘绝对路径；同时校验三段白名单 */
+function recordingPath(rel: string): string {
+  const [round, week, file] = splitRel(rel);
+  return join(paths().recDir, round, week, file);
+}
+
+/** 暂存区里的绝对路径：与正式路径同一套校验，只是根换到 .staging */
+function stagingPath(rel: string): string {
+  const [round, week, file] = splitRel(rel);
+  return join(paths().recDir, STAGING_DIR, round, week, file);
+}
+
 export async function saveRecording(
+  round: string,
   week: string,
   name: string,
   data: Uint8Array,
 ): Promise<{ rel: string; bytes: number }> {
   if (!data.length) throw new Error('empty body');
   const { recDir } = paths();
+  const r = safeName(round);
   const w = safeName(week);
   const file = safeName(name) + '.webm';
-  const dir = join(recDir, w);
+  // 两阶段写入：先落到 .staging，评估落盘后再 commit 归档；评估没写成则 discard。
+  // 这样任何一步失败/崩溃，录音库里都不会出现没被评估引用的正式文件。
+  const dir = join(recDir, STAGING_DIR, r, w);
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(join(dir, file), data);
-  return { rel: w + '/' + file, bytes: data.length };
+  return { rel: r + '/' + w + '/' + file, bytes: data.length };
+}
+
+/** 把暂存文件归档到正式路径；幂等：暂存已不在而正式文件在时也算成功 */
+export async function commitRecording(rel: string): Promise<void> {
+  const staged = stagingPath(rel);
+  const final = recordingPath(rel);
+  const [round, week] = splitRel(rel);
+  await fsp.mkdir(join(paths().recDir, round, week), { recursive: true });
+  try {
+    await fsp.rename(staged, final);
+  } catch (err) {
+    if (errnoCode(err) === 'ENOENT') {
+      if (existsSync(final)) return;
+      throw new Error('文件不存在：' + rel, { cause: err });
+    }
+    throw err;
+  }
+}
+
+/** 取 fs 错误的 errno 码；不是 fs 错误时返回 undefined */
+function errnoCode(err: unknown): string | undefined {
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = (err as { code?: unknown }).code;
+    return typeof code === 'string' ? code : undefined;
+  }
+  return undefined;
+}
+
+/** 丢弃暂存文件（评估没写进去时）；文件已不在也算成功 */
+export async function discardRecording(rel: string): Promise<void> {
+  try {
+    await fsp.unlink(stagingPath(rel));
+  } catch (err) {
+    if (errnoCode(err) !== 'ENOENT') throw err;
+  }
 }
 
 /**
- * 录音读写路径的唯一入口：把 '周目录/文件名' 拆成两段，逐段校验后自己拼。
+ * 录音读写路径的唯一入口：把 '轮目录/周目录/文件名' 拆成三段，逐段校验后自己拼。
  *
  * 不用「resolve 之后比较前缀」的做法：那是**后置**检查，静态污点分析不认
  * （SonarCloud 的 tssecurity:S2083 会把 unlink/readFile 的参数直接判成 Path Traversal，
- * BLOCKER）。改成把输入拆成两段、每段先过 basename 掐掉目录成分，再用 safeName 的
+ * BLOCKER）。改成把输入拆成三段、每段先过 basename 掐掉目录成分，再用 safeName 的
  * 反向校验确认没有「会被清洗」的残留字符——任一段对不上就是坏路径。
  *
- * 语义上比原来更严：只接受恰好两段的相对路径（saveRecording 产出的形状），
+ * 语义上比原来更严：只接受恰好三段的相对路径（saveRecording 产出的形状），
  * 绝对路径、多余层级、上跳、控制字符一律 bad path。
  */
-function recordingPath(rel: string): string {
-  const parts = String(rel)
-    .split(/[\\/]+/)
-    .filter((p) => p.length > 0);
-  if (parts.length !== 2) throw new Error('bad path');
-  const [week, file] = parts;
+function splitRel(rel: string): [string, string, string] {
+  const text = String(rel);
+  // 绝对路径（含 Windows 盘符 C: 与 UNC 前缀）一律拒绝；本函数只接受三段相对路径
+  if (/^(?:[\\/]|[A-Za-z]:)/.test(text)) throw new Error('bad path');
+  const parts = text.split(/[\\/]+/).filter((p) => p.length > 0);
+  if (parts.length !== 3) throw new Error('bad path');
+  const [round, week, file] = parts as [string, string, string];
   // basename 掐掉目录成分；对不上说明这一段本身带路径结构
-  if (basename(week) !== week || basename(file) !== file)
+  if (
+    basename(round) !== round ||
+    basename(week) !== week ||
+    basename(file) !== file
+  )
     throw new Error('bad path');
   // safeName 是写入侧的白名单清洗；反向校验对不上说明这段带着要清理的字符
-  if (safeName(week) !== week || safeName(file) !== file)
+  if (
+    safeName(round) !== round ||
+    safeName(week) !== week ||
+    safeName(file) !== file
+  )
     throw new Error('bad path');
-  return join(paths().recDir, week, file);
+  return [round, week, file];
+}
+
+/**
+ * 孤儿清扫 + 暂存区收口（启动时 / 失败重置后调用）：
+ * - 暂存区里的文件：被评估引用 → 归档到正式路径；没被引用 → 删除。
+ * - 正式目录里的文件：没有任何评估引用 → 删除（历史残留的孤儿录音）。
+ * used 是全部评估引用到的相对路径。
+ */
+export async function sweepRecordings(
+  used: string[],
+): Promise<{ removed: number; committed: number }> {
+  const keep = new Set(used);
+  const { recDir } = paths();
+  const staged = await sweepStaging(join(recDir, STAGING_DIR), recDir, keep);
+  const removed = await removeOrphans(recDir, keep);
+  return { removed: removed + staged.removed, committed: staged.committed };
+}
+
+/** 逐层遍历 轮→周→文件，对每个文件调用 visit(rel) */
+async function walkRecordings(
+  root: string,
+  visit: (rel: string, full: string) => Promise<void>,
+): Promise<void> {
+  for (const r of await readWeekDir(root)) {
+    if (!r.isDirectory() || r.name === STAGING_DIR) continue;
+    const roundDir = join(root, r.name);
+    for (const w of await readWeekDir(roundDir)) {
+      if (!w.isDirectory()) continue;
+      const weekDir = join(roundDir, w.name);
+      for (const f of await readWeekDir(weekDir)) {
+        if (!f.isFile()) continue;
+        await visit(
+          r.name + '/' + w.name + '/' + f.name,
+          join(weekDir, f.name),
+        );
+      }
+    }
+  }
+}
+
+/** 收口暂存区：被引用的补一次归档，其余删除；单个文件失败不影响其余 */
+async function sweepStaging(
+  stagingRoot: string,
+  recDir: string,
+  keep: Set<string>,
+): Promise<{ removed: number; committed: number }> {
+  const out = { removed: 0, committed: 0 };
+  await walkRecordings(stagingRoot, async (rel, full) => {
+    try {
+      if (keep.has(rel)) {
+        const final = join(recDir, rel);
+        await fsp.mkdir(join(final, '..'), { recursive: true });
+        await fsp.rename(full, final);
+        out.committed += 1;
+      } else {
+        await fsp.unlink(full);
+        out.removed += 1;
+      }
+    } catch {
+      // 单个文件收口失败不影响其余清扫
+    }
+  });
+  return out;
+}
+
+/** 删除正式目录里没有任何评估引用的文件 */
+async function removeOrphans(
+  recDir: string,
+  keep: Set<string>,
+): Promise<number> {
+  let removed = 0;
+  await walkRecordings(recDir, async (rel, full) => {
+    if (keep.has(rel)) return;
+    try {
+      await fsp.unlink(full);
+      removed += 1;
+    } catch {
+      // 单个文件删除失败忽略
+    }
+  });
+  return removed;
 }
 
 export async function removeRecording(rel: string): Promise<void> {

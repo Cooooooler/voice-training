@@ -32,7 +32,8 @@ vi.mock('@/components/AudioAnalysisDrawer', () => ({
 
 function item(overrides: Partial<RecordingItem> = {}): RecordingItem {
   return {
-    rel: 'W01/a.webm',
+    rel: 'R01/W01/a.webm',
+    round: 'R01',
     week: 'W01',
     size: 2048,
     mtime: 1,
@@ -112,10 +113,10 @@ describe('RecordPage', () => {
 
     renderPage(<RecordPage />);
 
-    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
+    expect(await screen.findByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(screen.getByText('2 KB')).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith('W01/a.webm');
+    expect(read).toHaveBeenCalledWith('R01/W01/a.webm');
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     const audio = document.querySelector('audio');
     expect(audio).not.toBeNull();
@@ -125,11 +126,13 @@ describe('RecordPage', () => {
     expect(blob?.type).toBe('audio/webm');
     expect(blob?.size).toBe(2);
 
-    await user.click(screen.getByRole('button', { name: '试听 W01/a.webm' }));
+    await user.click(
+      screen.getByRole('button', { name: '试听 R01/W01/a.webm' }),
+    );
     expect(audio).toHaveAttribute('src', 'blob:audio/webm:1');
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole('button', { name: '暂停 W01/a.webm' }),
+      screen.getByRole('button', { name: '暂停 R01/W01/a.webm' }),
     ).toBeInTheDocument();
     expect(screen.getByText('00:00 / --:--')).toBeInTheDocument();
   });
@@ -145,7 +148,7 @@ describe('RecordPage', () => {
 
     renderPage(<RecordPage />);
 
-    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
+    expect(await screen.findByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: '开始录音' }),
     ).not.toBeInTheDocument();
@@ -155,13 +158,13 @@ describe('RecordPage', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText('录音库')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: '试听 W01/a.webm' }),
+      screen.getByRole('button', { name: '试听 R01/W01/a.webm' }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /删除/ }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
-    await waitFor(() => expect(remove).toHaveBeenCalledWith('W01/a.webm'));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('R01/W01/a.webm'));
   });
 
   it('空列表显示空态文案', async () => {
@@ -173,7 +176,7 @@ describe('RecordPage', () => {
 
     expect(
       await screen.findByText(
-        '还没有录音。录第一段基线会存到 recordings/W01/ 下。',
+        '还没有录音。录第一段基线会存到 recordings/R01/W01/ 下。',
       ),
     ).toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
@@ -207,10 +210,10 @@ describe('RecordPage', () => {
 
     renderPage(<RecordPage />);
 
-    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
+    expect(await screen.findByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(await screen.findByText('无法读取')).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: '试听 W01/a.webm' }),
+      screen.queryByRole('button', { name: '试听 R01/W01/a.webm' }),
     ).not.toBeInTheDocument();
     expect(createObjectURL).not.toHaveBeenCalled();
   });
@@ -261,23 +264,25 @@ describe('RecordPage', () => {
     installVt({ rec: { list, remove, read: okRead() } });
 
     renderPage(<RecordPage />);
-    await screen.findByText('W01/a.webm');
+    await screen.findByText('R01/W01/a.webm');
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
 
     await user.click(screen.getByRole('button', { name: /删除/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getAllByText('删除录音').length).toBeGreaterThan(0);
-    expect(within(dialog).getByText('删除 W01/a.webm ？')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('删除 R01/W01/a.webm ？'),
+    ).toBeInTheDocument();
     expect(remove).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
-    await waitFor(() => expect(remove).toHaveBeenCalledWith('W01/a.webm'));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('R01/W01/a.webm'));
     expect(
-      (await screen.findAllByText('已删除 W01/a.webm')).length,
+      (await screen.findAllByText('已删除 R01/W01/a.webm')).length,
     ).toBeGreaterThanOrEqual(1);
     expect(
       await screen.findByText(
-        '还没有录音。录第一段基线会存到 recordings/W01/ 下。',
+        '还没有录音。录第一段基线会存到 recordings/R01/W01/ 下。',
       ),
     ).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(2);
@@ -289,14 +294,17 @@ describe('RecordPage', () => {
       stateWithPlan({
         assessments: [
           {
+            kind: 'review',
             at: new Date(2026, 0, 10, 9, 30).getTime(),
             date: '2026-01-10',
-            weekIndex: 2,
+            round: 1,
+            dayIndex: 4,
+            week: 2,
             self: { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 },
             f0: 180,
             goals: ['日常对话'],
             note: '',
-            recording: 'W01/a.webm',
+            recording: 'R01/W01/a.webm',
           },
         ],
       }),
@@ -310,13 +318,13 @@ describe('RecordPage', () => {
     installVt({ rec: { list, remove, read: okRead() } });
 
     renderPage(<RecordPage />);
-    await screen.findByText('W01/a.webm');
+    await screen.findByText('R01/W01/a.webm');
     const del = screen.getByRole('button', { name: /删除/ });
     expect(del).toBeDisabled();
     expect(del).toHaveClass('disabled:cursor-not-allowed');
     await user.hover(del);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '录音 W01/a.webm 已被评估记录（2026-01-10 09:30）引用，不能删除',
+      '录音 R01/W01/a.webm 已被评估记录（2026-01-10 09:30）引用，不能删除',
     );
     fireEvent.blur(del.parentElement as HTMLElement);
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
@@ -337,16 +345,16 @@ describe('RecordPage', () => {
     installVt({ rec: { list, remove, read: okRead() } });
 
     renderPage(<RecordPage />);
-    await screen.findByText('W01/a.webm');
+    await screen.findByText('R01/W01/a.webm');
 
     await user.click(screen.getByRole('button', { name: /删除/ }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
 
     expect(await screen.findByText('删除失败：被占用')).toBeInTheDocument();
-    expect(remove).toHaveBeenCalledWith('W01/a.webm');
+    expect(remove).toHaveBeenCalledWith('R01/W01/a.webm');
     expect(list).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('W01/a.webm')).toBeInTheDocument();
+    expect(screen.getByText('R01/W01/a.webm')).toBeInTheDocument();
   });
 
   it('点击录音的“分析”按钮打开抽屉并可关闭', async () => {
@@ -357,13 +365,69 @@ describe('RecordPage', () => {
     }));
     installVt({ rec: { list, read: okRead() } });
     renderPage(<RecordPage />);
-    expect(await screen.findByText('W01/a.webm')).toBeInTheDocument();
+    expect(await screen.findByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /分析/ }));
     const drawer = await screen.findByTestId('analysis-drawer');
-    expect(within(drawer).getByText('W01/a.webm')).toBeInTheDocument();
+    expect(within(drawer).getByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(within(drawer).queryByText(/blob:/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '关闭分析' }));
     expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();
+  });
+
+  it('录音库按「轮 + 周」分组：先轮号再周号升序展示，组内带 Dxxx 编号的文件按文件名排序', async () => {
+    const list = vi.fn(async () => ({
+      ok: true as const,
+      items: [
+        item({
+          rel: 'R02/W01/D006-复评-a.webm',
+          round: 'R02',
+          week: 'W01',
+        }),
+        item({
+          rel: 'R01/W02/D002-复评-b.webm',
+          round: 'R01',
+          week: 'W02',
+        }),
+        item({
+          rel: 'R01/W01/D002-复评-a.webm',
+          round: 'R01',
+          week: 'W01',
+        }),
+        item({
+          rel: 'R01/W01/D001-基线-a.webm',
+          round: 'R01',
+          week: 'W01',
+        }),
+      ],
+    }));
+    installVt({ rec: { list, read: okRead() } });
+
+    renderPage(<RecordPage />);
+
+    expect(
+      await screen.findByRole('region', { name: '录音周分组 R01/W01' }),
+    ).toBeInTheDocument();
+    const r1w1 = screen.getByRole('region', { name: '录音周分组 R01/W01' });
+    const r1w2 = screen.getByRole('region', { name: '录音周分组 R01/W02' });
+    const r2w1 = screen.getByRole('region', { name: '录音周分组 R02/W01' });
+    expect(r1w1.compareDocumentPosition(r1w2)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(r1w2.compareDocumentPosition(r2w1)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(within(r1w1).getByText('R01/W01')).toBeInTheDocument();
+    const rows = within(r1w1).getAllByRole('row').slice(1);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining('R01/W01/D001-基线-a.webm'),
+      expect.stringContaining('R01/W01/D002-复评-a.webm'),
+    ]);
+    expect(
+      within(r1w2).getByText('R01/W02/D002-复评-b.webm'),
+    ).toBeInTheDocument();
+    expect(
+      within(r2w1).getByText('R02/W01/D006-复评-a.webm'),
+    ).toBeInTheDocument();
   });
 });

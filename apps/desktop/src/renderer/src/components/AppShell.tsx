@@ -1,5 +1,13 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { LoadingState } from '@/components/ui/LoadingState';
 import {
   Sidebar,
@@ -19,18 +27,38 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import WindowTitleBar from '@/components/ui/WindowTitleBar';
-import { initFromDisk, vtMeta, vtStore } from '@/lib/store';
+import {
+  acceptFailure,
+  initFromDisk,
+  settleFailure,
+  vtMeta,
+  vtStore,
+} from '@/lib/store';
 import { ThemeSwitcher, useTheme } from '@/theme';
-import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import {
+  Link,
+  Outlet,
+  useNavigate,
+  useRouterState,
+} from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
 import {
+  allDays,
+  currentDay,
   dayOf,
+  forcedRest,
   globalStats,
+  phaseOf,
   streak,
   todayISO,
-  weekIndexForDate,
 } from '@vt/core';
-import { useLocalStorageState, useMount } from 'ahooks';
+import {
+  useEventListener,
+  useInterval,
+  useLocalStorageState,
+  useMemoizedFn,
+  useMount,
+} from 'ahooks';
 import {
   AudioLines,
   CalendarDays,
@@ -42,8 +70,10 @@ import {
   Settings,
 } from 'lucide-react';
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -69,25 +99,37 @@ function activeRoute(pathname: string): (typeof NAV)[number] {
 function HeaderStats(): ReactNode {
   const plan = useSelector(vtStore, (s) => s.plan);
   const checkins = useSelector(vtStore, (s) => s.checkins);
+  const current = useSelector(vtStore, (s) => currentDay(s));
+  const last = useSelector(vtStore, (s) => {
+    const days = allDays(s.plan);
+    return days.at(-1)?.dayIndex ?? null;
+  });
   const state = { plan, checkins } as Parameters<typeof globalStats>[0];
   const stats = globalStats(state);
   const totalPct = stats.total
     ? Math.round((stats.done / stats.total) * 100)
     : 0;
-  const weekNo = plan ? weekIndexForDate(plan, todayISO()) : null;
   const todayPlan = dayOf(state, todayISO());
+  const forced = forcedRest(state, todayISO());
   const doneToday = todayPlan
     ? todayPlan.items.filter((it) =>
         (checkins[todayPlan.date]?.done ?? []).includes(it.id),
       ).length
     : 0;
 
+  let dayText = '第 — 天 / 100';
+  if (current !== null) dayText = `第 ${current.dayIndex} 天 / 100`;
+  else if (last !== null) dayText = `第 ${last} 天 / 100`;
+
   const items = [
-    { title: '周次', value: weekNo ? 'W' + weekNo : 'W—' },
+    { title: '训练日', value: dayText },
     { title: '连续', value: String(streak(state)) },
     {
       title: '今日',
-      value: todayPlan ? doneToday + '/' + todayPlan.items.length : '休息',
+      value:
+        forced || !todayPlan
+          ? '休息'
+          : doneToday + '/' + todayPlan.items.length,
     },
     { title: '总进度', value: totalPct + '%' },
   ];
@@ -113,11 +155,12 @@ function HeaderStats(): ReactNode {
 }
 
 function PhaseBadge(): ReactNode {
-  const phase = useSelector(vtStore, (s) =>
-    s.plan
-      ? s.plan.weeks[weekIndexForDate(s.plan, todayISO()) - 1]?.phase
-      : null,
-  );
+  const phase = useSelector(vtStore, (s) => {
+    if (!s.plan) return null;
+    const dayIndex =
+      currentDay(s)?.dayIndex ?? allDays(s.plan).at(-1)?.dayIndex;
+    return dayIndex ? phaseOf(dayIndex).name : null;
+  });
   return (
     <Badge variant="secondary" className="h-6 px-2.5 font-normal">
       {phase ?? '未开始'}
@@ -152,7 +195,9 @@ function SidebarToggle(): ReactNode {
 
 export default function AppShell(): ReactNode {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
   const loading = useSelector(vtMeta, (m) => m.loading);
+  const hasPlan = useSelector(vtStore, (s) => s.plan !== null);
   const { resolvedTheme } = useTheme();
   const [collapsed, setCollapsed] = useLocalStorageState<boolean>(
     'vt.sidebar.collapsed',
@@ -160,10 +205,44 @@ export default function AppShell(): ReactNode {
   );
   const mainRef = useRef<HTMLElement | null>(null);
   const active = activeRoute(pathname);
+  const [failed, setFailed] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+
+  /** 结算到昨天；达到自然周余量就弹不可取消的失败提示 */
+  const settle = useMemoizedFn(() => {
+    if (vtMeta.state.loading) return;
+    if (settleFailure().failed) setFailed(true);
+  });
 
   useMount(() => {
     void initFromDisk();
   });
+
+  // 读盘完成后再结算一次（首次打开时 loading 从 true 变 false）
+  useEffect(() => {
+    if (!loading) settle();
+  }, [loading, settle]);
+
+  // 跨零点：每 60s 与窗口重新可见时各结算一次
+  useInterval(settle, 60000);
+  useEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'visible') settle();
+    },
+    { target: () => document },
+  );
+
+  const onAcceptFailure = async (): Promise<void> => {
+    setAccepting(true);
+    try {
+      await acceptFailure();
+      setFailed(false);
+      await navigate({ to: '/assess' });
+    } finally {
+      setAccepting(false);
+    }
+  };
 
   // 在提交阶段先回到顶部：路由的原生 View Transition 会在 update 回调后取新快照。
   useLayoutEffect(() => {
@@ -179,6 +258,27 @@ export default function AppShell(): ReactNode {
       data-theme={resolvedTheme}
     >
       <WindowTitleBar />
+      {/* 受控且不可取消：Radix 的所有关闭路径都被下面的 preventDefault 拦住，
+          onOpenChange 只做兜底同步，绝不主动关掉失败提示。 */}
+      <Dialog open={failed} onOpenChange={setFailed}>
+        <DialogContent
+          showCloseButton={false}
+          role="alertdialog"
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle className="vt-display">训练中断</DialogTitle>
+            <DialogDescription>本轮已失败，将清空并重新基线</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button disabled={accepting} onClick={() => void onAcceptFailure()}>
+              接受
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="flex min-h-0 flex-1">
         <Sidebar
           collapsible="icon"
@@ -192,18 +292,20 @@ export default function AppShell(): ReactNode {
                   {NAV.map((item) => {
                     const isActive = item.to === active.to;
                     const Icon = item.icon;
+                    const label =
+                      item.to === '/assess' && !hasPlan ? '基线' : item.label;
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
                           asChild
                           isActive={isActive}
-                          tooltip={item.label}
+                          tooltip={label}
                           className="vt-sketch-host vt-sketch-hover vt-sketch-ink-border relative h-10 gap-2.5 rounded-[10px] px-3 font-medium text-(--vt-ink-soft) transition-[color] group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! hover:bg-transparent hover:text-foreground data-[active=true]:font-semibold data-[active=true]:text-foreground group-data-[collapsible=icon]:[&>span]:hidden [&>svg]:size-4.5 [&>svg.vt-sketch-svg]:size-full"
                         >
                           <Link
                             to={item.to}
                             preload="intent"
-                            aria-label={item.label}
+                            aria-label={label}
                             aria-current={isActive ? 'page' : undefined}
                           >
                             <SketchLayer
@@ -218,7 +320,7 @@ export default function AppShell(): ReactNode {
                               className="size-4.5 flex-none"
                               aria-hidden="true"
                             />
-                            <span>{item.label}</span>
+                            <span>{label}</span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>

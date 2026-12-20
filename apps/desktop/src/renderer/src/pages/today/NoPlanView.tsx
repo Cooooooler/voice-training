@@ -30,11 +30,11 @@ export function NoPlanView({
           </CardHeader>
           <CardContent>
             <CardDescription className="text-[calc(14px*var(--vt-font-scale,1))] leading-relaxed">
-              没有基线就没法定制路线。去「复评」页：照着固定文本录一段 → 填 5
-              个自评 → 提交，马上生成 12 周训练表。
+              没有基线就没法定制路线。去「基线」页：照着固定文本录一段 → 填 5
+              个自评 → 提交，马上生成 100 天训练日路线。
             </CardDescription>
           </CardContent>
-          <CardFooter>
+          <CardFooter className="justify-end">
             <Button onClick={() => void navigate({ to: '/assess' })}>
               去做基线
             </Button>

@@ -62,6 +62,7 @@ export default function RecordPage(): ReactNode {
 
   // 被评估引用的录音：删除按钮直接禁用并悬停说明，不走点击路径
   const assessments = useSelector(vtStore, (s) => s.assessments);
+  const hasPlan = useSelector(vtStore, (s) => s.plan !== null);
   const inUse = recordingInUseByPath(assessments);
 
   const onDelete = useMemoizedFn((rel: string): void => {
@@ -94,7 +95,7 @@ export default function RecordPage(): ReactNode {
     <>
       <PageHeader
         title="录音"
-        subTitle="录音入口在「复评」页；这里管理已保存的录音"
+        subTitle={`录音入口在「${hasPlan ? '复评' : '基线'}」页；这里管理已保存的录音`}
         extra={
           <Button variant="outline" onClick={() => void openRecFolder()}>
             <FolderOpen

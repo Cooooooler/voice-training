@@ -18,25 +18,36 @@ export function HeatmapLegend({
   const heat = HEAT[mode];
   const items: LegendItem[] = [
     {
-      label: '未做',
-      swatch: {
-        background: heat.empty,
-        border: '1px solid ' + tokens.colorBorderSecondary,
-      },
+      label: '完成',
+      swatch: { background: heat.full, border: '1px solid ' + heat.full },
     },
     {
       label: '部分',
       swatch: { background: heat.partial, border: '1px solid ' + heat.partial },
     },
     {
-      label: '完成',
-      swatch: { background: heat.full, border: '1px solid ' + heat.full },
+      label: '未完成',
+      swatch: { background: heat.missed, border: '1px solid ' + heat.missed },
     },
     {
-      label: '非训练日',
+      label: '未开始',
+      swatch: {
+        background: heat.empty,
+        border: '1px solid ' + tokens.colorBorderSecondary,
+      },
+    },
+    {
+      label: '休息日',
       swatch: {
         background: heat.off,
         border: '1px dashed ' + tokens.colorBorderSecondary,
+      },
+    },
+    {
+      label: '本轮前 / 未来',
+      swatch: {
+        background: heat.idle,
+        border: '1px solid ' + tokens.colorBorderSecondary,
       },
     },
   ];

@@ -133,6 +133,8 @@ export const HEAT: Record<
     empty: string;
     partial: string;
     full: string;
+    missed: string;
+    idle: string;
     off: string;
     track: string;
     today: string;
@@ -142,6 +144,8 @@ export const HEAT: Record<
     empty: '#EFE9DE',
     partial: '#DCA98E',
     full: '#A4442A',
+    missed: '#7B6A5A',
+    idle: '#D9CDBC',
     off: 'transparent',
     track: '#EFE9DE',
     today: '#221F1A',
@@ -150,6 +154,8 @@ export const HEAT: Record<
     empty: '#2A2620',
     partial: '#8C4A33',
     full: '#D9784F',
+    missed: '#C0A68B',
+    idle: '#38322A',
     off: 'transparent',
     track: '#2A2620',
     today: '#EDE6DA',

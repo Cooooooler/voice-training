@@ -7,7 +7,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
-import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SketchLayer } from '@/components/ui/sketch';
@@ -20,14 +19,29 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { cn } from '@/lib/cn';
 import { submitAssessment, vtStore } from '@/lib/store';
-import { AssessmentHistoryTable } from '@/pages/assess/AssessmentHistoryTable';
-import { AssessRecorder } from '@/pages/assess/AssessRecorder';
+import { AssessmentHistorySection } from '@/pages/assess/AssessmentHistorySection';
+import { AssessRecorder, type AssessTake } from '@/pages/assess/AssessRecorder';
+import { stamp } from '@/pages/record/helpers';
 import { useSelector } from '@tanstack/react-store';
-import { BASELINE_SCRIPT, DIMS } from '@vt/core';
-import type { Assessment, ScoreKey, Scores } from '@vt/shared';
+import {
+  BASELINE_SCRIPT,
+  DIMS,
+  baselineAssessments,
+  currentDay,
+  dayDone,
+  deriveScores,
+  findDay,
+  recordingMeta,
+  reviewAssessments,
+  reviewedOn,
+  roundFinished,
+  todayISO,
+} from '@vt/core';
+import type { Assessment, ScoreKey, Scores, VTState } from '@vt/shared';
 import { ChevronDown } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 const GOALS = [
   '日常对话',
@@ -37,6 +51,8 @@ const GOALS = [
   '线上出镜',
   '完全过渡',
 ];
+
+const PRACTICE_FIRST_HINT = '请先完成今天的全部练习，再回来录音、提交复评。';
 
 const DEFAULTS: Record<ScoreKey, number> = {
   size: 50,
@@ -56,8 +72,94 @@ function initialSelf(scores: Scores | null): Record<ScoreKey, number> {
   return out;
 }
 
-function historyRows(assessments: Assessment[]): Assessment[] {
+function historyRows<T extends Assessment>(assessments: T[]): T[] {
   return assessments.slice().reverse();
+}
+
+interface AssessGate {
+  formDisabled: boolean;
+  finishedBlocked: boolean;
+  canSubmit: boolean;
+  hint: string;
+  blockedReason: string | null;
+  scored: Record<ScoreKey, number>;
+}
+
+const PLAN_HINT = '提交后会自动保存本次录音并绑定评估，只重排明天的练习';
+const FIRST_HINT =
+  '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 提交后自动保存录音，生成 100 天训练日路线。基线当天就进入第 1 天；完成当天练习并提交复评后，才记作完成一天并进入下一天。';
+
+/** 提交按钮禁用时的原因（tooltip 文案）；可以提交时返回 null */
+function blockedReasonOf(
+  finishedBlocked: boolean,
+  practicePending: boolean,
+  dayReady: boolean,
+  take: AssessTake | null,
+): string | null {
+  if (finishedBlocked) return '本轮已完成，可在今日页进入下一轮';
+  if (practicePending) return PRACTICE_FIRST_HINT;
+  if (!dayReady) return '先完成今天的全部练习，才能提交复评';
+  if (take === null) {
+    return '还不能提交：请先完成一段录音；提交后会自动保存并绑定这次评估。';
+  }
+  if (take.median === null) {
+    return '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
+  }
+  return null;
+}
+
+/** 复评表单的门禁与提示：今天练习没勾完（含已复评日被取消勾选）时整表禁用 */
+function assessGate(
+  state: VTState,
+  today: string,
+  f0: number | null,
+  take: AssessTake | null,
+  self: Record<ScoreKey, number>,
+): AssessGate {
+  const plan = state.plan;
+  const submittedToday = plan !== null && reviewedOn(state, today);
+  const pending = currentDay(state);
+  const pendingDone =
+    pending !== null &&
+    !pending.locked &&
+    pending.date <= today &&
+    dayDone(state, pending);
+  const finishedBlocked =
+    plan !== null && !submittedToday && roundFinished(state);
+  const todayDay = findDay(plan, today);
+  const todayIncomplete =
+    todayDay !== null && todayDay.locked && !dayDone(state, todayDay);
+  const practicePending =
+    plan !== null &&
+    !roundFinished(state) &&
+    (todayIncomplete ||
+      (!submittedToday &&
+        pending !== null &&
+        !pending.locked &&
+        pending.date <= today &&
+        !dayDone(state, pending)));
+  const dayReady = plan === null || submittedToday || pendingDone;
+  const measuredPitch =
+    f0 === null ? 0 : (deriveScores({}, { f0Median: f0 }).pitchMeasured ?? 0);
+  const scored = { ...self, pitch: measuredPitch };
+  const hasTake = take !== null && take.median !== null;
+  const canSubmit = hasTake && !finishedBlocked && dayReady && !practicePending;
+  const blockedReason = blockedReasonOf(
+    finishedBlocked,
+    practicePending,
+    dayReady,
+    take,
+  );
+  let hint = plan ? PLAN_HINT : FIRST_HINT;
+  if (practicePending) hint = PRACTICE_FIRST_HINT;
+  return {
+    formDisabled: practicePending,
+    finishedBlocked,
+    canSubmit,
+    hint,
+    blockedReason,
+    scored,
+  };
 }
 
 export default function AssessPage(): ReactNode {
@@ -73,66 +175,80 @@ export default function AssessPage(): ReactNode {
     state.profile.goals?.length ? state.profile.goals.slice() : ['日常对话'],
   );
   const [note, setNote] = useState('');
-  // 已存入录音库的当前片段；为 null 时不能提交（评估必须绑定音频）
-  const [recording, setRecording] = useState<string | null>(null);
+  // 复评页待提交的录音片段；提交时才自动入库并绑定这次评估
+  const [take, setTake] = useState<AssessTake | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [resetKey, setResetKey] = useState(0);
-  // 提交需要两件事：录音已入库，并且这段录音测到了有效音高
-  const pitchMissing = f0 === null;
-  const canSubmit = recording !== null && !pitchMissing;
-  let blockedReason: string | null = null;
-  if (!recording) {
-    blockedReason =
-      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。';
-  } else if (pitchMissing) {
-    blockedReason =
-      '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
-  }
+  // 录音按钮行与卡片标题同一行：portal 进 CardHeader 里的这个容器
+  const [controlsEl, setControlsEl] = useState<HTMLDivElement | null>(null);
+  const today = todayISO();
+  const plan = state.plan;
+  const gate = assessGate(state, today, f0, take, self);
+  const { formDisabled, canSubmit, hint, blockedReason, scored } = gate;
+  const submittedToday = plan !== null && reviewedOn(state, today);
 
-  const hint = state.plan
-    ? '这是第 ' +
-      (state.assessments.length + 1) +
-      ' 次评估。提交后，今天及以后的练习会按新分数重排，已打卡的历史不动。'
-    : '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 生成 12 周路线。';
+  const baselines = historyRows(baselineAssessments(state.assessments));
+  const reviews = historyRows(reviewAssessments(state.assessments));
 
-  const history = historyRows(state.assessments);
-
-  const submit = (): void => {
-    if (!recording) {
-      toast.warning('请先录音并保存到录音库，再提交评估');
+  const submit = async (): Promise<void> => {
+    if (submittingRef.current || formDisabled) return;
+    // 按钮禁用时不会走到这里；判空只为把片段与音高收窄成非空
+    if (take === null || take.median === null) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    let rel: string | null = null;
+    try {
+      const data = new Uint8Array(await take.blob.arrayBuffer());
+      // 训练日编号取今天排定的那天（同日复评仍归档到当天）；基线为 D000
+      const dayIndex =
+        (findDay(plan, today) ?? currentDay(state))?.dayIndex ?? 0;
+      const { round, week, tag } = recordingMeta(plan, today, dayIndex);
+      const name =
+        tag + '-' + (plan ? '复评' : '基线') + '-' + stamp(new Date());
+      const saved = await window.vt.rec.save({ round, week, name, data });
+      if (!saved.ok) {
+        toast.error('录音保存失败：' + saved.error);
+        return;
+      }
+      rel = saved.rel;
+      const res = submitAssessment({
+        self: scored,
+        f0: take.median,
+        goals,
+        note,
+        recording: rel,
+      });
+      if (res.first) {
+        toast.success(
+          '路线已生成：基线当天就进入第 1 天；完成当天练习并提交复评后，今天算完成第 1 天，明天进入第 2 天',
+        );
+      } else if (submittedToday) {
+        toast.success('已覆盖当天复评记录，下一天的练习已按新分数重排');
+      } else {
+        toast.success('复评已提交，明天的练习已按新分数重排');
+      }
+    } catch (e) {
+      // 评估没写进去：丢弃刚写进暂存区的录音（两阶段写入，正式录音库不会出现孤儿）
+      if (rel) await window.vt.rec.discard(rel).catch(() => undefined);
+      toast.error(e instanceof Error ? e.message : String(e));
       return;
-    }
-    if (f0 === null) {
-      toast.warning('没测到有效音高，不能提交评估，请重新录音');
-      return;
-    }
-    const res = submitAssessment({
-      self,
-      f0: typeof f0 === 'number' && f0 > 0 ? f0 : null,
-      goals,
-      note,
-      recording,
-    });
-    if (res.first) {
-      toast.success(
-        '路线已生成：12 周，共 ' +
-          (state.plan ? state.plan.weeks.length : 12) * 5 +
-          ' 个训练日',
-      );
-    } else {
-      toast.success('已按新分数重排今天及以后的练习');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
     setSelf({ ...DEFAULTS });
     setF0(null);
     setNote('');
-    // 本次片段已绑定到刚提交的评估；清掉待录音区，下一次评估重新录
-    setRecording(null);
+    // 本次片段已随提交入库并绑定评估；清掉待录音区，下一次评估重新录
+    setTake(null);
     setResetKey((k) => k + 1);
   };
 
   return (
     <div>
       <PageHeader
-        title="基线 / 复评"
+        title={plan === null ? '基线' : '复评'}
         subTitle={
           state.plan
             ? '第 ' + (state.assessments.length + 1) + ' 次评估'
@@ -140,25 +256,33 @@ export default function AssessPage(): ReactNode {
         }
       />
       <SpringStagger className="flex flex-col gap-4">
-        <Alert>
-          <AlertDescription className="text-[calc(13px*var(--vt-font-scale,1))] text-foreground">
+        <Alert variant={formDisabled ? 'destructive' : 'default'}>
+          <AlertDescription
+            className={cn(
+              'text-[calc(13px*var(--vt-font-scale,1))]',
+              formDisabled ? 'text-destructive' : 'text-foreground',
+            )}
+          >
             {hint}
           </AlertDescription>
         </Alert>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
                 基线录音与自评
               </CardTitle>
+              <div ref={setControlsEl} className="flex items-center" />
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-5">
                 <AssessRecorder
                   key={resetKey}
                   onF0={(hz) => setF0(hz)}
-                  onRecordingChange={setRecording}
+                  onTakeChange={setTake}
+                  controlsContainer={controlsEl}
+                  disabled={formDisabled}
                 />
                 <Collapsible className="vt-sketch-host vt-sketch-ink-border relative rounded-lg border-0">
                   <SketchLayer
@@ -200,10 +324,13 @@ export default function AssessPage(): ReactNode {
 
                 <div className="flex flex-col gap-3">
                   <p className="m-0 mb-1 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                    自评（0 最差 / 100 最好，凭第一次听自己录音的直觉填）
+                    {
+                      '自评（其余四项 0 最差 / 100 最好，凭第一次听自己录音的直觉填）；音高由录音自动测得，不能手调'
+                    }
                   </p>
                   {DIMS.map((d) => {
                     const labelId = 'dim-label-' + d.key;
+                    const readOnly = d.key === 'pitch';
                     return (
                       <fieldset
                         key={d.key}
@@ -221,18 +348,22 @@ export default function AssessPage(): ReactNode {
                             min={0}
                             max={100}
                             step={5}
-                            value={[self[d.key]]}
+                            value={[scored[d.key]]}
                             aria-label={d.label}
-                            onValueChange={(v) =>
-                              setSelf((prev) => ({
-                                ...prev,
-                                [d.key]: v[0] ?? prev[d.key],
-                              }))
-                            }
+                            disabled={readOnly || formDisabled}
+                            {...(readOnly || formDisabled
+                              ? {}
+                              : {
+                                  onValueChange: (v: number[]) =>
+                                    setSelf((prev) => ({
+                                      ...prev,
+                                      [d.key]: v[0] ?? prev[d.key],
+                                    })),
+                                })}
                           />
                         </div>
                         <span className="vt-num w-8 flex-none text-right text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                          {self[d.key]}
+                          {scored[d.key]}
                         </span>
                       </fieldset>
                     );
@@ -267,7 +398,7 @@ export default function AssessPage(): ReactNode {
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[320px]">
                         {
-                          '保存录音后自动回填：取刚录下的音频在录音期间实时音高的中位数，仅 60–400 Hz 视为有效，测不到时显示 0 Hz 且不能提交。有效时测量分按 (F0−100)/(250−100)×100 折算并夹在 0–100，音高维度 = 45% 测量分 + 55% 自评。'
+                          '音高分由录音测量得到：按 (F0−100)/(250−100)×100 折算并夹到 0–100，只能通过重新录音改变，不能手调'
                         }
                       </TooltipContent>
                     </Tooltip>
@@ -283,6 +414,7 @@ export default function AssessPage(): ReactNode {
                           <Checkbox
                             id={'goal-' + g}
                             checked={goals.includes(g)}
+                            disabled={formDisabled}
                             onCheckedChange={(checked) => {
                               setGoals((prev) => {
                                 const next = checked
@@ -315,12 +447,13 @@ export default function AssessPage(): ReactNode {
                       rows={3}
                       className="text-[calc(13px*var(--vt-font-scale,1))]"
                       value={note}
+                      disabled={formDisabled}
                       onChange={(e) => setNote(e.target.value)}
                     />
                   </div>
 
                   <div className="flex flex-col gap-2">
-                    <div className="flex">
+                    <div className="flex justify-end">
                       <Tooltip>
                         <TooltipTrigger asChild>
                           {/* 禁用按钮不派发指针事件：用可聚焦的包裹层承载悬停/聚焦提示 */}
@@ -328,22 +461,24 @@ export default function AssessPage(): ReactNode {
                             className="inline-flex rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                             tabIndex={canSubmit ? -1 : 0}
                           >
-                            <Button onClick={submit} disabled={!canSubmit}>
-                              提交并重排路线
+                            <Button
+                              onClick={() => void submit()}
+                              disabled={
+                                !canSubmit || submitting || formDisabled
+                              }
+                            >
+                              {plan === null ? '提交基线' : '提交复评'}
                             </Button>
                           </span>
                         </TooltipTrigger>
                         <TooltipContent side="top" className="max-w-[320px]">
                           {blockedReason ??
-                            '提交后今天及以后的练习会按新分数重排'}
+                            (submittedToday
+                              ? '今天已提交过，再次提交会覆盖当天记录并重排下一天'
+                              : '提交后会自动保存本次录音并绑定评估，只重排明天的练习')}
                         </TooltipContent>
                       </Tooltip>
                     </div>
-                    {canSubmit ? (
-                      <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                        本次录音已绑定：{recording}
-                      </p>
-                    ) : null}
                   </div>
                 </div>
               </CardContent>
@@ -351,26 +486,7 @@ export default function AssessPage(): ReactNode {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
-              复评历史
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {history.length === 0 ? (
-              <Empty className="border-0 p-0 md:p-0">
-                <EmptyHeader>
-                  <EmptyDescription className="text-[calc(13px*var(--vt-font-scale,1))]">
-                    还没有评估记录。
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <AssessmentHistoryTable history={history} />
-            )}
-          </CardContent>
-        </Card>
+        <AssessmentHistorySection baselines={baselines} reviews={reviews} />
       </SpringStagger>
     </div>
   );

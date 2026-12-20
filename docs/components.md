@@ -180,7 +180,7 @@ confirmDialog({
 
 | 模块 | 现状 |
 | --- | --- |
-| `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state` |
+| `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state`；`ExerciseReadonlyCard` 共用同一版面供历史只读日使用：Checkbox `disabled`，不渲染计时按钮 |
 | `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变；颜色取 `HEAT` 与 `TOKENS` |
 | `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 progressbar 节点） |
 | `AudioAnalysisDrawer.tsx` | shadcn `Sheet`（side=right，Title 必填）内渲染 `AnalysisReport`；`AnalysisReport` 用 shadcn `Tabs` 四个页签（音高/谐波/音量/声谱图）复用 `pages/realtime/` 的 `PitchPanel`/`HarmonicsPanel`/`VolumePanel`/`SpectrogramPanel`；`analysis/offline-history.ts` 做离线逐帧降采样；不再使用 wavesurfer.js，`sourceUrl` 已移除；加载态 `role=status` + `aria-live=polite`。旧 `SpectrogramView.tsx`、`HarmonicsReport.tsx`、`analysis/spectrum.ts`、`analysis/SpectrumChart.tsx`、`components/harmonics/*` 已移除 |
@@ -189,7 +189,7 @@ confirmDialog({
 | `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`（shadcn `Table` + 客户端分页）、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |
 | `pages/SettingsPage.tsx` | 表单用 shadcn `Field`/`Label`/`Input` + `ToggleGroup`；`confirmDialog` 处理重建确认 |
 | `pages/ProgressPage.tsx` | 统计卡、`Heatmap`、`DimBars`、shadcn `Table` 逐日明细（客户端分页）、`Pagination` |
-| `pages/AssessPage.tsx` | `Collapsible` 基线文本、`Slider` 五项自评、`Checkbox` 场景多选、shadcn `Table` 复评历史 |
+| `pages/AssessPage.tsx` | `Collapsible` 基线文本、`Slider` 五项自评、`Checkbox` 场景多选；历史区拆到 `pages/assess/`：`AssessmentHistorySection` 统一持有 objectURL 与单个 player，`BaselineAssessmentCard` 独立卡片展示 `kind === 'baseline'` 的基线录音（`ul/li`，活动时底边 3px 进度条），`AssessmentHistoryTable` 是受控展示的 shadcn `Table` 复评历史 |
 
 ## 6 测试与验收
 

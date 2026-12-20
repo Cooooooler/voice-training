@@ -202,7 +202,7 @@ describe('createWindow 的进程边界', () => {
     );
     expect(win.options['titleBarStyle']).toBe('hidden');
     expect(win.options['backgroundColor']).toBe('#F4EFE6');
-    expect(win.options['title']).toBe('声音训练 · 12 周');
+    expect(win.options['title']).toBe('声音训练 · 100 天');
     expect(win.options['autoHideMenuBar']).toBe(true);
     expect(win.options['show']).toBe(false);
 

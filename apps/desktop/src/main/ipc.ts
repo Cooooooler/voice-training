@@ -3,6 +3,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
+  commitRecording,
+  discardRecording,
   ensureDirs,
   listRecordings,
   mimeOf,
@@ -12,6 +14,7 @@ import {
   removeRecording,
   resetAllData,
   saveRecording,
+  sweepRecordings,
   writeState,
 } from './storage';
 import { applyTitleBarTheme } from './titlebar';
@@ -84,10 +87,16 @@ export function registerIpc(): void {
     'rec:save',
     async (
       _e,
-      input: { week: string; name: string; data: Uint8Array },
+      input: {
+        round: string;
+        week: string;
+        name: string;
+        data: Uint8Array;
+      },
     ): Promise<Res<{ rel: string; bytes: number }>> => {
       try {
         const raw = assertRecord(input, 'rec:save 入参');
+        const round = assertString(raw['round'], 'round');
         const week = assertString(raw['week'], 'week');
         const name = assertString(raw['name'], 'name');
         const data = raw['data'];
@@ -95,7 +104,7 @@ export function registerIpc(): void {
         if (!(data instanceof Uint8Array))
           throw new Error('data 必须是 Uint8Array');
         if (data.length > MAX_RECORDING_BYTES) throw new Error('录音体积超限');
-        return { ok: true, ...(await saveRecording(week, name, data)) };
+        return { ok: true, ...(await saveRecording(round, week, name, data)) };
       } catch (e) {
         return fail(e);
       }
@@ -110,6 +119,41 @@ export function registerIpc(): void {
       return fail(e);
     }
   });
+
+  ipcMain.handle('rec:commit', async (_e, rel: string): Promise<Res> => {
+    try {
+      await commitRecording(assertString(rel, 'rel'));
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle('rec:discard', async (_e, rel: string): Promise<Res> => {
+    try {
+      await discardRecording(assertString(rel, 'rel'));
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle(
+    'rec:sweep',
+    async (
+      _e,
+      used: string[],
+    ): Promise<Res<{ removed: number; committed: number }>> => {
+      try {
+        if (!Array.isArray(used) || used.some((r) => typeof r !== 'string')) {
+          throw new Error('used 必须是字符串数组');
+        }
+        return { ok: true, ...(await sweepRecordings(used)) };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
 
   ipcMain.handle(
     'rec:read',

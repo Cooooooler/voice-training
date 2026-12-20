@@ -17,11 +17,10 @@ import {
 } from '@testing-library/react';
 import type { RecordingItem } from '@vt/shared';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-
 const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('@/components/ui/toast', () => ({ toast: toastMock }));
-const A = 'W01/a.webm';
-const B = 'W02/b.webm';
+const A = 'R01/W01/a.webm';
+const B = 'R01/W02/b.webm';
 const SOURCES: Record<string, string> = { [A]: 'blob:a', [B]: 'blob:b' };
 const RECT = DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 });
 const noop = vi.fn();
@@ -32,8 +31,10 @@ const CARD = {
   onAnalyze: noop,
   onDelete: noop,
 };
-
-const item = (rel: string) => ({ rel, week: 'W01', size: 2048, mtime: 1 });
+const item = (rel: string): RecordingItem => {
+  const [round = '', week = ''] = rel.split('/');
+  return { rel, round, week, size: 2048, mtime: 1 };
+};
 const ITEMS: RecordingItem[] = [item(A), item(B)];
 function renderCard(items = ITEMS, sources: Record<string, string> = SOURCES) {
   const view = renderPage(
@@ -69,7 +70,6 @@ const shows = (scope: HTMLElement, value: string) =>
   expect(within(scope).getByText(value)).toBeInTheDocument();
 const noButton = (name: string | RegExp) =>
   expect(screen.queryByRole('button', { name })).toBeNull();
-/** 从行内联渐变里取红色进度停止点（第二个 var(--destructive) 百分比） */
 function pctOf(rowEl: HTMLElement): number {
   const image = rowEl.style.backgroundImage;
   expect(image).toContain('var(--destructive)');

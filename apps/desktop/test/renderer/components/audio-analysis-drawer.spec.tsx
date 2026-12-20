@@ -125,7 +125,9 @@ function descriptionOf(chart: HTMLElement): string {
 
 async function openWithResult(result: VoiceAnalysisResult): Promise<void> {
   analysis.analyzeRecording.mockResolvedValueOnce(result);
-  renderPage(<AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />);
+  renderPage(
+    <AudioAnalysisDrawer open rel="R01/W01/a.webm" onClose={vi.fn()} />,
+  );
   expect(await screen.findByText('音高中位数')).toBeInTheDocument();
 }
 
@@ -148,10 +150,12 @@ describe('AudioAnalysisDrawer', () => {
   it('打开后显示加载态与标题，成功后展示概览、默认音高页签与手绘层', async () => {
     const pending = deferred<VoiceAnalysisResult>();
     analysis.analyzeRecording.mockReturnValue(pending.promise);
-    renderPage(<AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />);
-    expect(analysis.analyzeRecording).toHaveBeenCalledWith('W01/a.webm');
+    renderPage(
+      <AudioAnalysisDrawer open rel="R01/W01/a.webm" onClose={vi.fn()} />,
+    );
+    expect(analysis.analyzeRecording).toHaveBeenCalledWith('R01/W01/a.webm');
     expect(screen.getByText('正在分析录音…')).toBeInTheDocument();
-    expect(screen.getByText('声音分析 · W01/a.webm')).toBeInTheDocument();
+    expect(screen.getByText('声音分析 · R01/W01/a.webm')).toBeInTheDocument();
 
     await act(async () => {
       pending.resolve(makeResult());
@@ -256,7 +260,7 @@ describe('AudioAnalysisDrawer', () => {
   it('分析失败时显示 Error 的 message，也兼容非 Error 拒绝值', async () => {
     analysis.analyzeRecording.mockRejectedValueOnce(new Error('解码失败'));
     const { unmount } = renderPage(
-      <AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />,
+      <AudioAnalysisDrawer open rel="R01/W01/a.webm" onClose={vi.fn()} />,
     );
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('分析失败');
@@ -264,7 +268,9 @@ describe('AudioAnalysisDrawer', () => {
     unmount();
 
     analysis.analyzeRecording.mockRejectedValueOnce('未知错误');
-    renderPage(<AudioAnalysisDrawer open rel="W01/b.webm" onClose={vi.fn()} />);
+    renderPage(
+      <AudioAnalysisDrawer open rel="R01/W01/b.webm" onClose={vi.fn()} />,
+    );
     expect(await screen.findByText('未知错误')).toBeInTheDocument();
   });
 
@@ -316,11 +322,11 @@ describe('AudioAnalysisDrawer', () => {
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
     const { rerender } = renderPage(
-      <AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />,
+      <AudioAnalysisDrawer open rel="R01/W01/a.webm" onClose={vi.fn()} />,
     );
     rerender(
       <ThemeProvider>
-        <AudioAnalysisDrawer open rel="W01/b.webm" onClose={vi.fn()} />
+        <AudioAnalysisDrawer open rel="R01/W01/b.webm" onClose={vi.fn()} />
       </ThemeProvider>,
     );
     expect(analysis.analyzeRecording).toHaveBeenCalledTimes(2);
@@ -341,6 +347,6 @@ describe('AudioAnalysisDrawer', () => {
       await second.promise;
     });
     expect(await screen.findByText('246 Hz')).toBeInTheDocument();
-    expect(screen.getByText('声音分析 · W01/b.webm')).toBeInTheDocument();
+    expect(screen.getByText('声音分析 · R01/W01/b.webm')).toBeInTheDocument();
   });
 });

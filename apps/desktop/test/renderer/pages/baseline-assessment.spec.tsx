@@ -1,10 +1,12 @@
 import type { PitchStats } from '@/hooks/usePitchMeter';
-import { submitAssessment, vtStore } from '@/lib/store';
+import { markAll, submitAssessment, vtStore } from '@/lib/store';
 import AssessPage from '@/pages/AssessPage';
 import {
   installVt,
+  makeAssessment,
   renderPage,
   resetStores,
+  stateWithDayDone,
   stateWithPlan,
 } from '@test/support/utils';
 import {
@@ -15,9 +17,10 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DIMS } from '@vt/core';
+import { allDays, DIMS } from '@vt/core';
 import type { Assessment } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { daysOf } from '../plan-fixtures';
 const { navigate, pitch } = vi.hoisted(() => ({
   navigate: vi.fn(),
   pitch: {
@@ -90,360 +93,357 @@ afterEach(() => {
   Reflect.deleteProperty(URL, 'createObjectURL');
   Reflect.deleteProperty(URL, 'revokeObjectURL');
 });
-const FIRST: Assessment = {
+const BASELINE_HINT =
+  '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 提交后自动保存录音，生成 100 天训练日路线。基线当天就进入第 1 天；完成当天练习并提交复评后，才记作完成一天并进入下一天。';
+const FIRST_TOAST =
+  '路线已生成：基线当天就进入第 1 天；完成当天练习并提交复评后，今天算完成第 1 天，明天进入第 2 天';
+const PLAN_HINT = '提交后会自动保存本次录音并绑定评估，只重排明天的练习';
+const NO_TAKE =
+  '还不能提交：请先完成一段录音；提交后会自动保存并绑定这次评估。';
+const NOT_DONE = '请先完成今天的全部练习，再回来录音、提交复评。';
+const FIRST: Assessment = makeAssessment({
   at: new Date(2026, 0, 10, 9, 30).getTime(),
   date: '2026-01-10',
-  weekIndex: 2,
+  week: 2,
+  kind: 'baseline',
   self: { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 },
   f0: 180,
-  goals: ['日常对话'],
   note: '基线记录',
-  recording: 'W02/baseline.webm',
-};
-const SECOND: Assessment = {
+  recording: 'R01/W02/baseline.webm',
+});
+const SECOND: Assessment = makeAssessment({
+  kind: 'review',
   at: new Date(2026, 1, 14, 10, 5).getTime(),
   date: '2026-02-14',
-  weekIndex: 6,
+  week: 6,
+  dayIndex: 6,
   self: { size: 55, pitch: 62, melody: 58, artic: 60, comfort: 70 },
   f0: null,
-  goals: ['日常对话', '工作/会议'],
   note: '',
-  recording: 'W06/second.webm',
-};
+  recording: 'R01/W06/second.webm',
+});
 describe('AssessPage', () => {
-  it('首次进入默认自评 50 且 comfort 为 60，并显示基线提示', () => {
+  it('首次进入默认自评 50/0/50/50/60，音高滑块只读为 0，并显示基线提示', () => {
     renderPage(<AssessPage />);
-
-    expect(
-      screen.getByText(
-        '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 生成 12 周路线。',
-      ),
-    ).toBeInTheDocument();
-    DIMS.forEach((d) => {
-      expect(screen.getByText(d.label)).toBeInTheDocument();
-    });
+    expect(screen.getByText(BASELINE_HINT)).toBeInTheDocument();
+    DIMS.forEach((d) => expect(screen.getByText(d.label)).toBeInTheDocument());
     const sliders = screen.getAllByRole('slider');
     expect(sliders).toHaveLength(5);
-    expect(sliders.map((s) => s.getAttribute('aria-valuenow'))).toEqual([
-      '50',
-      '50',
-      '50',
-      '50',
-      '60',
-    ]);
+    expect(sliders.map((s) => s.getAttribute('aria-valuenow')).join(',')).toBe(
+      '50,0,50,50,60',
+    );
+    expect(sliders[1]).toHaveAttribute('data-disabled');
+    expect(sliders[1]).not.toHaveAttribute('tabindex');
+    expect(screen.getByText('0', { selector: '.vt-num' })).toBeInTheDocument();
+    expect(screen.getByText('还没有评估记录。')).toBeInTheDocument();
   });
-
-  it('首次提交生成 12 周计划、写入 1 条评估并提示路线已生成', async () => {
+  it('首次提交生成第 1 天路线、写入 dayIndex 0 的评估并提示路线已生成', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
-    await recordAndSave(user);
-
-    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
-
-    expect(vtStore.state.plan?.weeks).toHaveLength(12);
-    expect(vtStore.state.assessments).toHaveLength(1);
-    expect(vtStore.state.assessments[0].recording).toBe('W01/a.webm');
-    expect(vtStore.state.assessments[0].self).toEqual({
-      size: 50,
-      pitch: 50,
-      melody: 50,
-      artic: 50,
-      comfort: 60,
+    await recordTake(user);
+    expect(btn('提交基线')).toBeEnabled();
+    await user.click(btn('提交基线'));
+    await waitFor(() => expect(vt.rec.save).toHaveBeenCalledTimes(1));
+    const { plan, assessments, scores } = vtStore.state;
+    expect(plan?.round).toBe(1);
+    expect(daysOf(plan)).toHaveLength(1);
+    expect(daysOf(plan)[0]).toMatchObject({ dayIndex: 1 });
+    expect(daysOf(plan)[0].date).toBe('2026-01-05');
+    expect(plan?.weeks[0].week).toBe(1);
+    expect(plan?.restDays).toBe(2);
+    expect(assessments).toHaveLength(1);
+    expect(assessments[0]).toMatchObject({
+      round: 1,
+      kind: 'baseline',
+      week: 1,
+      recording: 'R01/W01/a.webm',
+      self: { size: 50, pitch: 53, melody: 50, artic: 50, comfort: 60 },
     });
-    expect(
-      await screen.findByText('路线已生成：12 周，共 60 个训练日'),
-    ).toBeInTheDocument();
+    expect(assessments[0].f0).toBe(180);
+    expect(scores?.pitch).toBe(53);
+    expect(scores?.pitchMeasured).toBe(53);
+    const saved = vi.mocked(vt.rec.save).mock.calls[0]?.[0];
+    expect(saved).toMatchObject({ round: 'R01', week: 'W01' });
+    expect(saved?.name).toMatch(/^D000-基线-\d{8}-\d{6}$/);
+    expect(await screen.findByText(FIRST_TOAST)).toBeInTheDocument();
+    // 提交后表单与待录音区归零，按钮切换为「提交复评」
+    expect(btn('提交复评')).toBeDisabled();
+    expect(screen.queryByText('待提交')).toBeNull();
+    const cur = screen
+      .getAllByRole('slider')
+      .map((s) => s.getAttribute('aria-valuenow'));
+    expect(cur).toEqual(['50', '0', '50', '50', '60']);
+    // 只有基线、没有复评：不渲染复评历史卡，也不出现空表头
+    expect(screen.getByText('基线录音')).toBeInTheDocument();
+    expect(screen.queryByText('复评历史')).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: '试听' })).toBeNull();
     await waitFor(() => expect(vt.state.save).toHaveBeenCalled());
   });
-
-  it('已有 plan 时再次提交追加评估并提示已重排', async () => {
-    resetStores(stateWithPlan({ assessments: [FIRST] }));
-    const user = userEvent.setup();
-    renderPage(<AssessPage />);
-
-    expect(screen.getByText(/这是第 2 次评估/)).toBeInTheDocument();
-    await recordAndSave(user);
-    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
-
-    expect(vtStore.state.assessments).toHaveLength(2);
-    expect(vtStore.state.assessments[1].recording).toBe('W01/a.webm');
-    expect(
-      await screen.findByText('已按新分数重排今天及以后的练习'),
-    ).toBeInTheDocument();
-  });
-
-  it('有历史评估时 ProTable 渲染时间、周次、音高、自评与备注', () => {
+  it('基线落在基线录音卡、复评历史表只放复评，训练日列不再标「基线」', () => {
     resetStores(stateWithPlan({ assessments: [FIRST, SECOND] }));
     renderPage(<AssessPage />);
-
-    expect(screen.getByText(/这是第 3 次评估/)).toBeInTheDocument();
-    expect(screen.getByText('2026-01-10 09:30')).toBeInTheDocument();
-    expect(screen.getByText('第 2 周')).toBeInTheDocument();
-    expect(screen.getByText('180 Hz')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '共鸣/音色 60 · 音高 70 · 语调旋律 50 · 咬字口型 55 · 舒适与耐力 65',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('基线记录')).toBeInTheDocument();
-    expect(screen.getByText('2026-02-14 10:05')).toBeInTheDocument();
-    expect(screen.getByText('第 6 周')).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('音高不用输入框：显示只读读数，悬停/聚焦给出生成规则 tooltip，没有「去测」按钮', async () => {
-    renderPage(<AssessPage />);
-    expect(screen.queryByRole('spinbutton')).toBeNull();
-    expect(screen.queryByRole('button', { name: /去测/ })).toBeNull();
-    const value = screen.getByText('0 Hz');
-    const user = userEvent.setup();
-    await user.hover(value);
-    const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent('保存录音后自动回填：取刚录下的音频');
-    expect(tip).toHaveTextContent('仅 60–400 Hz 视为有效');
-    expect(tip).toHaveTextContent('(F0−100)/(250−100)×100');
-    expect(tip).toHaveTextContent('45% 测量分 + 55% 自评');
-    fireEvent.blur(value);
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-    fireEvent.focus(value);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/60–400 Hz/);
-    fireEvent.blur(value);
-  });
-
-  it('复评历史用「试听」列和录音库同一套播放器：点击播放、时间常在', async () => {
-    resetStores(stateWithPlan({ assessments: [FIRST] }));
-    vi.spyOn(HTMLMediaElement.prototype, 'play').mockReturnValue(
-      undefined as never,
+    expect(screen.getByText('第 3 次评估')).toBeInTheDocument();
+    const card = screen.getByText('基线录音').closest('[data-slot="card"]');
+    const inCard = within(card as HTMLElement);
+    for (const t of ['2026-01-10 09:30', 'W02', '180 Hz', '基线记录'])
+      expect(inCard.getByText(t)).toBeInTheDocument();
+    const self =
+      '共鸣/音色 60 · 音高 70 · 语调旋律 50 · 咬字口型 55 · 舒适与耐力 65';
+    expect(inCard.getByText(self)).toBeInTheDocument();
+    const wrap = card?.parentElement as HTMLElement;
+    expect(wrap.className).toMatch(/flex-col.*gap-4/);
+    expect(wrap.querySelectorAll('[data-slot="card"]')).toHaveLength(2);
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads.join(',')).toBe(
+      '时间,周次,训练日,音高（F0）,自评（五项）,备注,试听',
     );
-    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    const user = userEvent.setup();
-    renderPage(<AssessPage />);
-    expect(
-      screen.getByRole('columnheader', { name: '试听' }),
-    ).toBeInTheDocument();
-    const btn = await screen.findByRole('button', {
-      name: '试听 W02/baseline.webm',
-    });
-    expect(screen.getByText('00:00 / --:--')).toBeInTheDocument();
-    await user.click(btn);
-    // 页面里还有录音组件的隐藏 audio；取历史表格自己的那个
-    const audios = document.querySelectorAll('audio');
-    expect(audios[audios.length - 1]).toHaveAttribute('src', 'blob:test-1');
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByRole('button', { name: '暂停 W02/baseline.webm' }),
-    ).toBeInTheDocument();
-    const rowEl = screen
-      .getByText('2026-01-10 09:30')
-      .closest('tr') as HTMLElement;
-    expect(rowEl.style.backgroundImage).toContain('var(--destructive)');
-  });
-
-  it('修改备注与使用场景后提交，评估记录写入对应值，音高来自录音测量', async () => {
-    const user = userEvent.setup();
-    pitch.stats = { median: 187.4, p10: 150, p90: 240, count: 12 };
-    renderPage(<AssessPage />);
-
-    const note = screen.getByRole('textbox');
-    await user.type(note, '今天状态不错');
-
-    await user.click(screen.getByRole('checkbox', { name: '工作/会议' }));
-
-    await recordAndSave(user);
-    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
-
-    const rec = vtStore.state.assessments[0];
-    expect(rec.recording).toBe('W01/a.webm');
-    expect(rec.note).toBe('今天状态不错');
-    expect(rec.f0).toBe(187);
-    expect(rec.goals).toEqual(['日常对话', '工作/会议']);
-    expect(rec.self).toEqual({
-      size: 50,
-      pitch: 50,
-      melody: 50,
-      artic: 50,
-      comfort: 60,
-    });
-  });
-
-  it('自评滑杆的轨道、填充条与滑块都由手绘层绘制', () => {
-    renderPage(<AssessPage />);
-    const tracks = document.querySelectorAll('[data-slot="slider-track"]');
-    const ranges = document.querySelectorAll('[data-slot="slider-range"]');
-    const thumbs = document.querySelectorAll('[data-slot="slider-thumb"]');
-    [tracks, ranges, thumbs].forEach((n) => expect(n).toHaveLength(5));
-    tracks.forEach((track) => {
-      expect(
-        track.querySelector('svg.vt-sketch-svg[aria-hidden="true"]'),
-      ).not.toBeNull();
-    });
-    ranges.forEach((range) => {
-      expect(range.classList.contains('vt-sketch-host')).toBe(true);
-      expect(range.classList.contains('vt-sketch-fill-bar')).toBe(true);
-      expect(range.classList.contains('bg-primary')).toBe(false);
-      const svg = range.querySelector('svg.vt-sketch-svg');
-      expect(svg).not.toBeNull();
-      expect(svg?.querySelector('.vt-sketch-wash')).not.toBeNull();
-    });
-    thumbs.forEach((thumb) => {
-      expect(thumb.classList.contains('vt-sketch-host')).toBe(true);
-      expect(thumb.classList.contains('vt-sketch-paper')).toBe(true);
-      expect(thumb.classList.contains('bg-white')).toBe(false);
-      expect(thumb.classList.contains('border')).toBe(false);
-      expect(thumb.classList.contains('rounded-full')).toBe(false);
-      const svg = thumb.querySelector('svg.vt-sketch-svg');
-      expect(svg).not.toBeNull();
-      expect(svg?.querySelector('.vt-sketch-wash')).not.toBeNull();
-      expect(svg?.querySelector('.vt-sketch-stroke')).not.toBeNull();
-    });
+    const table = screen.getByRole('table');
+    const inTable = within(table);
+    expect(inTable.getByText('2026-02-14 10:05')).toBeInTheDocument();
+    expect(inTable.getByText('W06')).toBeInTheDocument();
+    expect(inTable.getByText('第 6 天')).toBeInTheDocument();
+    expect(inTable.getAllByText('—')).toHaveLength(2);
+    expect(inTable.queryByText('2026-01-10 09:30')).toBeNull();
+    expect(table.textContent).not.toContain('基线');
   });
 });
-
 type U = ReturnType<typeof userEvent.setup>;
 const btn = (name: string): HTMLElement => screen.getByRole('button', { name });
-async function recordOnly(user: U) {
+const qbtn = (n: string) => screen.queryByRole('button', { name: n });
+const sliderThumbs = () =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('[data-slot="slider-thumb"]'),
+  );
+async function recordTake(user: U) {
   await user.click(btn('开始录音'));
   await screen.findByRole('button', { name: '停止录音' });
   await user.click(btn('停止录音'));
-  await screen.findByRole('button', { name: '保存录音' });
+  await screen.findByRole('button', { name: '试听 本次录音' });
 }
-async function confirmFlow(user: U, trigger: string, label: string) {
-  await user.click(btn(trigger));
-  const d = await screen.findByRole('dialog');
-  await user.click(within(d).getByRole('button', { name: label }));
-}
-const save = (u: U) => confirmFlow(u, '保存录音', '保存');
-async function recordAndSave(user: U) {
-  await recordOnly(user);
-  await save(user);
-  await screen.findByRole('button', { name: '试听 W01/a.webm' });
-}
-
-describe('评估必须绑定录音', () => {
-  it('页面只有一个提交按钮（页头不再放按钮）；没有录音时提交禁用，鼠标移入按钮出现说明 tooltip，store 也会拒绝', async () => {
+describe('短复评必须绑定录音', () => {
+  it('首次基线只有一个「提交基线」按钮；没有录音时禁用并说明新原因', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
-    const buttons = screen.getAllByRole('button', { name: '提交并重排路线' });
+    const buttons = screen.getAllByRole('button', { name: '提交基线' });
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toBeDisabled();
     const header = screen.getByRole('banner');
     expect(
-      within(header).queryByRole('button', { name: '提交并重排路线' }),
+      within(header).queryByRole('button', { name: '提交基线' }),
     ).toBeNull();
     // 默认不展示说明，只作为 tooltip 在悬停/聚焦时出现
-    expect(
-      screen.queryByText(
-        /还不能提交：请先录音，并点录音条里的「保存到录音库」按钮/,
-      ),
-    ).toBeNull();
+    expect(screen.queryByText(NO_TAKE)).toBeNull();
     await user.hover(buttons[0]);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。',
-    );
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(NO_TAKE);
     fireEvent.blur(buttons[0].parentElement as HTMLElement);
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-    expect(() =>
-      submitAssessment({
-        self: { size: 50, pitch: 50, melody: 50, artic: 50, comfort: 60 },
-        f0: null,
-        goals: ['日常对话'],
-        note: '',
-        recording: '',
-      }),
-    ).toThrow('没有录音不能提交评估');
+    expect(vt.rec.save).not.toHaveBeenCalled();
     expect(vtStore.state.plan).toBeNull();
     expect(vtStore.state.assessments).toHaveLength(0);
   });
-
-  it('录音仅录完未保存时仍不能提交；保存到录音库后才启用', async () => {
+  it('录完即有有效音高即可提交（无需先保存）；提交前不写库，tooltip 说明会保存并只重排明天', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
-    await recordOnly(user);
-    const submitBtn = screen.getByRole('button', { name: '提交并重排路线' });
-    expect(submitBtn).toBeDisabled();
-    await user.hover(submitBtn);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '还不能提交：请先录音，并点录音条里的「保存到录音库」按钮；评估必须绑定音频。',
-    );
-    fireEvent.blur(submitBtn.parentElement as HTMLElement);
+    await recordTake(user);
+    expect(screen.getByText('待提交')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '保存录音' })).toBeNull();
+    expect(vt.rec.save).not.toHaveBeenCalled();
     expect(vtStore.state.assessments).toHaveLength(0);
-    await save(user);
-    await screen.findByRole('button', { name: '试听 W01/a.webm' });
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: '提交并重排路线' }),
-      ).toBeEnabled(),
+    await waitFor(() => expect(btn('提交基线')).toBeEnabled());
+    expect(screen.queryByRole('button', { name: '提交复评' })).toBeNull();
+    await user.hover(btn('提交基线'));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent(
+      '提交后会自动保存本次录音并绑定评估，只重排明天的练习',
     );
-    expect(screen.getByText('本次录音已绑定：W01/a.webm')).toBeInTheDocument();
-    await user.hover(screen.getByRole('button', { name: '提交并重排路线' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '提交后今天及以后的练习会按新分数重排',
-    );
-    fireEvent.blur(
-      screen.getByRole('button', { name: '提交并重排路线' })
-        .parentElement as HTMLElement,
-    );
+    // 气泡按内容收缩：不带 text-balance（否则 w-fit + max-w 下右侧留空）
+    expect(tip).not.toHaveClass('text-balance');
+    expect(tip).toHaveClass('vt-sketch-tooltip', 'w-fit', 'text-pretty');
+    fireEvent.blur(btn('提交基线').parentElement as HTMLElement);
   });
-
-  it('提交后绑定路径写入评估，并清空本次录音等待下一次复评重新录制', async () => {
-    const user = userEvent.setup();
-    renderPage(<AssessPage />);
-    await recordAndSave(user);
-    await user.click(screen.getByRole('button', { name: '提交并重排路线' }));
-    expect(vtStore.state.assessments).toHaveLength(1);
-    expect(vtStore.state.assessments[0].recording).toBe('W01/a.webm');
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: '提交并重排路线' }),
-      ).toBeDisabled(),
-    );
-    expect(screen.queryByText(/本次录音/)).toBeNull();
-    expect(screen.queryByText(/还不能提交/)).toBeNull();
-    const submit = screen.getByRole('button', { name: '提交并重排路线' });
-    const wrapper = submit.parentElement as HTMLElement;
-    expect(wrapper).toHaveAttribute('tabindex', '0');
-    fireEvent.focus(wrapper);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/还不能提交/);
-    fireEvent.blur(wrapper);
-  });
-
   it('测不到有效音高时读数显示 0 Hz、提交禁用，悬停给出缺音高说明也不写库', async () => {
     pitch.stats = null;
     const user = userEvent.setup();
     renderPage(<AssessPage />);
-    await recordAndSave(user);
+    await recordTake(user);
     expect(screen.getByText('0 Hz')).toBeInTheDocument();
-    const submit = screen.getByRole('button', { name: '提交并重排路线' });
+    const submit = btn('提交基线');
     expect(submit).toBeDisabled();
     await user.hover(submit);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。',
     );
     fireEvent.blur(submit.parentElement as HTMLElement);
+    expect(vt.rec.save).not.toHaveBeenCalled();
     expect(vtStore.state.assessments).toHaveLength(0);
   });
-
-  it('已绑定评估的录音：删除重录按钮禁用，悬停 tooltip 说明被引用，不弹框也不调 rec.remove', async () => {
-    const withRef = stateWithPlan();
-    withRef.assessments = [{ ...FIRST, recording: 'W01/a.webm' }];
-    resetStores(withRef);
+});
+describe('复评按训练日滚动推进', () => {
+  it('当天已全部完成：提交复评只排下一天、记录 dayIndex 1，并重置表单与录音', async () => {
+    resetStores(stateWithDayDone());
     const user = userEvent.setup();
     renderPage(<AssessPage />);
-    await recordOnly(user);
-    await save(user);
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('button', { name: '保存录音' }),
-      ).not.toBeInTheDocument(),
-    );
-    const del = screen.getByRole('button', { name: '删除重录' });
-    expect(del).toBeDisabled();
-    await user.hover(del);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      /录音 W01\/a\.webm 已被评估记录/,
-    );
-    fireEvent.blur(del.parentElement as HTMLElement);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(PLAN_HINT)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: '工作/会议' }));
+    await user.type(screen.getByRole('textbox'), '复评备注');
+    await recordTake(user);
+    await user.click(btn('提交复评'));
+    await waitFor(() => expect(vtStore.state.assessments).toHaveLength(1));
+    const { plan, assessments } = vtStore.state;
+    expect(daysOf(plan)).toHaveLength(2);
+    expect(daysOf(plan)[0]).toMatchObject({ dayIndex: 1, locked: true });
+    expect(daysOf(plan)[0].date).toBe('2026-01-05');
+    expect(daysOf(plan)[1]).toMatchObject({ dayIndex: 2, date: '2026-01-06' });
+    expect(plan?.finishedAt).toBeUndefined();
+    expect(assessments[0]).toMatchObject({
+      round: 1,
+      dayIndex: 1,
+      week: 1,
+      f0: 180,
+      note: '复评备注',
+      recording: 'R01/W01/a.webm',
+    });
+    const saved = vi.mocked(vt.rec.save).mock.calls[0]?.[0];
+    expect(saved).toMatchObject({ round: 'R01', week: 'W01' });
+    expect(saved?.name).toMatch(/^D001-复评-\d{8}-\d{6}$/);
+    await screen.findAllByText('复评已提交，明天的练习已按新分数重排');
+    // 提交后本地表单与待录音区归零，历史表刷新出新记录
+    await waitFor(() => expect(qbtn('试听 本次录音')).toBeNull());
+    expect(
+      screen.getAllByRole('slider').map((s) => s.getAttribute('aria-valuenow')),
+    ).toEqual(['50', '0', '50', '50', '60']);
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(await screen.findByText('复评备注')).toBeInTheDocument();
+    expect(screen.getByText('W01')).toBeInTheDocument();
+    expect(screen.getByText('第 1 天')).toBeInTheDocument();
+    expect(btn('提交复评')).toBeDisabled();
+    fireEvent.focus(btn('提交复评').parentElement as HTMLElement);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(NO_TAKE);
+    fireEvent.blur(btn('提交复评').parentElement as HTMLElement);
+  });
+  it('基线当天：第 1 天练完即可提交复评，记作完成第 1 天并排第 2 天，不覆盖基线评估', async () => {
+    const user = userEvent.setup();
+    renderPage(<AssessPage />);
+    await recordTake(user);
+    await user.click(btn('提交基线'));
+    await waitFor(() => expect(allDays(vtStore.state.plan)).toHaveLength(1));
+    expect(vtStore.state.assessments).toHaveLength(1);
+    const reviewBtn = () => btn('提交复评');
+    expect(btn('提交复评')).toBeDisabled();
+    fireEvent.focus(btn('提交复评').parentElement as HTMLElement);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(NOT_DONE);
+    fireEvent.blur(btn('提交复评').parentElement as HTMLElement);
+    // 把第 1 天全部勾完；录音是新的复评片段
+    markAll(allDays(vtStore.state.plan)[0]);
+    vi.mocked(vt.rec.save).mockResolvedValueOnce({
+      ok: true,
+      rel: 'R01/W01/D001-eval.webm',
+      bytes: 1,
+    });
+    await recordTake(user);
+    await waitFor(() => expect(reviewBtn()).toBeEnabled());
+    await user.click(reviewBtn());
+    await waitFor(() => expect(vtStore.state.assessments).toHaveLength(2));
+    const { plan, assessments } = vtStore.state;
+    expect(assessments[0]).toMatchObject({
+      kind: 'baseline',
+      recording: 'R01/W01/a.webm',
+    });
+    expect(assessments[1]).toMatchObject({
+      date: '2026-01-05',
+      round: 1,
+      dayIndex: 1,
+      week: 1,
+      recording: 'R01/W01/D001-eval.webm',
+    });
+    expect(daysOf(plan)).toHaveLength(2);
+    expect(daysOf(plan)[0]).toMatchObject({ dayIndex: 1, locked: true });
+    expect(daysOf(plan)[1]).toMatchObject({ dayIndex: 2, date: '2026-01-06' });
+    await screen.findAllByText('复评已提交，明天的练习已按新分数重排');
+    // 不是同日覆盖：没有覆盖提示，也不删任何录音
+    expect(screen.queryByText(/已覆盖当天复评记录/)).toBeNull();
+    expect(screen.queryByText(/再次提交会覆盖当天记录/)).toBeNull();
     expect(vt.rec.remove).not.toHaveBeenCalled();
+    expect(vi.mocked(vt.rec.save).mock.calls[1]?.[0].name).toMatch(
+      /^D001-复评-\d{8}-\d{6}$/,
+    );
+  });
+  it('当天未完成：复评页不隐藏但整张表单锁住并提示先完成练习，录音不入库', async () => {
+    resetStores(stateWithPlan());
+    renderPage(<AssessPage />);
+    expect(screen.getByText('基线录音与自评')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_DONE);
+    expect(btn('开始录音')).toBeDisabled();
+    expect(sliderThumbs().every((t) => t.hasAttribute('data-disabled'))).toBe(
+      true,
+    );
+    const submit = btn('提交复评');
+    expect(submit).toBeDisabled();
+    await fireEvent.click(submit);
+    expect(vt.rec.save).not.toHaveBeenCalled();
+    expect(pitch.ensureMic).not.toHaveBeenCalled();
+    expect(vtStore.state.assessments).toHaveLength(0);
+    expect(daysOf(vtStore.state.plan)).toHaveLength(1);
+  });
+  it('第 100 天完成并复评（本轮已完成）：按钮禁用并提示去今日页进入下一轮', async () => {
+    const st = stateWithDayDone();
+    st.plan = { ...st.plan!, finishedAt: Date.now() };
+    resetStores(st);
+    const user = userEvent.setup();
+    renderPage(<AssessPage />);
+    await recordTake(user);
+    const submit = btn('提交复评');
+    expect(submit).toBeDisabled();
+    await user.hover(submit);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '本轮已完成，可在今日页进入下一轮',
+    );
+    fireEvent.blur(submit.parentElement as HTMLElement);
+    expect(vt.rec.save).not.toHaveBeenCalled();
+    expect(vtStore.state.assessments).toHaveLength(0);
+  });
+  it('同一天再次提交：覆盖当天那条评估并只重排下一天，不新增记录', async () => {
+    resetStores(stateWithDayDone());
+    submitAssessment({
+      self: { size: 50, pitch: 50, melody: 50, artic: 50, comfort: 60 },
+      f0: 170,
+      goals: ['日常对话'],
+      note: '第一次',
+      recording: 'R01/W01/D001-first.webm',
+    });
+    const firstPitch = vtStore.state.scores?.pitch;
+    const user = userEvent.setup();
+    renderPage(<AssessPage />);
+    await recordTake(user);
+    const submit = btn('提交复评');
+    expect(submit).toBeEnabled();
+    await user.hover(submit);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '今天已提交过，再次提交会覆盖当天记录并重排下一天',
+    );
+    fireEvent.blur(submit.parentElement as HTMLElement);
+    await user.type(screen.getByRole('textbox'), '第二次');
+    await user.click(submit);
+    await waitFor(() => expect(vtStore.state.assessments).toHaveLength(1));
+    expect(vtStore.state.assessments[0]).toMatchObject({
+      date: '2026-01-05',
+      round: 1,
+      dayIndex: 1,
+      week: 1,
+      f0: 180,
+      note: '第二次',
+      recording: 'R01/W01/a.webm',
+    });
+    expect(allDays(vtStore.state.plan)).toHaveLength(2);
+    expect(allDays(vtStore.state.plan)[1].dayIndex).toBe(2);
+    expect(allDays(vtStore.state.plan)[1].locked).toBeUndefined();
+    expect(vtStore.state.scores?.pitch).not.toBe(firstPitch);
+    expect(allDays(vtStore.state.plan)[1].items.length).toBeGreaterThan(0);
+    expect(
+      await screen.findByText('已覆盖当天复评记录，下一天的练习已按新分数重排'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(vt.rec.remove).toHaveBeenCalledWith('R01/W01/D001-first.webm'),
+    );
   });
 });

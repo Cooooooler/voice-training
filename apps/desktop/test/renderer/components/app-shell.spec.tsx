@@ -1,27 +1,47 @@
 import AppShell from '@/components/AppShell';
-import { initFromDisk, vtMeta } from '@/lib/store';
+import {
+  acceptFailure,
+  initFromDisk,
+  settleFailure,
+  vtMeta,
+} from '@/lib/store';
 import { renderPage, resetStores, stateWithPlan } from '@test/support/utils';
-import { screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   buildPlan,
+  currentDay,
   dayOf,
   globalStats,
+  phaseOf,
   streak,
   todayISO,
-  weekIndexForDate,
 } from '@vt/core';
 import type { ReactNode, Ref } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock('@/lib/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/store')>();
-  return { ...actual, initFromDisk: vi.fn(async () => undefined) };
+  return {
+    ...actual,
+    initFromDisk: vi.fn(async () => undefined),
+    settleFailure: vi.fn(() => ({ failed: false })),
+    acceptFailure: vi.fn(async () => undefined),
+  };
 });
 
 vi.mock('@tanstack/react-router', async () => {
   const { createElement } = await import('react');
   return {
+    useNavigate: () => navigate,
     useRouterState: ({
       select,
     }: {
@@ -58,7 +78,7 @@ function stateWithPlanToday(): ReturnType<typeof stateWithPlan> {
   const base = stateWithPlan();
   const plan = buildPlan({
     startDate: todayISO(),
-    trainingDays: [new Date().getDay()],
+    restDays: 2,
     minutes: base.profile.minutes,
   });
   return stateWithPlan({ plan });
@@ -74,6 +94,14 @@ function statText(title: string): string {
 describe('AppShell', () => {
   beforeEach(() => {
     vi.mocked(initFromDisk).mockClear();
+    vi.mocked(settleFailure).mockClear();
+    vi.mocked(settleFailure).mockReturnValue({ failed: false });
+    vi.mocked(acceptFailure).mockClear();
+    navigate.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('loads from disk, renders nav links, outlet, header stats and theme switch', () => {
@@ -82,7 +110,8 @@ describe('AppShell', () => {
     const plan = state.plan;
     expect.assert(plan, 'plan fixture missing');
     const today = todayISO();
-    const weekNo = weekIndexForDate(plan, today);
+    const current = currentDay(state);
+    expect.assert(current, 'pending day missing');
     const todayPlan = dayOf(state, today);
     expect.assert(todayPlan, 'today plan missing');
     const stats = globalStats(state);
@@ -97,7 +126,7 @@ describe('AppShell', () => {
     const titlebar = screen.getByRole('banner', { name: '窗口标题栏' });
     expect(titlebar).toHaveAttribute('data-slot', 'window-titlebar');
     expect(titlebar).toHaveTextContent('声音训练');
-    expect(titlebar).toHaveTextContent('12 周自我训练');
+    expect(titlebar).toHaveTextContent('100 天自我训练');
     expect(
       screen.queryByRole('status', { name: '加载中' }),
     ).not.toBeInTheDocument();
@@ -112,8 +141,11 @@ describe('AppShell', () => {
     expect(sidebar).toHaveAttribute('data-state', 'expanded');
     expect(sidebar?.querySelector('[data-slot="sidebar-gap"]')).not.toBeNull();
 
-    expect(screen.getByText(plan.weeks[weekNo - 1].phase)).toBeInTheDocument();
-    expect(statText('周次')).toBe('周次W' + weekNo);
+    expect(
+      screen.getByText(phaseOf(current.dayIndex).name),
+    ).toBeInTheDocument();
+    expect(statText('训练日')).toBe('训练日第' + current.dayIndex + '天/100');
+    expect(screen.queryByTestId('stat-周次')).toBeNull();
     expect(statText('连续')).toBe('连续' + streak(state));
     expect(statText('今日')).toBe('今日0/' + todayPlan.items.length);
     expect(statText('总进度')).toBe('总进度' + totalPct + '%');
@@ -163,10 +195,57 @@ describe('AppShell', () => {
     renderPage(<AppShell />);
 
     expect(screen.getByText('未开始')).toBeInTheDocument();
-    expect(statText('周次')).toBe('周次W—');
+    expect(statText('训练日')).toBe('训练日第—天/100');
     expect(statText('连续')).toBe('连续0');
     expect(statText('今日')).toBe('今日休息');
     expect(statText('总进度')).toBe('总进度0%');
+    const assess = screen
+      .getAllByRole('link')
+      .find((a) => a.getAttribute('href') === '/assess');
+    expect.assert(assess, 'missing /assess nav link');
+    expect(assess).toHaveTextContent('基线');
+    expect(assess).toHaveAttribute('aria-label', '基线');
+  });
+
+  it('无 plan 时折叠侧栏 /assess 的 tooltip 与 aria-label 也是「基线」', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('vt.sidebar.collapsed');
+    resetStores();
+    renderPage(<AppShell />);
+    await user.click(screen.getByRole('button', { name: '收起侧栏' }));
+
+    const assess = screen
+      .getAllByRole('link')
+      .find((a) => a.getAttribute('href') === '/assess');
+    expect.assert(assess, 'missing /assess nav link');
+    expect(assess).toHaveAttribute('aria-label', '基线');
+    await user.hover(assess);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('基线');
+  });
+
+  it('强制休息日「今日」统计显示休息（连续练满 6 天）', () => {
+    const base = stateWithPlanToday();
+    const plan = base.plan;
+    expect.assert(plan, 'plan fixture missing');
+    resetStores({
+      ...base,
+      plan: {
+        ...plan,
+        practiced: [
+          '2025-12-30',
+          '2025-12-31',
+          '2026-01-01',
+          '2026-01-02',
+          '2026-01-03',
+          '2026-01-04',
+        ],
+      },
+    });
+
+    renderPage(<AppShell />);
+
+    expect(statText('今日')).toBe('今日休息');
   });
 
   it('collapses the sidebar into an icon rail and expands it again', async () => {
@@ -195,5 +274,108 @@ describe('AppShell', () => {
       screen.getByRole('button', { name: '收起侧栏' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/本地运行/)).toBeNull();
+  });
+
+  it('挂载后调用 settleFailure 结算；未失败时不弹提示', () => {
+    resetStores(stateWithPlanToday());
+
+    renderPage(<AppShell />);
+
+    expect(settleFailure).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('settleFailure 报 failed 时弹出不可取消的失败提示：无关闭按钮、Esc/外部点击/焦点离开都不关', async () => {
+    vi.mocked(settleFailure).mockReturnValue({ failed: true });
+    resetStores(stateWithPlanToday());
+
+    renderPage(<AppShell />);
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('本轮已失败，将清空并重新基线');
+    expect(
+      within(dialog).queryByRole('button', { name: /关闭|close/i }),
+    ).toBeNull();
+    expect(within(dialog).getAllByRole('button')).toHaveLength(1);
+
+    // 等 Radix 在 setTimeout(0) 里挂上 pointerdown 监听
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    // 点弹窗外部（遮罩/页面）：onPointerDownOutside / onInteractOutside 阻止关闭
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    // 焦点离开弹窗：onFocusOutside → onInteractOutside 同样阻止关闭
+    fireEvent.focusIn(document.body);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(settleFailure).toHaveBeenCalled();
+  });
+
+  it('点「接受」后 await acceptFailure 并导航到 /assess；完成后关闭提示', async () => {
+    vi.mocked(settleFailure).mockReturnValue({ failed: true });
+    resetStores(stateWithPlanToday());
+    const user = userEvent.setup();
+
+    renderPage(<AppShell />);
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: '接受' }));
+
+    expect(acceptFailure).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith({ to: '/assess' });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('跨零点：每 60s 结算一次；窗口重新可见时也结算', async () => {
+    vi.useFakeTimers();
+    const state = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    resetStores(stateWithPlanToday());
+    try {
+      renderPage(<AppShell />);
+      expect(settleFailure).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60000);
+      });
+      expect(settleFailure).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(settleFailure).toHaveBeenCalledTimes(3);
+    } finally {
+      if (state) Object.defineProperty(document, 'visibilityState', state);
+    }
+  });
+
+  it('loading 期间定时器到点不提前结算，读盘结束（loading=false）后才结算', async () => {
+    vi.useFakeTimers();
+    resetStores(stateWithPlanToday());
+    vtMeta.setState((m) => ({ ...m, loading: true }));
+
+    renderPage(<AppShell />);
+    expect(settleFailure).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60000);
+    });
+    expect(settleFailure).not.toHaveBeenCalled();
+
+    act(() => {
+      vtMeta.setState((m) => ({ ...m, loading: false }));
+    });
+    expect(settleFailure).toHaveBeenCalledTimes(1);
   });
 });

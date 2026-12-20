@@ -1,13 +1,14 @@
 import type {
   CatKey,
   Category,
+  Checkin,
   DayItem,
   Dim,
   Exercise,
   Phase,
   Plan,
   PlanDay,
-  PlanWeek,
+  Profile,
   ScoreKey,
   Scores,
 } from '@vt/shared';
@@ -777,43 +778,60 @@ EX.forEach((e) => {
 
 export const PHASES: Phase[] = [
   {
-    weeks: [1, 2],
+    days: [1, 10],
     name: '第一阶段 · 放松与感知',
     weights: { relax: 4, size: 1.5 },
     goal: '把挤压清掉，建立「位置」的体感',
   },
   {
-    weeks: [3, 5],
+    days: [11, 35],
     name: '第二阶段 · 共鸣',
     weights: { size: 5, relax: 1.5, artic: 0.5 },
     goal: '声音靠前、变小，这是收益最大的一段',
   },
   {
-    weeks: [6, 8],
+    days: [36, 57],
     name: '第三阶段 · 音高',
     weights: { pitch: 4.5, size: 1.5, relax: 1 },
     goal: '抬习惯音高和音高下限',
   },
   {
-    weeks: [9, 10],
+    days: [58, 75],
     name: '第四阶段 · 语调',
-    weights: { melody: 4.5, artic: 2, pitch: 1 },
+    weights: { melody: 4.5, pitch: 1.5, artic: 1.5 },
     goal: '句尾不下坠、旋律有起伏',
   },
   {
-    weeks: [11, 12],
-    name: '第五阶段 · 整合迁移',
-    weights: { carry: 4.5, melody: 1.5, size: 1 },
-    goal: '说得出、撑得住、在真人面前稳得住',
+    days: [76, 90],
+    name: '第五阶段 · 咬字与真实应用',
+    weights: { artic: 3, carry: 3.5, melody: 1, size: 0.5 },
+    goal: '舌尖前位、少圆唇、软起音；从朗读跟读走向真实说话',
+  },
+  {
+    days: [91, 100],
+    name: '第六阶段 · 整合巩固',
+    weights: { carry: 4.5, melody: 1.5, size: 1, artic: 1 },
+    goal: '说得出、撑得住、稳得住',
   },
 ];
 
-export function phaseOf(week: number): Phase {
+/** 每轮训练日数：路线以训练日编号 1..100 计 */
+export const ROUND_DAYS = 100;
+
+/** 阶段只按训练日编号切分，与日历周无关 */
+export function phaseOf(dayIndex: number): Phase {
   for (const phase of PHASES) {
-    const w = phase.weeks;
-    if (week >= w[0] && week <= w[1]) return phase;
+    const d = phase.days;
+    if (dayIndex >= d[0] && dayIndex <= d[1]) return phase;
   }
   return PHASES.at(-1)!;
+}
+
+/** 难度上限按训练日编号分档：1-20 天 lvl1，21-75 天 lvl2，76 天起 lvl3 */
+export function levelCap(dayIndex: number): number {
+  if (dayIndex <= 20) return 1;
+  if (dayIndex <= 75) return 2;
+  return 3;
 }
 
 /** 单日时长的唯一口径：没给就用 20，给了就夹到 10..40（0 是「给了」→ 夹到下界 10） */
@@ -891,13 +909,6 @@ function pool(cat: CatKey, cap: number): Exercise[] {
   return EX.filter((e) => e.cat === cat && e.lvl <= cap);
 }
 
-/** 难度上限按周分档：前 4 周只开 lvl 1，5-8 周 2，之后全开 */
-function levelCap(week: number): number {
-  if (week <= 4) return 1;
-  if (week <= 8) return 2;
-  return 3;
-}
-
 function pushItem(
   items: DayItem[],
   used: Record<string, boolean>,
@@ -970,14 +981,14 @@ function pickFromCat(
 }
 
 function pickBonus(
-  week: number,
+  dayIndex: number,
   cap: number,
   sessionIndex: number,
   target: number,
   items: DayItem[],
   used: Record<string, boolean>,
 ): void {
-  const cat: CatKey = week >= 3 ? 'carry' : 'nonverb';
+  const cat: CatKey = dayIndex >= 11 ? 'carry' : 'nonverb';
   const cp = pool(cat, cap);
   const cand = cp[sessionIndex % Math.max(1, cp.length)];
   if (cand && totalMinutes(items) + cand.min <= target + 3) {
@@ -985,14 +996,15 @@ function pickBonus(
   }
 }
 
-function buildDay(
+/** 按训练日编号生成当天的练习组合（唯一入口：初排与每次复评后的下一天都走它） */
+export function buildDayItems(
   sessionIndex: number,
-  week: number,
+  dayIndex: number,
   minutes: number,
   scores: Scores,
 ): DayItem[] {
-  const cap = levelCap(week);
-  const phase = phaseOf(week);
+  const cap = levelCap(dayIndex);
+  const phase = phaseOf(dayIndex);
   const weights = weekWeights(phase, scores);
   const target = normalizeMinutes(minutes);
   const items: DayItem[] = [];
@@ -1012,7 +1024,7 @@ function buildDay(
 
   const usedCount = {} as Record<CatKey, number>;
   let guard = 0;
-  const budget = target - (week >= 3 ? 5 : 2);
+  const budget = target - (dayIndex >= 36 ? 5 : 2);
   while (totalMinutes(items) < budget && guard++ < 40) {
     const bestCat = pickBestCat(cats, weights, catPools, usedCount);
     if (!bestCat) break;
@@ -1029,138 +1041,338 @@ function buildDay(
     usedCount[bestCat] = (usedCount[bestCat] || 0) + 1;
   }
 
-  pickBonus(week, cap, sessionIndex, target, items, used);
+  pickBonus(dayIndex, cap, sessionIndex, target, items, used);
   return items;
 }
 
-function weekWhy(week: number, phase: Phase, scores: Scores): string {
-  const parts: string[] = [];
-  parts.push('本周主线：' + phase.goal + '。');
-  const weak = DIMS.filter(
-    (d) => typeof scores[d.key] === 'number' && scores[d.key] < 55,
-  ).map((d) => d.label);
-  if (weak.length)
-    parts.push(
-      '自评偏弱的项（' + weak.join('、') + '）在本周练习里被加了权重。',
-    );
-  if (scores.comfort < 40)
-    parts.push('舒适分偏低：本周总量已压到最低档，出现疼或哑立即停。');
-  if (week === 1) parts.push('第一周只要求「不挤」，不追音色。');
-  if (week === 5 || week === 9 || week === 11)
-    parts.push('本周有复评节点，做完后路线会按新分数重排。');
-  return parts.join('');
+/** 每周允许休息（未完成）的天数：1..6（每周至少休 1 天），非法或缺失回落到默认 2 天 */
+export function normalizeRestDays(v?: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 2;
+  return Math.max(1, Math.min(6, Math.round(v)));
 }
 
+/** 日历周分组键：本轮开始所在的自然周为 1，此后每个周一 +1 */
+export function calendarWeek(startDate: string, date: string): number {
+  const monday = (iso: string): Date => {
+    const d = parseISO(iso);
+    const shift = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - shift);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  };
+  const a = monday(startDate).getTime();
+  const b = monday(date).getTime();
+  return Math.floor((b - a) / (7 * 86400000)) + 1;
+}
+
+/**
+ * 下一天日期：紧接完成日之后的那个日历日；若提交得更晚（例如跨天才提交复评），
+ * 也不把下一天排在今天或过去，取两者较晚者。
+ */
+export function nextDayDate(
+  prevDate: string | null,
+  submitISO: string,
+): string {
+  const submitted = parseISO(submitISO);
+  submitted.setDate(submitted.getDate() + 1);
+  if (!prevDate) return toISO(submitted);
+  const prev = parseISO(prevDate);
+  prev.setDate(prev.getDate() + 1);
+  const afterPrev = toISO(prev);
+  const afterSubmit = toISO(submitted);
+  return afterPrev > afterSubmit ? afterPrev : afterSubmit;
+}
+
+export const DEFAULT_SCORES: Scores = {
+  size: 50,
+  pitch: 50,
+  melody: 50,
+  artic: 50,
+  comfort: 60,
+};
+
+/** 建一条新轮路线：只排第 1 个训练日（滚动推进，不预排后面的日子） */
 export function buildPlan(opts: {
   startDate?: string;
-  trainingDays?: number[];
+  restDays?: number;
   minutes?: number;
   scores?: Scores;
+  round?: number;
 }): Plan {
   const o = opts || {};
-  const startDate = o.startDate ? parseISO(o.startDate) : new Date();
-  const requested = [
-    ...new Set(
-      (o.trainingDays ?? []).filter(
-        (d) => Number.isInteger(d) && d >= 0 && d <= 6,
-      ),
-    ),
-  ];
-  // 只接受 0..6（0=周日）：buildPlan 靠「推进到下一个 trainingDays[0]」对齐起始日，
-  // 传进来越界值（如 [7]）会让那个 while 永远等不到，直接卡死应用。
-  // 清洗后为空则退回默认的周一至周五，绝不把空数组传下去。
-  const trainingDays = (requested.length ? requested : [1, 2, 3, 4, 5])
-    .slice()
-    .sort((a, b) => a - b);
+  const startDate = tISO(o.startDate);
+  const restDays = normalizeRestDays(o.restDays);
   const minutes = normalizeMinutes(o.minutes);
-  const scores: Scores = o.scores || {
-    size: 50,
-    pitch: 50,
-    melody: 50,
-    artic: 50,
-    comfort: 60,
+  const scores: Scores = o.scores || { ...DEFAULT_SCORES };
+  // 提交基线当天就开始第 1 天：不再等某个「训练日」
+  const day: PlanDay = {
+    date: startDate,
+    dayIndex: 1,
+    items: buildDayItems(0, 1, minutes, scores),
   };
-  const weeks: PlanWeek[] = [];
-  const d = new Date(startDate);
-  const iso0 = trainingDays[0];
-  while (d.getDay() !== iso0) d.setDate(d.getDate() + 1);
-  let session = 0;
-  for (let w = 1; w <= 12; w++) {
-    const phase = phaseOf(w);
-    const days: PlanDay[] = [];
-    let started = false;
-    for (let k = 0; k < 7; k++) {
-      const cur = new Date(d);
-      cur.setDate(d.getDate() + (w - 1) * 7 + k);
-      if (!trainingDays.includes(cur.getDay())) continue;
-      days.push({
-        date: toISO(cur),
-        weekIndex: w,
-        items: buildDay(session, w, minutes, scores),
-        done: false,
-      });
-      session += 1;
-      started = true;
-    }
-    if (!started) {
-      const fb = new Date(d);
-      fb.setDate(d.getDate() + (w - 1) * 7);
-      days.push({
-        date: toISO(fb),
-        weekIndex: w,
-        items: buildDay(session, w, minutes, scores),
-        done: false,
-      });
-      session += 1;
-    }
-    weeks.push({
-      index: w,
-      phase: phase.name,
-      goal: phase.goal,
-      why: weekWhy(w, phase, scores),
-      days: days,
-    });
-  }
   return {
+    round: o.round && o.round > 0 ? o.round : 1,
     generatedAt: Date.now(),
-    minutes: minutes,
-    trainingDays: trainingDays,
-    startDate: toISO(d),
-    scores: scores,
-    weeks: weeks,
+    minutes,
+    restDays,
+    startDate,
+    scores,
+    weeks: [{ week: 1, days: [day] }],
+    missed: [],
+    practiced: [],
   };
 }
 
-export function regenerate(plan: Plan, scores: Scores, todayISO: string): Plan {
-  if (!plan?.weeks) return plan;
-  let session = 0;
-  const minutes = plan.minutes || 20;
-  plan.weeks.forEach((wk) => {
-    wk.why = weekWhy(wk.index, phaseOf(wk.index), scores);
-    wk.days.forEach((day) => {
-      if (day.date < todayISO) {
-        session += 1;
-        return;
-      }
-      const prevDone = day.done;
-      day.items = buildDay(session, wk.index, minutes, scores);
-      day.done = false;
-      day.replanned = true;
-      if (prevDone) day.replannedFromDone = true;
-      session += 1;
+/** 轮 → 周 → 天里的全部训练日（按周序、日期升序摊平）；只读用途 */
+export function allDays(plan: Plan | null): PlanDay[] {
+  if (!plan?.weeks) return [];
+  return plan.weeks.flatMap((w) => w.days);
+}
+
+/** 把一天挂到它所属的周：已有该周就追加，没有就新建；周与周内都保持升序 */
+function addDayToPlan(plan: Plan, day: PlanDay): void {
+  const week = calendarWeek(plan.startDate, day.date);
+  let entry = plan.weeks.find((w) => w.week === week);
+  if (!entry) {
+    entry = { week, days: [] };
+    plan.weeks.push(entry);
+    plan.weeks.sort((a, b) => a.week - b.week);
+  }
+  entry.days.push(day);
+  entry.days.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function tISO(v?: string): string {
+  if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  return toISO(new Date());
+}
+
+/** 当前待完成的那一天：最后一条尚未锁定的计划日；全锁定时为 null（本轮已完成） */
+export function pendingDay(plan: Plan | null): PlanDay | null {
+  const days = allDays(plan);
+  for (let i = days.length - 1; i >= 0; i -= 1) {
+    if (!days[i].locked) return days[i];
+  }
+  return null;
+}
+
+/** 某天的练习项是否全部勾完 */
+export function isDayDone(day: PlanDay, checkin: Checkin | undefined): boolean {
+  if (!day.items.length) return false;
+  const done = checkin?.done ?? [];
+  return day.items.every((it) => done.includes(it.id));
+}
+
+export function findDay(plan: Plan | null, dateISO: string): PlanDay | null {
+  return allDays(plan).find((d) => d.date === dateISO) ?? null;
+}
+
+export function findDayByIndex(
+  plan: Plan | null,
+  dayIndex: number,
+): PlanDay | null {
+  return allDays(plan).find((d) => d.dayIndex === dayIndex) ?? null;
+}
+
+/**
+ * 完成并复评：把当前待完成日定格为历史，再用最新分数排下一天。
+ * 第 100 天完成时不再生成新的一天，只写 finishedAt。
+ */
+export function completeDay(
+  plan: Plan,
+  scores: Scores,
+  submitISO: string,
+): Plan {
+  const cur = pendingDay(plan);
+  if (!cur) return plan;
+  cur.locked = true;
+  const done = new Set(plan.practiced ?? []);
+  done.add(submitISO);
+  plan.practiced = [...done].sort((a, b) => a.localeCompare(b));
+  const nextIndex = cur.dayIndex + 1;
+  if (nextIndex > ROUND_DAYS) {
+    plan.finishedAt = Date.now();
+  } else {
+    const date = nextDayDate(cur.date, submitISO);
+    addDayToPlan(plan, {
+      date,
+      dayIndex: nextIndex,
+      items: buildDayItems(nextIndex - 1, nextIndex, plan.minutes, scores),
     });
-  });
+  }
   plan.scores = scores;
   plan.replannedAt = Date.now();
   return plan;
 }
 
-export function findDay(plan: Plan | null, dateISO: string): PlanDay | null {
-  if (!plan?.weeks) return null;
-  for (const wk of plan.weeks) {
-    for (const day of wk.days) if (day.date === dateISO) return day;
+/** 重新生成当前待完成日的练习（同一天再次复评 / 改时长时用；历史与已锁定日不动） */
+export function refreshPendingDay(
+  plan: Plan,
+  scores: Scores,
+  minutes?: number,
+): Plan {
+  const cur = pendingDay(plan);
+  if (!cur) return plan;
+  const mins = normalizeMinutes(minutes ?? plan.minutes);
+  cur.items = buildDayItems(cur.dayIndex - 1, cur.dayIndex, mins, scores);
+  if (minutes !== undefined) plan.minutes = mins;
+  plan.scores = scores;
+  plan.replannedAt = Date.now();
+  return plan;
+}
+
+/** 把落在今天之前的未完成日结算进 plan.missed（只增不减、同一日只记一次） */
+/** ``date`` 这天是否按计划把当天（或顺延中的待完成日）的练习项全部勾完 */
+/** 实际把当天（或顺延中的待完成日）练习全部勾完的日期集合；休息日加练也算 */
+export function practicedDates(
+  plan: Plan | null,
+  checkins: Record<string, Checkin>,
+): Set<string> {
+  const out = new Set<string>(plan?.practiced ?? []);
+  if (!plan) return out;
+  const pending = pendingDay(plan);
+  const days = allDays(plan);
+  for (const [iso, ck] of Object.entries(checkins)) {
+    const day = days.find((d) => d.date === iso);
+    const active = day ?? (pending && pending.date <= iso ? pending : null);
+    if (active && isDayDone(active, ck)) out.add(iso);
   }
-  return null;
+  return out;
+}
+
+/** 截至 iso（含）连续把当天练习勾完的日历天数 */
+export function consecutivePracticedDays(
+  practiced: Set<string>,
+  iso: string,
+): number {
+  let n = 0;
+  const cursor = parseISO(iso);
+  for (let i = 0; i < 400; i += 1) {
+    if (!practiced.has(toISO(cursor))) break;
+    n += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return n;
+}
+
+/** 连续练习已满 6 天时，iso 这天必须休息（明天再来），不再安排练习 */
+export function forcedRestOnDate(practiced: Set<string>, iso: string): boolean {
+  const prev = parseISO(iso);
+  prev.setDate(prev.getDate() - 1);
+  return consecutivePracticedDays(practiced, toISO(prev)) >= 6;
+}
+
+/** 下一个周一（严格晚于今天所在的本周）：设置改动从这天起生效 */
+export function nextMonday(iso: string): string {
+  const d = parseISO(iso);
+  const delta = (1 - d.getDay() + 7) % 7 || 7;
+  d.setDate(d.getDate() + delta);
+  return toISO(d);
+}
+
+/**
+ * 到生效日后把待生效设置换进 plan（休息天数、每次时长）。返回是否发生了切换。
+ * 调用方负责清掉 profile 上的 pending 字段。
+ */
+export function applyPendingSettings(
+  plan: Plan,
+  profile: Profile,
+  iso: string,
+): boolean {
+  if (!profile.pendingFrom || iso < profile.pendingFrom) return false;
+  if (typeof profile.pendingRestDays === 'number') {
+    plan.restDays = normalizeRestDays(profile.pendingRestDays);
+  }
+  if (typeof profile.pendingMinutes === 'number') {
+    plan.minutes = normalizeMinutes(profile.pendingMinutes);
+  }
+  return true;
+}
+
+export function settleMissed(
+  plan: Plan,
+  checkins: Record<string, Checkin>,
+  todayISO: string,
+): { plan: Plan; failed: boolean } {
+  const missed = new Set(plan.missed ?? []);
+  const practiced = practicedDates(plan, checkins);
+  const days = allDays(plan);
+  const unlocked = days.filter((d) => !d.locked);
+  const pending = unlocked.at(-1) ?? null;
+  const yesterday = addDays(todayISO, -1);
+  for (const day of days) {
+    if (day.date >= todayISO) continue;
+    settleDay(day, day === pending, plan, practiced, missed, yesterday);
+  }
+  plan.missed = [...missed].sort((a, b) => a.localeCompare(b));
+  return { plan, failed: overAllowance(plan) };
+}
+
+/** 结算单个已到期（date < today）的训练日：计入 missed 集合 */
+function settleDay(
+  day: PlanDay,
+  isPending: boolean,
+  plan: Plan,
+  practiced: Set<string>,
+  missed: Set<string>,
+  yesterday: string,
+): void {
+  if (day.locked) {
+    // 已锁定的历史日只按它自己的到期日结算（本轮完成后不再追责）
+    if (!plan.finishedAt && !practiced.has(day.date)) missed.add(day.date);
+    return;
+  }
+  if (!isPending) {
+    if (!practiced.has(day.date)) missed.add(day.date);
+    return;
+  }
+  // 待完成日会顺延到做完：原定日到昨天，每一天都是一次补课机会，
+  // 没勾完的那天记一次未完成；连续练满 6 天后的强制休息日不算有课。
+  const cursor = parseISO(day.date);
+  while (toISO(cursor) <= yesterday) {
+    const iso = toISO(cursor);
+    if (!practiced.has(iso) && !forcedRestOnDate(practiced, iso)) {
+      missed.add(iso);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+}
+
+/** 任一自然周未完成天数超过允许休息天数即本轮失败 */
+function overAllowance(plan: Plan): boolean {
+  const threshold = normalizeRestDays(plan.restDays) + 1;
+  const perWeek = new Map<number, number>();
+  for (const date of plan.missed ?? []) {
+    if (date < plan.startDate) continue;
+    const wk = calendarWeek(plan.startDate, date);
+    perWeek.set(wk, (perWeek.get(wk) ?? 0) + 1);
+  }
+  for (const n of perWeek.values()) {
+    if (n >= threshold) return true;
+  }
+  return false;
+}
+
+function addDays(iso: string, delta: number): string {
+  const d = parseISO(iso);
+  d.setDate(d.getDate() + delta);
+  return toISO(d);
+}
+
+/** 录音归属：轮目录 Rxx → 周目录 Wxx（本轮的日历周），文件名带 Dxxx 训练日编号 */
+export function recordingMeta(
+  plan: Plan | null,
+  date: string,
+  dayIndex: number,
+): { round: string; week: string; tag: string } {
+  const startDate = plan?.startDate ?? date;
+  const w = plan ? calendarWeek(startDate, date) : 1;
+  const round = plan?.round ?? 1;
+  return {
+    round: 'R' + ('0' + round).slice(-2),
+    week: 'W' + ('0' + w).slice(-2),
+    tag: 'D' + ('00' + dayIndex).slice(-3),
+  };
 }
 
 export const BASELINE_SCRIPT: { title: string; lines: string[] } = {

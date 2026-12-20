@@ -6,9 +6,9 @@ import {
   resetStores,
   stateWithPlan,
 } from '@test/support/utils';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { todayISO } from '@vt/core';
+import { allDays, completeDay, todayISO } from '@vt/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/store', async (importOriginal) => {
@@ -63,225 +63,214 @@ describe('SettingsPage', () => {
 
     expect(screen.getByText('设置')).toBeInTheDocument();
     expect(screen.getByText('训练设置')).toBeInTheDocument();
-    expect(screen.getByText('开始日期')).toBeInTheDocument();
-    const startButton = screen.getByRole('button', {
-      name: /开始日期/,
-    });
-    expect(startButton).toHaveTextContent(vtStore.state.profile.startDate);
-    expect(screen.getByText('训练日')).toBeInTheDocument();
-    for (const day of [
-      /^周\s*日$/,
-      /^周\s*一$/,
-      /^周\s*二$/,
-      /^周\s*三$/,
-      /^周\s*四$/,
-      /^周\s*五$/,
-      /^周\s*六$/,
-    ]) {
-      expect(screen.getByRole('button', { name: day })).toBeInTheDocument();
-    }
+    // 开始日期已取消：做基线的那一天就是本轮开始日期
+    expect(screen.queryByText('开始日期')).not.toBeInTheDocument();
+    expect(screen.getByText('每周休息几天（1-6）')).toBeInTheDocument();
+    expect(screen.queryByText('训练日')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^周\s*[一二三四五六日]$/ }),
+    ).toBeNull();
+    const restGroup = screen.getByRole('radiogroup', { name: '每周休息几天' });
+    expect(within(restGroup).getAllByRole('radio')).toHaveLength(6);
+    expect(
+      within(restGroup).getByRole('radio', { name: '2 天' }),
+    ).toHaveAttribute('data-state', 'on');
+    expect(
+      screen.getByText(/连续练习满 6 天会强制休息一天/),
+    ).toBeInTheDocument();
     const minutes = screen.getByRole('spinbutton');
     expect(minutes).toHaveValue('20');
     expect(minutes).toHaveAttribute('aria-valuemin', '10');
     expect(minutes).toHaveAttribute('aria-valuemax', '40');
     expect(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /重建全部/ }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: '按当前分数重建全部日程' }),
+      screen.getByText(/设置保存后下周一（2026年1月12日 周一）起生效/),
     ).toBeInTheDocument();
-    expect(screen.getByText('数据')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /打开 data 目录/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /打开 recordings 目录/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('外观')).toBeInTheDocument();
-    expect(screen.getByText('主题偏好')).toBeInTheDocument();
-    expect(screen.getByText('当前：浅色')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存训练设置' })).toBeDisabled();
+    expect(screen.queryByText(/12 周/)).not.toBeInTheDocument();
+    for (const t of ['数据', '外观', '主题偏好', '当前：浅色'])
+      expect(screen.getByText(t)).toBeInTheDocument();
   });
 
-  it('保存并重建未完成日程：调用 rebuildUpcoming 并更新 profile', async () => {
+  it('保存训练设置：只传 { restDays, minutes }，有路线时下周一起生效', async () => {
     const user = userEvent.setup();
+    const state = stateWithPlan();
+    const oldGeneratedAt = state.plan?.generatedAt;
+    resetStores(state);
     installVt();
     renderPage(<SettingsPage />);
 
     await setMinutes(user, '30');
-    await user.click(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    );
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
 
     expect(saveProfileMock).toHaveBeenCalledTimes(1);
-    expect(saveProfileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        startDate: vtStore.state.profile.startDate,
-        trainingDays: [1, 2, 3, 4, 5],
-        minutes: 30,
-      }),
-      'rebuildUpcoming',
-    );
-    expect(vtStore.state.profile.minutes).toBe(30);
-    expect(vtStore.state.plan?.minutes).toBe(30);
-    expect(typeof vtStore.state.plan?.replannedAt).toBe('number');
+    expect(saveProfileMock).toHaveBeenCalledWith({ restDays: 2, minutes: 30 });
+    expect(saveProfileMock.mock.calls[0]?.[0]).not.toHaveProperty('startDate');
+    expect(vtStore.state.profile.startDate).toBe('2026-01-05');
+    expect(vtStore.state.profile.minutes).toBe(20);
+    expect(vtStore.state.profile.pendingMinutes).toBe(30);
+    expect(vtStore.state.profile.pendingRestDays).toBe(2);
+    expect(vtStore.state.profile.pendingFrom).toBe('2026-01-12');
+    expect(vtStore.state.plan?.minutes).toBe(20);
+    expect(vtStore.state.plan?.generatedAt).toBe(oldGeneratedAt);
     expect(
-      await screen.findByText('已保留历史，重排今天及以后的练习'),
+      await screen.findByText(
+        '已保存，将于 2026年1月12日 周一 生效（下周一开始）',
+      ),
     ).toBeInTheDocument();
   });
 
-  it('没有路线时提示还没有路线且不改 plan', async () => {
+  it('没有路线时立即生效，提示做基线后生效且不建 plan', async () => {
     const user = userEvent.setup();
     resetStores();
     installVt();
     renderPage(<SettingsPage />);
 
     await setMinutes(user, '30');
-    await user.click(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    );
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
 
-    expect(
-      await screen.findByText('还没有路线，先去「复评」做基线'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('已保存，做基线后生效')).toBeInTheDocument();
     expect(saveProfileMock).toHaveBeenCalledWith(
       expect.objectContaining({ minutes: 30 }),
-      'keep',
     );
+    expect(saveProfileMock.mock.calls[0]).toHaveLength(1);
     expect(vtStore.state.profile.minutes).toBe(30);
+    expect(vtStore.state.profile.pendingFrom).toBeUndefined();
     expect(vtStore.state.plan).toBeNull();
   });
 
-  it('按当前分数重建全部日程：确认后以 rebuildAll 重建', async () => {
+  it('改时长在生效日前不改 plan：当前待完成日与已锁定训练日原样保留', async () => {
     const user = userEvent.setup();
     const state = stateWithPlan();
-    const oldPlan = state.plan;
-    expect.assert(oldPlan, 'stateWithPlan 应包含计划');
-    oldPlan.generatedAt = 1;
-    oldPlan.replannedAt = 123;
+    expect.assert(state.plan, 'stateWithPlan 应包含计划');
+    const plan = completeDay(
+      state.plan,
+      { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 },
+      todayISO(),
+    );
+    const lockedItems = structuredClone(allDays(plan)[0]?.items ?? []);
+    const pending = allDays(plan)[1];
+    expect.assert(pending && !pending.locked, '应存在当前待完成日');
     resetStores(state);
     installVt();
     renderPage(<SettingsPage />);
 
     await setMinutes(user, '30');
-    await user.click(
-      screen.getByRole('button', { name: '按当前分数重建全部日程' }),
-    );
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
 
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getAllByText('按当前分数重建全部日程').length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(dialog).getByText(/按当前分数重建全部 12 周日程/),
-    ).toBeInTheDocument();
-    expect(saveProfileMock).not.toHaveBeenCalled();
-
-    await user.click(within(dialog).getByRole('button', { name: /重\s*建/ }));
-
-    expect(saveProfileMock).toHaveBeenCalledWith(
-      expect.objectContaining({ minutes: 30 }),
-      'rebuildAll',
-    );
-    expect(vtStore.state.profile.minutes).toBe(30);
-    expect(vtStore.state.plan?.minutes).toBe(30);
-    expect(vtStore.state.plan?.generatedAt).toBeGreaterThan(1);
-    expect(vtStore.state.plan?.replannedAt).toBeUndefined();
-    expect(
-      await screen.findByText('已按当前分数重建全部日程（打卡记录保留）'),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(saveProfileMock).toHaveBeenCalledTimes(1);
+    expect(vtStore.state.profile.pendingMinutes).toBe(30);
+    expect(vtStore.state.plan?.minutes).toBe(20);
+    expect(allDays(vtStore.state.plan)[0]?.items).toEqual(lockedItems);
+    expect(allDays(vtStore.state.plan)[1]?.items).toEqual(pending.items);
+    expect(allDays(vtStore.state.plan)[1]?.dayIndex).toBe(pending.dayIndex);
   });
 
-  it('点击开始日期按钮打开日历，选中日期后更新并关闭弹层', async () => {
-    const user = userEvent.setup();
-    installVt();
-    renderPage(<SettingsPage />);
-
-    const trigger = screen.getByRole('button', { name: /开始日期/ });
-    expect(trigger).toHaveTextContent('2026-01-05');
-    await user.click(trigger);
-
-    const dialog = await screen.findByRole('dialog');
-    await user.click(
-      within(dialog).getByRole('button', { name: /2026年1月15日/ }),
-    );
-
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
-    expect(trigger).toHaveTextContent('2026-01-15');
-  });
-
-  it('训练日按钮可切换并保存到 profile', async () => {
-    const user = userEvent.setup();
-    installVt();
-    renderPage(<SettingsPage />);
-
-    await user.click(screen.getByRole('button', { name: /^周\s*一$/ }));
-    await user.click(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    );
-
-    expect(saveProfileMock).toHaveBeenCalledWith(
-      expect.objectContaining({ trainingDays: [2, 3, 4, 5] }),
-      'rebuildUpcoming',
-    );
-    expect(vtStore.state.profile.trainingDays).toEqual([2, 3, 4, 5]);
-  });
-
-  it('只剩一天时不会取消最后一天', async () => {
+  it('保存训练设置不改写 profile.startDate：只传每周休息天数与时长', async () => {
     const user = userEvent.setup();
     const state = stateWithPlan();
-    state.profile.trainingDays = [1];
+    state.profile.startDate = '2025-12-01';
     resetStores(state);
     installVt();
     renderPage(<SettingsPage />);
 
-    await user.click(screen.getByRole('button', { name: /^周\s*一$/ }));
-    await user.click(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    );
+    await user.click(screen.getByRole('radio', { name: '4 天' }));
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
 
-    expect(saveProfileMock).toHaveBeenCalledWith(
-      expect.objectContaining({ trainingDays: [1] }),
-      'rebuildUpcoming',
-    );
-    expect(vtStore.state.profile.trainingDays).toEqual([1]);
+    expect(saveProfileMock).toHaveBeenCalledTimes(1);
+    expect(saveProfileMock).toHaveBeenCalledWith({ restDays: 4, minutes: 20 });
+    expect(saveProfileMock.mock.calls[0]?.[0]).not.toHaveProperty('startDate');
+    expect(vtStore.state.profile.startDate).toBe('2025-12-01');
   });
 
-  it('时长低于 10 时夹到 10 保存', async () => {
+  it('休息天数选择 4..6 天时显示训练间隔警告，但仍可保存', async () => {
     const user = userEvent.setup();
     installVt();
     renderPage(<SettingsPage />);
 
-    const input = await setMinutes(user, '5');
-    expect(input).toHaveDisplayValue('10');
-    await user.click(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    );
+    expect(
+      screen.queryByText(/训练间隔偏长，效果可能打折扣/),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: '5 天' }));
+    expect(
+      screen.getByText('每周休息超过 3 天，训练间隔偏长，效果可能打折扣。'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
 
     expect(saveProfileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ restDays: 5 }),
+    );
+    expect(vtStore.state.profile.pendingRestDays).toBe(5);
+    expect(vtStore.state.profile.restDays).toBe(2);
+  });
+
+  it('休息天数可选 1..6，点已选中的项不会清空为 0', async () => {
+    const user = userEvent.setup();
+    installVt();
+    renderPage(<SettingsPage />);
+
+    const group = screen.getByRole('radiogroup', { name: '每周休息几天' });
+    const labels = within(group)
+      .getAllByRole('radio')
+      .map((b) => b.textContent);
+    expect(labels).toEqual(['1', '2', '3', '4', '5', '6']);
+    await user.click(screen.getByRole('radio', { name: '6 天' }));
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
+
+    expect(saveProfileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ restDays: 6 }),
+    );
+    expect(vtStore.state.profile.pendingRestDays).toBe(6);
+  });
+
+  it('已保存待生效设置时展示当前生效值与下周一起的待生效值', () => {
+    const state = stateWithPlan();
+    state.profile.restDays = 2;
+    state.profile.minutes = 20;
+    state.profile.pendingRestDays = 4;
+    state.profile.pendingMinutes = 30;
+    state.profile.pendingFrom = '2026-01-12';
+    resetStores(state);
+    installVt();
+    renderPage(<SettingsPage />);
+
+    expect(
+      screen.getByText('当前：每周休息 2 天 · 每次 20 分钟'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/将于 2026年1月12日 周一 起改为 休息 4 天 · 30 分钟/),
+    ).toBeInTheDocument();
+    const group = screen.getByRole('radiogroup', { name: '每周休息几天' });
+    expect(within(group).getByRole('radio', { name: '4 天' })).toHaveAttribute(
+      'data-state',
+      'on',
+    );
+    expect(screen.getByRole('spinbutton')).toHaveValue('30');
+  });
+
+  it('时长越界时夹到 10..40 再保存', async () => {
+    const user = userEvent.setup();
+    installVt();
+    renderPage(<SettingsPage />);
+
+    const low = await setMinutes(user, '5');
+    expect(low).toHaveDisplayValue('10');
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
+    expect(saveProfileMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ minutes: 10 }),
-      'rebuildUpcoming',
     );
-    expect(vtStore.state.profile.minutes).toBe(10);
-  });
+    expect(vtStore.state.profile.pendingMinutes).toBe(10);
 
-  it('时长高于 40 时夹到 40 保存', async () => {
-    const user = userEvent.setup();
-    installVt();
-    renderPage(<SettingsPage />);
-
-    const input = await setMinutes(user, '99');
-    expect(input).toHaveDisplayValue('40');
-    await user.click(
-      screen.getByRole('button', { name: '保存并重建未完成的日程' }),
-    );
-
-    expect(saveProfileMock).toHaveBeenCalledWith(
+    const high = await setMinutes(user, '99');
+    expect(high).toHaveDisplayValue('40');
+    await user.click(screen.getByRole('button', { name: '保存训练设置' }));
+    expect(saveProfileMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ minutes: 40 }),
-      'rebuildUpcoming',
     );
-    expect(vtStore.state.profile.minutes).toBe(40);
+    expect(vtStore.state.profile.pendingMinutes).toBe(40);
   });
 
   it('导出全部数据成功：传入当前状态 JSON 并提示路径', async () => {
@@ -305,22 +294,6 @@ describe('SettingsPage', () => {
     expect(
       await screen.findByText('已导出到 /data/export.json'),
     ).toBeInTheDocument();
-  });
-
-  it('导出取消时提示已取消导出', async () => {
-    const user = userEvent.setup();
-    const exportJson = vi.fn(async (_text: string, _name: string) => ({
-      ok: false as const,
-      error: '已取消',
-    }));
-    installVt({ data: { exportJson } });
-    renderPage(<SettingsPage />);
-
-    await user.click(
-      screen.getByRole('button', { name: /导出全部数据（JSON）/ }),
-    );
-
-    expect(await screen.findByText('已取消导出')).toBeInTheDocument();
   });
 
   it('导出失败时显示错误', async () => {
@@ -444,5 +417,31 @@ describe('SettingsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
     expect(await screen.findByText(FAIL_TOAST)).toBeInTheDocument();
     expect(vtStore.state.plan).not.toBeNull();
+  });
+
+  it('没有改动并进「保存训练设置」的 tooltip；改回原值仍置灰，改了才可保存', async () => {
+    const user = userEvent.setup();
+    installVt();
+    renderPage(<SettingsPage />);
+
+    const saveBtn = () => screen.getByRole('button', { name: '保存训练设置' });
+    expect(saveBtn()).toBeDisabled();
+    // 不再有常驻的「没有改动」文本，只有悬停禁用按钮时才出现提示
+    expect(screen.queryByText('没有改动')).toBeNull();
+    await user.hover(saveBtn());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('没有改动');
+    fireEvent.blur(saveBtn().parentElement as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+
+    await user.click(screen.getByRole('radio', { name: '3 天' }));
+    expect(saveBtn()).toBeEnabled();
+    await user.click(screen.getByRole('radio', { name: '2 天' }));
+    expect(saveBtn()).toBeDisabled();
+    await user.click(saveBtn());
+
+    await setMinutes(user, '25');
+    expect(saveBtn()).toBeEnabled();
+    await user.click(saveBtn());
+    expect(saveProfileMock).toHaveBeenCalledWith({ restDays: 2, minutes: 25 });
   });
 });

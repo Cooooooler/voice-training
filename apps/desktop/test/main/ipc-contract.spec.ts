@@ -72,21 +72,14 @@ afterEach(() => {
 });
 
 describe('registerIpc', () => {
-  it('注册全部 12 条通道', () => {
-    expect([...electronMock.handlers.keys()].sort()).toEqual([
-      'app:info',
-      'data:export',
-      'data:openFolder',
-      'data:reset',
-      'rec:list',
-      'rec:openFolder',
-      'rec:read',
-      'rec:remove',
-      'rec:save',
-      'state:load',
-      'state:save',
-      'window:titlebar-theme',
-    ]);
+  it('注册全部 15 条通道', () => {
+    const channels =
+      'app:info data:export data:openFolder data:reset rec:commit rec:discard ' +
+      'rec:list rec:openFolder rec:read rec:remove rec:save rec:sweep ' +
+      'state:load state:save window:titlebar-theme';
+    expect([...electronMock.handlers.keys()].sort()).toEqual(
+      channels.split(' ').sort(),
+    );
   });
 
   it('state:save 拒绝非对象载荷且不碰磁盘', async () => {
@@ -107,8 +100,10 @@ describe('registerIpc', () => {
     const state = {
       v: 1,
       createdAt: 0,
-      profile: { startDate: '', trainingDays: [], minutes: 20, goals: [] },
+      profile: { startDate: '', restDays: 2, minutes: 20, goals: [] },
       plan: null,
+      history: [],
+      round: 1,
       checkins: {},
       assessments: [],
       scores: null,
@@ -123,31 +118,34 @@ describe('registerIpc', () => {
   });
 
   it('rec:save 校验入参形状', async () => {
+    const base = {
+      round: 'R01',
+      week: 'W01',
+      name: 'a',
+      data: new Uint8Array([1]),
+    };
+    const save = (patch: Record<string, unknown>) =>
+      call('rec:save', { ...base, ...patch });
     expect(await call('rec:save', 'oops')).toEqual({
       ok: false,
       error: 'rec:save 入参 必须是对象',
     });
-    expect(
-      await call('rec:save', {
-        week: 'W01',
-        name: 'a',
-        data: 'notbytes',
-      }),
-    ).toEqual({ ok: false, error: 'data 必须是 Uint8Array' });
-    expect(
-      await call('rec:save', {
-        week: 123,
-        name: 'a',
-        data: new Uint8Array([1]),
-      }),
-    ).toEqual({ ok: false, error: 'week 必须是非空字符串' });
-    expect(
-      await call('rec:save', {
-        week: 'W01',
-        name: '',
-        data: new Uint8Array([1]),
-      }),
-    ).toEqual({ ok: false, error: 'name 必须是非空字符串' });
+    expect(await save({ data: 'notbytes' })).toEqual({
+      ok: false,
+      error: 'data 必须是 Uint8Array',
+    });
+    expect(await save({ week: 123 })).toEqual({
+      ok: false,
+      error: 'week 必须是非空字符串',
+    });
+    expect(await save({ round: 123 })).toEqual({
+      ok: false,
+      error: 'round 必须是非空字符串',
+    });
+    expect(await save({ name: '' })).toEqual({
+      ok: false,
+      error: 'name 必须是非空字符串',
+    });
   });
 
   it('rec:save 拒绝超限体积', async () => {
@@ -156,42 +154,98 @@ describe('registerIpc', () => {
     Object.defineProperty(huge, 'length', {
       value: 128 * 1024 * 1024 + 1,
     });
-    expect(
-      await call('rec:save', { week: 'W01', name: 'a', data: huge }),
-    ).toEqual({ ok: false, error: '录音体积超限' });
+    const input = { round: 'R01', week: 'W01', name: 'a', data: huge };
+    expect(await call('rec:save', input)).toEqual({
+      ok: false,
+      error: '录音体积超限',
+    });
   });
 
-  it('录音的保存 / 列举 / 读取 / 删除走同一套路径口径', async () => {
+  it('录音的保存 / 列举 / 读取 / 删除走同一套路径口径（两阶段：save 暂存，commit 归档）', async () => {
+    const relPath = 'R01/W01/probe.webm';
+    const input = {
+      round: 'R01',
+      week: 'W01',
+      data: new Uint8Array([1, 2, 3]),
+    };
     const saved = await call<{ ok: boolean; rel: string; bytes: number }>(
       'rec:save',
-      { week: 'W01', name: 'probe', data: new Uint8Array([1, 2, 3]) },
+      { ...input, name: 'probe' },
     );
-    expect(saved).toEqual({
-      ok: true,
-      rel: 'W01/probe.webm',
-      bytes: 3,
-    });
+    expect(saved).toEqual({ ok: true, rel: relPath, bytes: 3 });
 
-    const list = await call<{ ok: boolean; items: { rel: string }[] }>(
-      'rec:list',
-    );
+    // save 之后只在暂存区：录音库列举不到
+    type List = { ok: boolean; items: { rel: string }[] };
+    const before = await call<List>('rec:list');
+    expect(before.ok).toBe(true);
+    expect(before.items).toEqual([]);
+
+    expect(await call('rec:commit', relPath)).toEqual({ ok: true });
+    const list = await call<List>('rec:list');
     expect(list.ok).toBe(true);
-    expect(list.items.map((i) => i.rel)).toEqual(['W01/probe.webm']);
+    expect(list.items.map((i) => i.rel)).toEqual([relPath]);
 
     const read = await call<{
       ok: boolean;
       data: Uint8Array;
       mime: string;
-    }>('rec:read', 'W01/probe.webm');
+    }>('rec:read', relPath);
     expect(read.ok).toBe(true);
     expect(Array.from(read.data)).toEqual([1, 2, 3]);
     expect(read.mime).toBe('audio/webm');
 
-    expect(await call('rec:remove', 'W01/probe.webm')).toEqual({ ok: true });
-    expect(await call('rec:read', 'W01/probe.webm')).toEqual({
+    expect(await call('rec:remove', relPath)).toEqual({ ok: true });
+    expect(await call('rec:read', relPath)).toEqual({
       ok: false,
-      error: '文件不存在：W01/probe.webm',
+      error: '文件不存在：' + relPath,
     });
+  });
+
+  it('rec:commit / rec:discard / rec:sweep 的入参校验与返回', async () => {
+    const save = (name: string) =>
+      call('rec:save', {
+        round: 'R01',
+        week: 'W01',
+        name,
+        data: new Uint8Array([1]),
+      });
+    expect(await call('rec:commit', '')).toEqual({
+      ok: false,
+      error: 'rel 必须是非空字符串',
+    });
+    expect(await call('rec:discard', 123)).toEqual({
+      ok: false,
+      error: 'rel 必须是非空字符串',
+    });
+    expect(await call('rec:sweep', 'nope')).toEqual({
+      ok: false,
+      error: 'used 必须是字符串数组',
+    });
+    expect(await call('rec:sweep', ['R01/W01/a.webm', 2])).toEqual({
+      ok: false,
+      error: 'used 必须是字符串数组',
+    });
+
+    // 暂存后 discard：不产生正式文件，录音库为空
+    await save('tmp');
+    expect(await call('rec:discard', 'R01/W01/tmp.webm')).toEqual({ ok: true });
+    expect(await call('rec:commit', 'R01/W01/tmp.webm')).toEqual({
+      ok: false,
+      error: '文件不存在：R01/W01/tmp.webm',
+    });
+
+    // 暂存区里被引用的一条补归档、没引用的一条被删，正式孤儿也被清
+    await save('used');
+    await save('stale');
+    expect(await call('rec:sweep', ['R01/W01/used.webm'])).toEqual({
+      ok: true,
+      removed: 1,
+      committed: 1,
+    });
+    const list = await call<{ ok: boolean; items: { rel: string }[] }>(
+      'rec:list',
+    );
+    expect(list.items.map((i) => i.rel)).toEqual(['R01/W01/used.webm']);
   });
 
   it('两个 openFolder 通道都调 shell.openPath', async () => {
@@ -252,7 +306,12 @@ describe('registerIpc', () => {
   });
 
   it('rec:remove 拒绝非法相对路径并返回失败信封', async () => {
-    for (const bad of ['W01/../../evil.webm', 'W01/..', 'a:b.webm']) {
+    for (const bad of [
+      'R01/W01/../../evil.webm',
+      'R01/W01/..',
+      'W01/a.webm',
+      'a:b.webm',
+    ]) {
       expect(await call('rec:remove', bad)).toEqual({
         ok: false,
         error: 'bad path',

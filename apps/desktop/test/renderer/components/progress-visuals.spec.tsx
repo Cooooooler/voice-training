@@ -314,7 +314,8 @@ describe('PaginationBar', () => {
 describe('RecordingLibraryCard 分页', () => {
   function items(count: number): RecordingItem[] {
     return Array.from({ length: count }, (_, i) => ({
-      rel: 'W01/r' + String(i + 1).padStart(2, '0') + '.webm',
+      rel: 'R01/W01/r' + String(i + 1).padStart(2, '0') + '.webm',
+      round: 'R01',
       week: 'W01',
       size: 2048,
       mtime: 1,
@@ -335,12 +336,12 @@ describe('RecordingLibraryCard 分页', () => {
       />,
     );
 
-    expect(screen.getByText('W01/r01.webm')).toBeInTheDocument();
-    expect(screen.queryByText('W01/r11.webm')).toBeNull();
+    expect(screen.getByText('R01/W01/r01.webm')).toBeInTheDocument();
+    expect(screen.queryByText('R01/W01/r11.webm')).toBeNull();
     const nav = screen.getByRole('navigation', { name: '分页' });
     await user.click(within(nav).getByRole('link', { name: '2' }));
-    expect(screen.getByText('W01/r11.webm')).toBeInTheDocument();
-    expect(screen.queryByText('W01/r01.webm')).toBeNull();
+    expect(screen.getByText('R01/W01/r11.webm')).toBeInTheDocument();
+    expect(screen.queryByText('R01/W01/r01.webm')).toBeNull();
     expect(within(nav).getByRole('link', { name: '2' })).toHaveAttribute(
       'aria-current',
       'page',
