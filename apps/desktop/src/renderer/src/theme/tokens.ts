@@ -122,9 +122,9 @@ export const UI_VARS: Record<ColorMode, Record<string, string>> = {
  * 字体栈：正文/标题由设置页选择（见 fonts.ts），读数与图表固定 Maple Mono CN。
  * 三套均为自托管 OFL-1.1 webfont 分片，运行期不联网。
  */
-import { FONT_MONO, FONT_SANS, FONT_SERIF } from './fonts';
+import { FONT_SANS } from './fonts';
 
-export { FONT_MONO, FONT_SANS, FONT_SERIF };
+export { FONT_MONO, FONT_SERIF } from './fonts';
 
 /** 热力图 / 进度条等自有色块，两套主题各一组 */
 export const HEAT: Record<

@@ -52,7 +52,7 @@ const BODY_FONT_KEY = 'vt.font.body';
 const TITLE_FONT_KEY = 'vt.font.title';
 const BASE_FONT_KEY = 'vt.font.size';
 const DEFAULT_BASE_FONT_SIZE = 14;
-const BASE_FONT_SIZES: readonly number[] = [13, 14, 15, 16];
+const BASE_FONT_SIZES = new Set<number>([13, 14, 15, 16]);
 
 const fontSerializer = (value: FontChoice): string => value;
 const fontDeserializer =
@@ -62,9 +62,8 @@ const fontDeserializer =
     return isFontChoice(value) ? value : fallback;
   };
 
-const baseFontSerializer = (value: number): string => String(value);
 const isBaseFontSize = (value: unknown): value is number =>
-  typeof value === 'number' && BASE_FONT_SIZES.includes(value);
+  typeof value === 'number' && BASE_FONT_SIZES.has(value);
 
 function parseBaseFontSize(raw: string): number {
   const value = Number(raw.trim().replace(/^"(.*)"$/, '$1'));
@@ -206,7 +205,7 @@ export function ThemeProvider({
   const [storedBaseFontSize, setStoredBaseFontSize] =
     useLocalStorageState<number>(BASE_FONT_KEY, {
       defaultValue: DEFAULT_BASE_FONT_SIZE,
-      serializer: baseFontSerializer,
+      serializer: String,
       deserializer: parseBaseFontSize,
     });
   const baseFontSize = isBaseFontSize(storedBaseFontSize)

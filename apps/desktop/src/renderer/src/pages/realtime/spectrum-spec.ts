@@ -66,6 +66,12 @@ function formatFreqTick(hz: number): string {
   return hz >= 1000 ? hz / 1000 + 'k' : String(hz);
 }
 
+function freqTickAlign(tick: number): SpectrumFreqLabel['align'] {
+  if (tick === 0) return 'left';
+  if (tick === SPECTRUM_CHART_MAX_HZ) return 'right';
+  return 'center';
+}
+
 function ratioX(px: number): number {
   return (px - PLOT_LEFT) / PLOT_WIDTH;
 }
@@ -113,8 +119,7 @@ export function buildSpectrumSpec(
     x: spectrumFrequencyRatio(tick),
     y: FREQ_LABEL_Y,
     text: formatFreqTick(tick),
-    align:
-      tick === 0 ? 'left' : tick === SPECTRUM_CHART_MAX_HZ ? 'right' : 'center',
+    align: freqTickAlign(tick),
   }));
   const emptyText = hasData
     ? []
