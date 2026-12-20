@@ -53,9 +53,13 @@ export function systemFontFamily(choice: FontChoice): string | null {
     : null;
 }
 
+const BACKSLASH = String.fromCharCode(92);
+
 /** 族名进 CSS 前转义反斜杠与双引号，避免拼出非法 font-family */
 function escapeFamily(family: string): string {
-  return family.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return family
+    .replaceAll(BACKSLASH, BACKSLASH + BACKSLASH)
+    .replaceAll('"', BACKSLASH + '"');
 }
 
 /** 本机字体栈：选中的族名优先，缺字回退到自带的 Maple Mono CN */

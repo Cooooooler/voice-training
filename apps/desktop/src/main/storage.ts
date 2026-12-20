@@ -70,11 +70,11 @@ export async function ensureDirs(): Promise<void> {
 }
 
 /** 开发阶段不做旧格式兼容：保留入口供启动流程调用，直接什么也不迁 */
-export async function migrateLegacyData(): Promise<{
+export function migrateLegacyData(): Promise<{
   migrated: boolean;
   copied: number;
 }> {
-  return { migrated: false, copied: 0 };
+  return Promise.resolve({ migrated: false, copied: 0 });
 }
 
 function safeName(name: string): string {
@@ -141,12 +141,7 @@ function metaSet(db: AppDb, slot: Slot, key: string, value: string): void {
     .run();
 }
 
-/** 把一个 VTState 按表写进指定槽位（调用方负责事务与先清旧行） */
-function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
-  metaSet(db, slot, 'v', String(state.v));
-  metaSet(db, slot, 'createdAt', String(state.createdAt));
-
-  const profile = state.profile;
+function writeProfileSlot(db: AppDb, slot: Slot, profile: Profile): void {
   db.insert(profileTable)
     .values({ slot, startDate: profile.startDate, minutes: profile.minutes })
     .run();
@@ -156,72 +151,80 @@ function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
   profile.goals.forEach((goal, position) => {
     db.insert(profileGoalsTable).values({ slot, position, goal }).run();
   });
+}
 
-  const plan = state.plan;
-  metaSet(db, slot, 'plan', plan === null ? 'null' : '1');
-  if (plan) {
-    const sc = plan.scores;
-    db.insert(planTable)
+function writePlanDaySlot(db: AppDb, slot: Slot, d: PlanDay): void {
+  db.insert(planDaysTable)
+    .values({
+      slot,
+      date: d.date,
+      weekIndex: d.weekIndex,
+      done: d.done === undefined ? null : Number(d.done),
+      replanned: d.replanned === undefined ? null : Number(d.replanned),
+      replannedFromDone:
+        d.replannedFromDone === undefined ? null : Number(d.replannedFromDone),
+    })
+    .run();
+  d.items.forEach((it, position) => {
+    db.insert(planDayItemsTable)
       .values({
         slot,
-        generatedAt: plan.generatedAt,
-        minutes: plan.minutes,
-        startDate: plan.startDate,
-        replannedAt: plan.replannedAt,
-        scoresSize: sc.size,
-        scoresPitch: sc.pitch,
-        scoresMelody: sc.melody,
-        scoresArtic: sc.artic,
-        scoresComfort: sc.comfort,
-        scoresPitchMeasured: sc.pitchMeasured ?? null,
-        scoresF0: sc.f0 ?? null,
+        date: d.date,
+        position,
+        itemId: it.id,
+        min: it.min,
       })
       .run();
-    plan.trainingDays.forEach((weekday, position) => {
-      db.insert(planTrainingDaysTable)
-        .values({ slot, position, weekday })
-        .run();
-    });
-    for (const w of plan.weeks) {
-      db.insert(planWeeksTable)
-        .values({
-          slot,
-          weekIndex: w.index,
-          phase: w.phase,
-          goal: w.goal,
-          why: w.why,
-        })
-        .run();
-      for (const d of w.days) {
-        db.insert(planDaysTable)
-          .values({
-            slot,
-            date: d.date,
-            weekIndex: d.weekIndex,
-            done: d.done === undefined ? null : Number(d.done),
-            replanned: d.replanned === undefined ? null : Number(d.replanned),
-            replannedFromDone:
-              d.replannedFromDone === undefined
-                ? null
-                : Number(d.replannedFromDone),
-          })
-          .run();
-        d.items.forEach((it, position) => {
-          db.insert(planDayItemsTable)
-            .values({
-              slot,
-              date: d.date,
-              position,
-              itemId: it.id,
-              min: it.min,
-            })
-            .run();
-        });
-      }
-    }
-  }
+  });
+}
 
-  for (const [date, ck] of Object.entries(state.checkins)) {
+function writePlanWeekSlot(
+  db: AppDb,
+  slot: Slot,
+  w: Plan['weeks'][number],
+): void {
+  db.insert(planWeeksTable)
+    .values({
+      slot,
+      weekIndex: w.index,
+      phase: w.phase,
+      goal: w.goal,
+      why: w.why,
+    })
+    .run();
+  for (const d of w.days) writePlanDaySlot(db, slot, d);
+}
+
+function writePlanSlot(db: AppDb, slot: Slot, plan: Plan): void {
+  const sc = plan.scores;
+  db.insert(planTable)
+    .values({
+      slot,
+      generatedAt: plan.generatedAt,
+      minutes: plan.minutes,
+      startDate: plan.startDate,
+      replannedAt: plan.replannedAt,
+      scoresSize: sc.size,
+      scoresPitch: sc.pitch,
+      scoresMelody: sc.melody,
+      scoresArtic: sc.artic,
+      scoresComfort: sc.comfort,
+      scoresPitchMeasured: sc.pitchMeasured ?? null,
+      scoresF0: sc.f0 ?? null,
+    })
+    .run();
+  plan.trainingDays.forEach((weekday, position) => {
+    db.insert(planTrainingDaysTable).values({ slot, position, weekday }).run();
+  });
+  for (const w of plan.weeks) writePlanWeekSlot(db, slot, w);
+}
+
+function writeCheckinsSlot(
+  db: AppDb,
+  slot: Slot,
+  checkins: Record<string, Checkin>,
+): void {
+  for (const [date, ck] of Object.entries(checkins)) {
     db.insert(checkinsTable)
       .values({ slot, date, note: ck.note, at: ck.at ?? null })
       .run();
@@ -231,8 +234,14 @@ function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
         .run();
     });
   }
+}
 
-  for (const a of state.assessments) {
+function writeAssessmentsSlot(
+  db: AppDb,
+  slot: Slot,
+  assessments: Assessment[],
+): void {
+  for (const a of assessments) {
     db.insert(assessmentsTable)
       .values({
         slot,
@@ -257,23 +266,38 @@ function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
         .run();
     });
   }
+}
 
-  const scores = state.scores;
+function writeScoresSlot(db: AppDb, slot: Slot, scores: Scores | null): void {
   metaSet(db, slot, 'has.scores', scores === null ? 'null' : '1');
-  if (scores) {
-    db.insert(scoresTable)
-      .values({
-        slot,
-        size: scores.size,
-        pitch: scores.pitch,
-        melody: scores.melody,
-        artic: scores.artic,
-        comfort: scores.comfort,
-        pitchMeasured: scores.pitchMeasured,
-        f0: scores.f0,
-      })
-      .run();
-  }
+  if (!scores) return;
+  db.insert(scoresTable)
+    .values({
+      slot,
+      size: scores.size,
+      pitch: scores.pitch,
+      melody: scores.melody,
+      artic: scores.artic,
+      comfort: scores.comfort,
+      pitchMeasured: scores.pitchMeasured,
+      f0: scores.f0,
+    })
+    .run();
+}
+
+/** 把一个 VTState 按表写进指定槽位（调用方负责事务与先清旧行） */
+function writeSlot(db: AppDb, slot: Slot, state: VTState): void {
+  metaSet(db, slot, 'v', String(state.v));
+  metaSet(db, slot, 'createdAt', String(state.createdAt));
+
+  writeProfileSlot(db, slot, state.profile);
+
+  metaSet(db, slot, 'plan', state.plan === null ? 'null' : '1');
+  if (state.plan) writePlanSlot(db, slot, state.plan);
+
+  writeCheckinsSlot(db, slot, state.checkins);
+  writeAssessmentsSlot(db, slot, state.assessments);
+  writeScoresSlot(db, slot, state.scores);
 }
 
 function scoreFromRow(row: Record<string, number | null>): Scores {
@@ -490,11 +514,15 @@ function readSlot(db: AppDb, slot: Slot): VTState | null {
   };
 }
 
-export async function readState(): Promise<string | null> {
-  const p = paths();
-  if (!existsSync(p.dbFile)) return null;
-  const state = readSlot(getDb(p.dbFile), 'current');
-  return state === null ? null : JSON.stringify(state);
+export function readState(): Promise<string | null> {
+  try {
+    const p = paths();
+    if (!existsSync(p.dbFile)) return Promise.resolve(null);
+    const state = readSlot(getDb(p.dbFile), 'current');
+    return Promise.resolve(state === null ? null : JSON.stringify(state));
+  } catch (err) {
+    return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+  }
 }
 
 let saveQueue: Promise<unknown> = Promise.resolve();

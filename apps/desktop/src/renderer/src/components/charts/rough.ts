@@ -75,6 +75,50 @@ interface ChartDocument {
 
 const AXIS_PART = /(^|\s)(grid-line|axis-line|axis-tick-item)(\s|$)/;
 
+function collectStyleNodes(root: StyleNode): {
+  nodes: StyleNode[];
+  classes: Set<Set<string>>;
+} {
+  const nodes: StyleNode[] = [];
+  const classes = new Set<Set<string>>();
+  const visit = (node: StyleNode): void => {
+    nodes.push(node);
+    const list = node.constructor?.PARSED_STYLE_LIST;
+    if (list) classes.add(list);
+    node.children?.forEach(visit);
+  };
+  visit(root);
+  return { nodes, classes };
+}
+
+function registerRoughStyleKeys(classes: Set<Set<string>>): void {
+  for (const list of classes) {
+    for (const key of ROUGH_STYLE_KEYS) list.add(key);
+  }
+}
+
+function applyAxisRoughDefaults(node: StyleNode): void {
+  if (!AXIS_PART.test(node.className ?? '')) return;
+  for (const [key, value] of Object.entries(ROUGH_AXIS_STYLE)) {
+    if (node.attributes?.[key] === undefined) {
+      node.setAttribute(key, value, true);
+    }
+  }
+}
+
+function reparseRoughAttributes(node: StyleNode): void {
+  const attributes = node.attributes;
+  if (!attributes) return;
+  for (const key of ROUGH_STYLE_KEYS) {
+    if (
+      attributes[key] !== undefined &&
+      node.parsedStyle?.[key] === undefined
+    ) {
+      node.setAttribute(key, attributes[key], true);
+    }
+  }
+}
+
 /**
  * g-lite 的 PARSED_STYLE_LIST 没有收录 rough.js 的选项，默认只会把它们存进 attributes，
  * 插件在 parsedStyle 里读不到 roughness / fillStyle / hachureGap… 就退回默认笔触。
@@ -87,35 +131,10 @@ export function enableRoughStyles(chart: Chart): void {
     { document?: ChartDocument } | undefined;
   const root = canvas?.document?.documentElement;
   if (!root) return;
-  const nodes: StyleNode[] = [];
-  const classes = new Set<Set<string>>();
-  const visit = (node: StyleNode): void => {
-    nodes.push(node);
-    const list = node.constructor?.PARSED_STYLE_LIST;
-    if (list) classes.add(list);
-    node.children?.forEach(visit);
-  };
-  visit(root);
-  for (const list of classes) {
-    for (const key of ROUGH_STYLE_KEYS) list.add(key);
-  }
+  const { nodes, classes } = collectStyleNodes(root);
+  registerRoughStyleKeys(classes);
   for (const node of nodes) {
-    if (AXIS_PART.test(node.className ?? '')) {
-      for (const [key, value] of Object.entries(ROUGH_AXIS_STYLE)) {
-        if (node.attributes?.[key] === undefined) {
-          node.setAttribute(key, value, true);
-        }
-      }
-    }
-    const attributes = node.attributes;
-    if (!attributes) continue;
-    for (const key of ROUGH_STYLE_KEYS) {
-      if (
-        attributes[key] !== undefined &&
-        node.parsedStyle?.[key] === undefined
-      ) {
-        node.setAttribute(key, attributes[key], true);
-      }
-    }
+    applyAxisRoughDefaults(node);
+    reparseRoughAttributes(node);
   }
 }

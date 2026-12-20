@@ -106,7 +106,7 @@ export function AssessRecorder({
   const onStart = useMemoizedFn(async (): Promise<void> => {
     if (take && player.state.playing) player.toggle(relId);
     // 未保存的片段不算录音库资产，开始新录音前直接丢弃
-    if (take && take.rel === null) {
+    if (take?.rel === null) {
       discardSource();
       setTake(null);
     }
@@ -138,7 +138,7 @@ export function AssessRecorder({
   });
 
   const doSave = useMemoizedFn(async (): Promise<void> => {
-    if (!take || take.rel !== null || savingRef.current) return;
+    if (take?.rel !== null || savingRef.current) return;
     savingRef.current = true;
     try {
       const data = new Uint8Array(await take.blob.arrayBuffer());
@@ -164,7 +164,7 @@ export function AssessRecorder({
   });
 
   const onSave = useMemoizedFn((): void => {
-    if (!take || take.rel !== null) return;
+    if (take?.rel !== null) return;
     confirmDialog({
       title: '保存到录音库',
       description: '将本次录音保存到录音库 recordings/ 目录？',

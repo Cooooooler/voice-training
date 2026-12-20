@@ -64,8 +64,10 @@ export function recordingProgressStyle(
 }
 
 function errorMessage(err: unknown): string {
+  if (typeof err === 'string') return err;
+  if (err instanceof Error) return err.message;
   const message = (err as { message?: unknown } | null)?.message;
-  return message === undefined ? String(err) : String(message);
+  return typeof message === 'string' ? message : '未知错误';
 }
 
 export function useRecordingPlayer(
@@ -148,7 +150,7 @@ export function useRecordingPlayer(
       Number.isFinite(audio.duration) && audio.duration > 0
         ? audio.duration
         : stateRef.current.duration;
-    if (!(duration > 0)) return;
+    if (Number.isNaN(duration) || duration <= 0) return;
     const r = Math.min(1, Math.max(0, ratio));
     const t = r * duration;
     audio.currentTime = t;
