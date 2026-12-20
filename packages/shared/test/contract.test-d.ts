@@ -1,16 +1,20 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type {
   Assessment,
+  BaselineAssessment,
+  CatKey,
   Checkin,
   DayItem,
   Done,
   Fail,
+  Phase,
   Plan,
   PlanDay,
   PlanWeek,
   Profile,
   RecordingItem,
   Res,
+  ReviewAssessment,
   ScoreKey,
   Scores,
   VTApi,
@@ -87,6 +91,7 @@ describe('VTApi IPC 方法签名', () => {
     >();
 
     expectTypeOf(api.rec.save).parameter(0).toEqualTypeOf<{
+      round: string;
       week: string;
       name: string;
       data: Uint8Array;
@@ -97,6 +102,15 @@ describe('VTApi IPC 方法签名', () => {
 
     expectTypeOf(api.rec.remove).parameter(0).toEqualTypeOf<string>();
     expectTypeOf(api.rec.remove).returns.toEqualTypeOf<Promise<Res>>();
+
+    expectTypeOf(api.rec.commit).parameter(0).toEqualTypeOf<string>();
+    expectTypeOf(api.rec.commit).returns.toEqualTypeOf<Promise<Res>>();
+    expectTypeOf(api.rec.discard).parameter(0).toEqualTypeOf<string>();
+    expectTypeOf(api.rec.discard).returns.toEqualTypeOf<Promise<Res>>();
+    expectTypeOf(api.rec.sweep).parameter(0).toEqualTypeOf<string[]>();
+    expectTypeOf(api.rec.sweep).returns.toEqualTypeOf<
+      Promise<Res<{ removed: number; committed: number }>>
+    >();
   });
 
   it('rec.read / rec.openFolder', () => {
@@ -151,6 +165,8 @@ describe('VTState 与核心数据模型', () => {
     expectTypeOf<VTState>().toHaveProperty('createdAt').toEqualTypeOf<number>();
     expectTypeOf<VTState>().toHaveProperty('profile').toEqualTypeOf<Profile>();
     expectTypeOf<VTState>().toHaveProperty('plan').toEqualTypeOf<Plan | null>();
+    expectTypeOf<VTState>().toHaveProperty('history').toEqualTypeOf<Plan[]>();
+    expectTypeOf<VTState>().toHaveProperty('round').toEqualTypeOf<number>();
     expectTypeOf<VTState>()
       .toHaveProperty('checkins')
       .toEqualTypeOf<Record<string, Checkin>>();
@@ -162,8 +178,10 @@ describe('VTState 与核心数据模型', () => {
       .toEqualTypeOf<Scores | null>();
   });
 
-  it('VTState 不持久化录音索引', () => {
+  it('VTState 不持久化录音索引；轮→周→天挂在 Plan.weeks 上', () => {
     expectTypeOf<VTState>().not.toHaveProperty('recordings');
+    expectTypeOf<VTState>().not.toHaveProperty('weeks');
+    expectTypeOf<Plan>().toHaveProperty('weeks').toEqualTypeOf<PlanWeek[]>();
   });
 
   it('ScoreKey 与 Scores', () => {
@@ -184,55 +202,149 @@ describe('VTState 与核心数据模型', () => {
     expectTypeOf<Scores['f0']>().toEqualTypeOf<number | undefined>();
   });
 
-  it('Plan / PlanWeek / PlanDay', () => {
+  it('Profile 带 restDays 与待生效设置，不再有 trainingDays', () => {
+    expectTypeOf<Profile>().toEqualTypeOf<{
+      startDate: string;
+      restDays: number;
+      pendingRestDays?: number;
+      pendingMinutes?: number;
+      pendingFrom?: string;
+      minutes: number;
+      goals: string[];
+    }>();
+    expectTypeOf<Profile>().not.toHaveProperty('trainingDays');
+    expectTypeOf<Profile['restDays']>().toEqualTypeOf<number>();
+    expectTypeOf<Profile['pendingRestDays']>().toEqualTypeOf<
+      number | undefined
+    >();
+    expectTypeOf<Profile['pendingMinutes']>().toEqualTypeOf<
+      number | undefined
+    >();
+    expectTypeOf<Profile['pendingFrom']>().toEqualTypeOf<string | undefined>();
+  });
+
+  it('Plan 为轮→周→天三层：weeks: PlanWeek[]，不再有扁平 days/trainingDays', () => {
     expectTypeOf<Plan>().toEqualTypeOf<{
+      round: number;
       generatedAt: number;
       minutes: number;
-      trainingDays: number[];
+      restDays: number;
       startDate: string;
       scores: Scores;
       weeks: PlanWeek[];
+      missed: string[];
+      practiced: string[];
+      pendingRecordings?: string[];
+      finishedAt?: number;
       replannedAt?: number;
     }>();
-    expectTypeOf<PlanWeek>().toEqualTypeOf<{
-      index: number;
-      phase: string;
-      goal: string;
-      why: string;
-      days: PlanDay[];
-    }>();
-    expectTypeOf<PlanDay>().toEqualTypeOf<{
-      date: string;
-      weekIndex: number;
-      items: DayItem[];
-      done?: boolean;
-      replanned?: boolean;
-      replannedFromDone?: boolean;
-    }>();
+    expectTypeOf<Plan['pendingRecordings']>().toEqualTypeOf<
+      string[] | undefined
+    >();
+    expectTypeOf<Plan['weeks']>().toEqualTypeOf<PlanWeek[]>();
+    expectTypeOf<Plan['missed']>().toEqualTypeOf<string[]>();
+    expectTypeOf<Plan['practiced']>().toEqualTypeOf<string[]>();
+    expectTypeOf<Plan['restDays']>().toEqualTypeOf<number>();
+    expectTypeOf<Plan>().not.toHaveProperty('days');
+    expectTypeOf<Plan>().not.toHaveProperty('trainingDays');
+    expectTypeOf<Plan['finishedAt']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<Plan['replannedAt']>().toEqualTypeOf<number | undefined>();
   });
 
-  it('Assessment 结构', () => {
-    expectTypeOf<Assessment>().toEqualTypeOf<{
+  it('PlanWeek 是轮内的一周：week + days: PlanDay[]', () => {
+    expectTypeOf<PlanWeek>().toEqualTypeOf<{
+      week: number;
+      days: PlanDay[];
+    }>();
+    expectTypeOf<PlanWeek['week']>().toEqualTypeOf<number>();
+    expectTypeOf<PlanWeek['days']>().toEqualTypeOf<PlanDay[]>();
+  });
+
+  it('PlanDay 带 date/dayIndex/items/locked，不再带 week', () => {
+    expectTypeOf<PlanDay>().toEqualTypeOf<{
+      date: string;
+      dayIndex: number;
+      items: DayItem[];
+      locked?: boolean;
+    }>();
+    expectTypeOf<PlanDay['locked']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<PlanDay>().not.toHaveProperty('week');
+    expectTypeOf<PlanDay>().not.toHaveProperty('weekIndex');
+    expectTypeOf<PlanDay>().not.toHaveProperty('done');
+    expectTypeOf<PlanDay>().not.toHaveProperty('replanned');
+    expectTypeOf<PlanDay>().not.toHaveProperty('replannedFromDone');
+  });
+
+  it('Checkin 带可选轮次归属', () => {
+    expectTypeOf<Checkin>().toEqualTypeOf<{
+      done: string[];
+      note: string;
+      at?: number;
+      round?: number;
+    }>();
+    expectTypeOf<Checkin['round']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<Checkin>().not.toHaveProperty('week');
+  });
+
+  it('Assessment 用 kind 区分基线/复评：基线没有 dayIndex，复评带 dayIndex', () => {
+    expectTypeOf<Assessment>().toEqualTypeOf<
+      BaselineAssessment | ReviewAssessment
+    >();
+    expectTypeOf<BaselineAssessment>().toEqualTypeOf<{
       at: number;
       date: string;
-      weekIndex: number;
+      round: number;
+      week: number;
       self: Scores;
       f0: number | null;
       goals: string[];
       note: string;
       recording: string;
+      kind: 'baseline';
     }>();
+    expectTypeOf<ReviewAssessment>().toEqualTypeOf<{
+      at: number;
+      date: string;
+      round: number;
+      week: number;
+      self: Scores;
+      f0: number | null;
+      goals: string[];
+      note: string;
+      recording: string;
+      kind: 'review';
+      dayIndex: number;
+    }>();
+    expectTypeOf<Assessment['kind']>().toEqualTypeOf<'baseline' | 'review'>();
+    expectTypeOf<BaselineAssessment>().not.toHaveProperty('dayIndex');
+    expectTypeOf<ReviewAssessment['dayIndex']>().toEqualTypeOf<number>();
+    expectTypeOf<Assessment['round']>().toEqualTypeOf<number>();
+    expectTypeOf<Assessment['week']>().toEqualTypeOf<number>();
+    expectTypeOf<Assessment>().not.toHaveProperty('weekIndex');
     expectTypeOf<Assessment['f0']>().toEqualTypeOf<number | null>();
     expectTypeOf<Assessment['recording']>().toEqualTypeOf<string>();
+  });
+
+  it('Phase 覆盖的训练日改为闭区间 days', () => {
+    expectTypeOf<Phase>().toEqualTypeOf<{
+      name: string;
+      goal: string;
+      weights: Partial<Record<CatKey, number>>;
+      days: number[];
+    }>();
+    expectTypeOf<Phase>().not.toHaveProperty('weeks');
   });
 
   it('RecordingItem 结构', () => {
     expectTypeOf<RecordingItem>().toEqualTypeOf<{
       rel: string;
+      round: string;
       week: string;
       size: number;
       mtime: number;
     }>();
+    expectTypeOf<RecordingItem['round']>().toEqualTypeOf<string>();
+    expectTypeOf<RecordingItem['week']>().toEqualTypeOf<string>();
     expectTypeOf<RecordingItem>().not.toHaveProperty('data');
   });
 });

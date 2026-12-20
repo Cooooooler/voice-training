@@ -11,6 +11,7 @@ import {
   type G2Palette,
 } from '@/theme';
 import type { G2Spec } from '@antv/g2';
+import type { HeatKind } from '@vt/core';
 import { useMemo, type ReactNode } from 'react';
 
 /** 一格：date 为 null 表示非训练日（缺格） */
@@ -22,15 +23,25 @@ export interface HeatCell {
   total: number;
   ratio: number;
   today: boolean;
+  /** 日历格语义；缺省时按 ratio 兼容旧映射 */
+  kind?: HeatKind;
 }
 
 export interface HeatColumn {
+  /** 列的唯一稳定身份（该列周一的 ISO 日期） */
+  key: string;
+  /** 相对本轮基线周的周号；本轮开始前为 0 或负数 */
   week: number;
+  /** 轴上的周标签（W1、W2…）；本轮开始前为空串 */
+  label: string;
   cells: HeatCell[];
 }
 
 /** G2 数据行：颜色与描边在构建 spec 时算好，style 回调只取字段 */
 export interface HeatmapDatum {
+  /** 列键（x 轴 domain），同一列的格子相同 */
+  weekKey: string;
+  /** 轴上的周标签（可能为空串） */
   weekLabel: string;
   row: number;
   date: string | null;
@@ -42,11 +53,48 @@ export interface HeatmapDatum {
 }
 
 const R = 5;
+const TOP_LABEL_BAND = 24;
+/** 首尾周标签以列中心对齐，左右各留出半个标签宽度，窄卡片下文字也不溢出图框 */
+const SIDE_LABEL_GUTTER = 12;
 
-function fillOf(heat: (typeof HEAT)[ColorMode], ratio: number): string {
-  if (ratio >= 1) return heat.full;
-  if (ratio > 0) return heat.partial;
-  return heat.empty;
+type HeatTokens = (typeof HEAT)[ColorMode];
+
+function fillOf(heat: HeatTokens, cell: HeatCell): string {
+  // 无日期的占位格位于本周末尾，属于未来，按 idle 呈现
+  if (!cell.date) return heat.idle;
+  if (!cell.kind) {
+    if (cell.ratio >= 1) return heat.full;
+    if (cell.ratio > 0) return heat.partial;
+    return heat.empty;
+  }
+  switch (cell.kind) {
+    case 'done':
+      return heat.full;
+    case 'partial':
+      return heat.partial;
+    case 'missed':
+      return heat.missed;
+    case 'empty':
+      return heat.empty;
+    case 'rest':
+      return heat.off;
+    case 'idle':
+      return heat.idle;
+  }
+}
+
+function isDashed(cell: HeatCell): boolean {
+  return !cell.date || cell.kind === 'rest';
+}
+
+function isSolidFill(cell: HeatCell): boolean {
+  if (!cell.date) return false;
+  if (cell.kind) {
+    return (
+      cell.kind === 'done' || cell.kind === 'partial' || cell.kind === 'missed'
+    );
+  }
+  return cell.ratio > 0;
 }
 
 export function buildHeatmapSpec(
@@ -61,38 +109,46 @@ export function buildHeatmapSpec(
   );
   const data: HeatmapDatum[] = columns.flatMap((col) =>
     col.cells.map((cell, row) => {
-      const fill = cell.date ? fillOf(heat, cell.ratio) : heat.off;
+      const fill = fillOf(heat, cell);
       let stroke = palette.colorBorderSecondary;
       if (cell.date && cell.today) {
         stroke = heat.today;
-      } else if (cell.date && cell.ratio > 0) {
+      } else if (isSolidFill(cell)) {
         stroke = fill;
       }
       return {
-        weekLabel: 'W' + col.week,
+        weekKey: col.key,
+        weekLabel: col.label,
         row,
         date: cell.date,
         label: cellLabel(cell),
         fill,
         stroke,
         lineWidth: cell.date && cell.today ? 2 : 1,
-        lineDash: cell.date ? [] : [4, 4],
+        lineDash: isDashed(cell) ? [4, 4] : [],
       };
     }),
   );
   return {
     type: 'view',
     theme: buildG2Theme(mode, palette),
+    // G2 默认 margin 16 + 顶部轴标签的 auto padding 会吃掉高度，两侧 auto padding 也无谓留白；
+    // 固定顶部标签带并只留首尾标签的半宽，格子矩阵才能铺满卡片宽度且文字不越界。
+    margin: 0,
+    paddingTop: TOP_LABEL_BAND,
+    paddingRight: SIDE_LABEL_GUTTER,
+    paddingBottom: 0,
+    paddingLeft: SIDE_LABEL_GUTTER,
     data,
     children: [
       {
         type: 'cell',
         animate: false,
-        encode: { x: 'weekLabel', y: 'row' },
+        encode: { x: 'weekKey', y: 'row' },
         scale: {
           x: {
             type: 'band',
-            domain: columns.map((col) => 'W' + col.week),
+            domain: columns.map((col) => col.key),
             padding: 0,
           },
           y: {
@@ -117,6 +173,9 @@ export function buildHeatmapSpec(
             line: false,
             tick: false,
             grid: false,
+            // 本轮开始前（label 为空）的列不显示周标签
+            labelFormatter: (key: string) =>
+              columns.find((col) => col.key === key)?.label ?? '',
           },
           y: false,
         },
@@ -150,14 +209,15 @@ export default function Heatmap({
     1,
     columns.reduce((max, col) => Math.max(max, col.cells.length), 0),
   );
-  // 顶部周标签与底部留白占高度，多留半行让 12×7 的格子仍接近方形
-  const aspectRatio = cols + ' / ' + (rows + 0.55);
+  // G2 的 margin/padding 已改为 0 与固定 TOP_LABEL_BAND：预留 1.5 行高度吸收标签带，
+  // 其余高度按行数等比分配，53×7 的格子在不同卡片宽度下都接近方形
+  const aspectRatio = cols + ' / ' + (rows + 1.5);
 
   return (
     <div>
       <G2Chart
         spec={spec}
-        ariaLabel="12 周打卡热力图"
+        ariaLabel="最近一年打卡热力图"
         style={{ aspectRatio }}
       />
       <HeatmapScreenReader columns={columns} />

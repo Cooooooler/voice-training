@@ -27,7 +27,7 @@ function Slider({
       min={min}
       max={max}
       className={cn(
-        'relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col',
+        'relative flex w-full touch-none items-center select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col',
         className,
       )}
       {...props}
@@ -59,7 +59,7 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
-          className="vt-sketch-host vt-sketch-paper block size-4 shrink-0 cursor-pointer ring-ring/50 transition-[color,box-shadow,scale] duration-(--vt-dur-press) ease-out hover:scale-110 hover:ring-4 focus-visible:scale-110 focus-visible:ring-4 focus-visible:outline-hidden active:scale-125 disabled:cursor-not-allowed disabled:opacity-50"
+          className="vt-sketch-host vt-sketch-paper block size-4 shrink-0 cursor-pointer ring-ring/50 transition-[color,box-shadow,scale] duration-(--vt-dur-press) ease-out hover:scale-110 hover:ring-4 focus-visible:scale-110 focus-visible:ring-4 focus-visible:outline-hidden active:scale-125 disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:cursor-not-allowed data-[disabled]:hover:scale-100 data-[disabled]:hover:ring-0 data-[disabled]:active:scale-100"
         >
           <SketchLayer
             shape="ellipse"

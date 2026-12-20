@@ -33,17 +33,20 @@ const state: VTState = {
   createdAt: 1,
   profile: {
     startDate: '2026-01-01',
-    trainingDays: [1, 3, 5],
+    restDays: 2,
     minutes: 20,
     goals: [],
   },
   plan: null,
+  history: [],
+  round: 1,
   checkins: {},
   assessments: [],
   scores: null,
 };
 
 const recInput: Parameters<VTApi['rec']['save']>[0] = {
+  round: 'R01',
   week: 'W01',
   name: 'take.webm',
   data: new Uint8Array([1, 2, 3]),
@@ -89,15 +92,33 @@ const invocations: Invocation[] = [
   },
   {
     name: 'rec.remove',
-    run: () => api.rec.remove('W01/a.webm'),
+    run: () => api.rec.remove('R01/W01/a.webm'),
     channel: 'rec:remove',
-    args: ['W01/a.webm'],
+    args: ['R01/W01/a.webm'],
+  },
+  {
+    name: 'rec.commit',
+    run: () => api.rec.commit('R01/W01/a.webm'),
+    channel: 'rec:commit',
+    args: ['R01/W01/a.webm'],
+  },
+  {
+    name: 'rec.discard',
+    run: () => api.rec.discard('R01/W01/a.webm'),
+    channel: 'rec:discard',
+    args: ['R01/W01/a.webm'],
+  },
+  {
+    name: 'rec.sweep',
+    run: () => api.rec.sweep(['R01/W01/a.webm']),
+    channel: 'rec:sweep',
+    args: [['R01/W01/a.webm']],
   },
   {
     name: 'rec.read',
-    run: () => api.rec.read('W01/a.webm'),
+    run: () => api.rec.read('R01/W01/a.webm'),
     channel: 'rec:read',
-    args: ['W01/a.webm'],
+    args: ['R01/W01/a.webm'],
   },
   {
     name: 'rec.openFolder',

@@ -3,6 +3,7 @@ import { existsSync, promises as fsp } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { afterEach, describe, expect, vi } from 'vitest';
 import { test as it } from './main-fixture';
+import { fullState } from './state-fixtures';
 
 import {
   closeDb,
@@ -48,8 +49,10 @@ function filled(partial: Record<string, unknown>) {
   return {
     v: 1,
     createdAt: 0,
-    profile: { startDate: '', trainingDays: [], minutes: 20, goals: [] },
+    profile: { startDate: '', restDays: 2, minutes: 20, goals: [] },
     plan: null,
+    history: [],
+    round: 1,
     checkins: {},
     assessments: [],
     scores: null,
@@ -178,80 +181,7 @@ describe('readState', () => {
   });
 
   it('往返完整 VTState：计划/打卡/评估/分数逐表落盘并可完整读回', async () => {
-    const full = {
-      v: 1,
-      createdAt: 123,
-      profile: {
-        startDate: '2026-01-05',
-        trainingDays: [1, 3, 5],
-        minutes: 25,
-        goals: [],
-      },
-      plan: {
-        generatedAt: 11,
-        minutes: 25,
-        startDate: '2026-01-05',
-        trainingDays: [1, 3, 5],
-        scores: { size: 50, pitch: 60, melody: 50, artic: 50, comfort: 60 },
-        replannedAt: 22,
-        weeks: [
-          {
-            index: 1,
-            phase: 'P1',
-            goal: 'g1',
-            why: 'w1',
-            days: [
-              {
-                date: '2026-01-05',
-                weekIndex: 1,
-                items: [
-                  { id: 'a', min: 5 },
-                  { id: 'b', min: 10 },
-                ],
-                done: true,
-                replanned: false,
-              },
-              { date: '2026-01-07', weekIndex: 1, items: [] },
-            ],
-          },
-        ],
-      },
-      checkins: {
-        '2026-01-05': { done: ['a', 'b'], note: '好', at: 99 },
-        '2026-01-07': { done: [], note: '' },
-      },
-      assessments: [
-        {
-          at: 1000,
-          date: '2026-01-05',
-          weekIndex: 1,
-          self: { size: 50, pitch: 60, melody: 50, artic: 50, comfort: 60 },
-          f0: 180,
-          goals: ['日常对话', '工作/会议'],
-          note: 'n1',
-          recording: 'W01/n1.webm',
-        },
-        {
-          at: 2000,
-          date: '2026-01-12',
-          weekIndex: 2,
-          self: { size: 55, pitch: 65, melody: 55, artic: 55, comfort: 65 },
-          f0: null,
-          goals: [],
-          note: '',
-          recording: 'W02/n2.webm',
-        },
-      ],
-      scores: {
-        size: 55,
-        pitch: 65,
-        melody: 55,
-        artic: 55,
-        comfort: 65,
-        pitchMeasured: 42,
-        f0: 185,
-      },
-    };
+    const full = fullState();
     await writeState(JSON.stringify(full));
     expect(await readJson()).toEqual(full);
     // 拆表落地：行数能与原数组长度对上
@@ -260,17 +190,23 @@ describe('readState', () => {
     expect(profileOf('current')).toEqual({
       slot: 'current',
       startDate: '2026-01-05',
+      restDays: 2,
+      pendingRestDays: 3,
+      pendingMinutes: 30,
+      pendingFrom: '2026-01-12',
       minutes: 25,
     });
   });
 
-  it('部分对象写入后补齐默认值（未提供的段给空值）', async () => {
+  it('部分对象写入后补齐默认值（未提供的段给空值，history: []、round: 1）', async () => {
     await writeState(JSON.stringify({ profile: { minutes: 20 } }));
     expect(await readJson()).toStrictEqual({
       v: 1,
       createdAt: 0,
-      profile: { startDate: '', trainingDays: [], minutes: 20, goals: [] },
+      profile: { startDate: '', restDays: 2, minutes: 20, goals: [] },
       plan: null,
+      history: [],
+      round: 1,
       checkins: {},
       assessments: [],
       scores: null,
@@ -341,7 +277,7 @@ describe('writeState', () => {
     expect(profileOf('current')?.minutes).toBe(23);
     expect((await readJson())?.profile).toEqual({
       startDate: '',
-      trainingDays: [],
+      restDays: 2,
       minutes: 23,
       goals: [],
     });
@@ -364,7 +300,7 @@ describe('writeState', () => {
     );
     expect((await readJson())?.profile).toEqual({
       startDate: '',
-      trainingDays: [],
+      restDays: 2,
       minutes: 20,
       goals: [],
     });

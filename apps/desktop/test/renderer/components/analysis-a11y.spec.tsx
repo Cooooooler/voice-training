@@ -64,7 +64,9 @@ function makeResult(
 
 async function openDrawer(result = makeResult()): Promise<void> {
   analysis.analyzeRecording.mockResolvedValueOnce(result);
-  renderPage(<AudioAnalysisDrawer open rel="W01/a.webm" onClose={vi.fn()} />);
+  renderPage(
+    <AudioAnalysisDrawer open rel="R01/W01/a.webm" onClose={vi.fn()} />,
+  );
   expect(await screen.findByText('音高中位数')).toBeInTheDocument();
 }
 
@@ -78,11 +80,11 @@ describe('分析抽屉无障碍语义', () => {
   it('抽屉以 dialog 呈现，标题是可访问名称的来源', async () => {
     await openDrawer();
     const dialog = screen.getByRole('dialog', {
-      name: '声音分析 · W01/a.webm',
+      name: '声音分析 · R01/W01/a.webm',
     });
     expect(dialog).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: '声音分析 · W01/a.webm' }),
+      screen.getByRole('heading', { name: '声音分析 · R01/W01/a.webm' }),
     ).toBeInTheDocument();
     expect(dialog).toHaveAttribute('aria-labelledby');
   });

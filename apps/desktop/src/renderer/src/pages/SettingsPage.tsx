@@ -1,15 +1,10 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { confirmDialog } from '@/components/ui/confirm';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/PageHeader';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import {
   Select,
   SelectContent,
@@ -46,14 +41,13 @@ import {
   type ThemeMode,
 } from '@/theme';
 import { useSelector } from '@tanstack/react-store';
-import { DOW, parseISO, toISO, todayISO } from '@vt/core';
+import { DOW, nextMonday, parseISO, todayISO } from '@vt/core';
 import { useMemoizedFn } from 'ahooks';
-import { format } from 'date-fns';
-import { zhCN } from 'date-fns/locale';
-import { CalendarIcon, Download, FolderOpen, RotateCcw } from 'lucide-react';
+import { Download, FolderOpen, RotateCcw } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
-const FALLBACK_DAYS = [1, 2, 3, 4, 5];
+const REST_DAY_OPTIONS = [1, 2, 3, 4, 5, 6];
+const DEFAULT_REST_DAYS = 2;
 
 const THEME_OPTIONS: { label: string; value: ThemeMode }[] = [
   { label: '浅色', value: 'light' },
@@ -84,6 +78,28 @@ function clampMinutes(value: number): number {
   return Math.max(10, Math.min(40, Number(value) || 20));
 }
 
+/** 展示用日期：YYYY年M月D日 周X */
+function formatDay(iso: string): string {
+  const d = parseISO(iso);
+  return (
+    d.getFullYear() +
+    '年' +
+    (d.getMonth() + 1) +
+    '月' +
+    d.getDate() +
+    '日 ' +
+    DOW[d.getDay()]
+  );
+}
+
+function pickRestDays(profile: {
+  restDays?: number;
+  pendingRestDays?: number;
+}): number {
+  const v = profile.pendingRestDays ?? profile.restDays ?? DEFAULT_REST_DAYS;
+  return Math.max(1, Math.min(6, Math.round(v) || DEFAULT_REST_DAYS));
+}
+
 export default function SettingsPage(): ReactNode {
   // 导出功能要把整份 state 序列化，加上 profile/plan 两片，逐片拼装不如整体订阅，也顺带保证导出快照一致
   const state = useSelector(vtStore);
@@ -102,7 +118,7 @@ export default function SettingsPage(): ReactNode {
     systemFontsError,
     refreshSystemFonts,
   } = useTheme();
-  const startId = useId();
+  const themeLabelId = useId();
   const minutesId = useId();
   const bodyFontLabelId = useId();
   const titleFontLabelId = useId();
@@ -110,64 +126,48 @@ export default function SettingsPage(): ReactNode {
 
   const profile = state.profile;
   const profileKey =
-    (profile.startDate || '') +
+    String(profile.restDays ?? '') +
     '|' +
-    String(profile.minutes || 20) +
+    String(profile.pendingRestDays ?? '') +
     '|' +
-    (profile.trainingDays ?? []).join(',');
+    String(profile.pendingMinutes ?? '') +
+    '|' +
+    String(profile.minutes ?? '');
 
-  const [start, setStart] = useState<string>(
-    () => profile.startDate || todayISO(),
+  const [restDays, setRestDays] = useState<number>(() => pickRestDays(profile));
+  const [minutes, setMinutes] = useState<number>(
+    () => profile.pendingMinutes ?? profile.minutes ?? 20,
   );
-  const [startOpen, setStartOpen] = useState(false);
-  const [days, setDays] = useState<number[]>(
-    profile.trainingDays?.length ? profile.trainingDays.slice() : FALLBACK_DAYS,
-  );
-  const [minutes, setMinutes] = useState<number>(profile.minutes || 20);
   /** 已经同步进表单的 profile 快照；外部改了 profile 才重置表单 */
   const [appliedKey, setAppliedKey] = useState(profileKey);
 
   if (appliedKey !== profileKey) {
     setAppliedKey(profileKey);
-    setStart(profile.startDate || todayISO());
-    setDays(
-      profile.trainingDays?.length
-        ? profile.trainingDays.slice()
-        : FALLBACK_DAYS,
-    );
-    setMinutes(profile.minutes || 20);
+    setRestDays(pickRestDays(profile));
+    setMinutes(profile.pendingMinutes ?? profile.minutes ?? 20);
   }
 
-  const save = useMemoizedFn((rebuildAll: boolean): void => {
-    const min = clampMinutes(minutes);
-    const patch = {
-      startDate: start || todayISO(),
-      trainingDays: days.slice(),
-      minutes: min,
-    };
+  // 表单当前值 vs 已存的生效/待生效值：完全一致就没有可保存的改动
+  const savedRest = pickRestDays(profile);
+  const savedMinutes = profile.pendingMinutes ?? profile.minutes ?? 20;
+  const formRest = Math.max(1, Math.min(6, Math.round(restDays)));
+  const formMinutes = clampMinutes(minutes);
+  const dirty = formRest !== savedRest || formMinutes !== savedMinutes;
+
+  const save = useMemoizedFn((): void => {
+    if (!dirty) return;
+    const min = formMinutes;
+    const rest = formRest;
+    const patch = { restDays: rest, minutes: min };
     if (!state.plan) {
-      saveProfile(patch, 'keep');
-      toast.warning('还没有路线，先去「复评」做基线');
+      saveProfile(patch);
+      toast.success('已保存，做基线后生效');
       return;
     }
-    saveProfile(patch, rebuildAll ? 'rebuildAll' : 'rebuildUpcoming');
+    saveProfile(patch);
     toast.success(
-      rebuildAll
-        ? '已按当前分数重建全部日程（打卡记录保留）'
-        : '已保留历史，重排今天及以后的练习',
+      '已保存，将于 ' + formatDay(nextMonday(today)) + ' 生效（下周一开始）',
     );
-  });
-
-  const rebuildAll = useMemoizedFn((): void => {
-    confirmDialog({
-      title: '按当前分数重建全部日程',
-      description:
-        '按当前分数重建全部 12 周日程？已打卡记录会保留，但历史练习内容会变。',
-      confirmLabel: '重建',
-      cancelLabel: '取消',
-      destructive: true,
-      onConfirm: () => save(true),
-    });
   });
 
   const exportAll = useMemoizedFn(async (): Promise<void> => {
@@ -214,8 +214,15 @@ export default function SettingsPage(): ReactNode {
   });
 
   const palette = COLOR_CARD[mode];
-  const startDate = parseISO(start);
-  const startLabel = format(startDate, 'yyyy-MM-dd');
+  const effectiveFrom = nextMonday(today);
+  const pendingActive = Boolean(
+    profile.pendingFrom && today < profile.pendingFrom,
+  );
+  const pendingFrom = profile.pendingFrom ?? '';
+  const activeRest = profile.restDays ?? DEFAULT_REST_DAYS;
+  const activeMinutes = profile.minutes ?? 20;
+  const nextRest = profile.pendingRestDays ?? activeRest;
+  const nextMinutes = profile.pendingMinutes ?? activeMinutes;
 
   return (
     <>
@@ -243,127 +250,113 @@ export default function SettingsPage(): ReactNode {
           <CardContent>
             <div className="flex flex-col gap-[14px]">
               <div className="flex flex-col gap-[6px]">
-                <Label
-                  htmlFor={startId}
-                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
-                >
-                  开始日期
-                </Label>
-                <Popover open={startOpen} onOpenChange={setStartOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      id={startId}
-                      variant="outline"
-                      aria-label={'开始日期 ' + startLabel}
-                      className="vt-num w-[200px] justify-between font-normal"
-                    >
-                      {startLabel}
-                      <CalendarIcon
-                        data-icon="inline-end"
-                        aria-hidden="true"
-                        className="size-4 opacity-60"
-                      />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-0">
-                    <Calendar
-                      mode="single"
-                      selected={startDate}
-                      defaultMonth={startDate}
-                      locale={zhCN}
-                      weekStartsOn={1}
-                      captionLayout="dropdown"
-                      labels={{
-                        labelMonthDropdown: () => '选择月份',
-                        labelYearDropdown: () => '选择年份',
-                        labelPrevious: () => '上个月',
-                        labelNext: () => '下个月',
-                      }}
-                      onSelect={(day) => {
-                        if (!day) return;
-                        setStart(toISO(day));
-                        setStartOpen(false);
-                      }}
-                    />
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              <div className="flex flex-col gap-[6px]">
                 <Label className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground">
-                  训练日
+                  每周休息几天（1-6）
                 </Label>
-                <ToggleGroup
-                  type="multiple"
-                  spacing={1}
-                  aria-label="训练日"
-                  value={days.map(String)}
-                  onValueChange={(next) => {
-                    const nextDays = next.map(Number).sort((a, b) => a - b);
-                    if (nextDays.length === 0) return;
-                    setDays(nextDays);
-                  }}
-                  className="vt-sketch-host vt-sketch-ink-input relative grid w-full max-w-[420px] grid-cols-7 rounded-xl border-0 bg-muted/40 p-1"
-                >
-                  <SketchLayer
-                    shape="rect"
-                    radius={10}
-                    roughness={1}
-                    inset={1.25}
-                  />
-                  {DOW.map((name, d) => (
-                    <ToggleGroupItem
-                      key={name}
-                      value={String(d)}
-                      className="h-9 w-full rounded-lg px-0 font-normal text-muted-foreground transition-[color,background-color,box-shadow] duration-(--vt-dur-state) ease-out hover:bg-background hover:text-foreground data-[state=on]:bg-primary data-[state=on]:font-medium data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm data-[state=on]:hover:bg-primary"
-                    >
-                      {name}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <ToggleGroup
+                    type="single"
+                    spacing={0}
+                    variant="outline"
+                    aria-label="每周休息几天"
+                    value={String(restDays)}
+                    onValueChange={(next) => {
+                      if (!next) return;
+                      setRestDays(Number(next));
+                    }}
+                    className="w-full max-w-[300px]"
+                  >
+                    {REST_DAY_OPTIONS.map((n) => (
+                      <ToggleGroupItem
+                        key={n}
+                        value={String(n)}
+                        aria-label={n + ' 天'}
+                        className="vt-num h-9 flex-1 rounded-lg px-0 font-normal text-muted-foreground data-[state=on]:bg-primary data-[state=on]:font-medium data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+                      >
+                        {n}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  {restDays > 3 ? (
+                    <Alert variant="destructive" className="w-fit">
+                      <AlertDescription className="text-[calc(12px*var(--vt-font-scale,1))]">
+                        每周休息超过 3 天，训练间隔偏长，效果可能打折扣。
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
+                </div>
                 <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                  至少保留一天；日程会按训练日重排。
+                  每周至少休息 1 天。一周内没完成练习的天数超过这个数，本轮 100
+                  天计划就失败；休息日也可以继续练，练了照样计入 100 天。
+                </p>
+                <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                  连续练习满 6 天会强制休息一天。
                 </p>
               </div>
 
-              <div className="flex flex-col gap-[6px]">
-                <Label
-                  htmlFor={minutesId}
-                  className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
-                >
-                  每次时长（分钟，10-40）
-                </Label>
-                <Input
-                  id={minutesId}
-                  type="text"
-                  inputMode="decimal"
-                  role="spinbutton"
-                  aria-valuemin={10}
-                  aria-valuemax={40}
-                  aria-valuenow={minutes}
-                  value={minutes}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    const next = Number(raw);
-                    setMinutes(
-                      raw.trim() === '' || !Number.isFinite(next) ? 20 : next,
-                    );
-                  }}
-                  onBlur={() => setMinutes((prev) => clampMinutes(prev))}
-                  className="w-[120px]"
-                />
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-col gap-[6px]">
+                  <Label
+                    htmlFor={minutesId}
+                    className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
+                  >
+                    每次时长（分钟，10-40）
+                  </Label>
+                  <Input
+                    id={minutesId}
+                    type="text"
+                    inputMode="decimal"
+                    role="spinbutton"
+                    aria-valuemin={10}
+                    aria-valuemax={40}
+                    aria-valuenow={minutes}
+                    value={minutes}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const next = Number(raw);
+                      setMinutes(
+                        raw.trim() === '' || !Number.isFinite(next) ? 20 : next,
+                      );
+                    }}
+                    onBlur={() => setMinutes((prev) => clampMinutes(prev))}
+                    className="w-[120px]"
+                  />
+                </div>
+                <div className="flex items-center gap-3">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      {/* 禁用按钮不派发指针事件：用可聚焦的包裹层承载悬停/聚焦提示 */}
+                      <span
+                        className="inline-flex rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                        tabIndex={dirty ? -1 : 0}
+                      >
+                        <Button onClick={() => save()} disabled={!dirty}>
+                          保存训练设置
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    {dirty ? null : (
+                      <TooltipContent side="top">没有改动</TooltipContent>
+                    )}
+                  </Tooltip>
+                </div>
               </div>
 
-              <div className="flex flex-wrap gap-[10px]">
-                <Button onClick={() => save(false)}>
-                  保存并重建未完成的日程
-                </Button>
-                <Button variant="outline" onClick={rebuildAll}>
-                  按当前分数重建全部日程
-                </Button>
-              </div>
+              {pendingActive ? (
+                <div className="flex flex-col gap-[2px]">
+                  <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                    当前：每周休息 {activeRest} 天 · 每次 {activeMinutes} 分钟
+                  </p>
+                  <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
+                    将于 {formatDay(pendingFrom)} 起改为 休息 {nextRest} 天 ·{' '}
+                    {nextMinutes} 分钟
+                  </p>
+                </div>
+              ) : null}
+
               <p className="m-0 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-                「重建未完成」保留已打卡的历史，只重排今天及以后的练习。
+                设置保存后下周一（{formatDay(effectiveFrom)}
+                ）起生效；已生成/已完成的训练日与当周余量不变。
               </p>
             </div>
           </CardContent>
@@ -428,7 +421,7 @@ export default function SettingsPage(): ReactNode {
             <div className="flex flex-col gap-[10px]">
               <div className="flex flex-wrap items-center gap-3">
                 <Label
-                  id={startId + '-theme'}
+                  id={themeLabelId}
                   className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground"
                 >
                   主题偏好
@@ -437,7 +430,7 @@ export default function SettingsPage(): ReactNode {
                   type="single"
                   variant="outline"
                   size="sm"
-                  aria-labelledby={startId + '-theme'}
+                  aria-labelledby={themeLabelId}
                   value={themeMode}
                   onValueChange={(next) => {
                     if (next) setMode(next as ThemeMode);

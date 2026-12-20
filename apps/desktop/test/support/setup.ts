@@ -7,7 +7,7 @@ afterEach(() => {
   cleanup();
 });
 
-// renderer 页面以「今天」为基准生成 12 周计划与打卡视图。固定系统日期（只伪造 Date，
+// renderer 页面以「今天」为基准生成当前训练日与打卡视图。固定系统日期（只伪造 Date，
 // 不接管 setTimeout 等真实计时器，waitFor/user-event 不受影响），避免跨午夜或月末/年末
 // 运行测试时断言翻转。2026-01-05 是周一。
 beforeEach(() => {

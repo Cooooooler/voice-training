@@ -1,8 +1,15 @@
 import { defaultState, vtMeta, vtStore } from '@/lib/store';
 import { ThemeProvider } from '@/theme';
 import { render, type RenderResult } from '@testing-library/react';
-import { buildPlan } from '@vt/core';
-import type { VTApi, VTState } from '@vt/shared';
+import { buildPlan, isDayDone, pendingDay, todayISO } from '@vt/core';
+import type {
+  Assessment,
+  Checkin,
+  Plan,
+  Scores,
+  VTApi,
+  VTState,
+} from '@vt/shared';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
 
@@ -12,15 +19,95 @@ export function resetStores(overrides: Partial<VTState> = {}): void {
   vtMeta.setState(() => ({ loading: false, error: null }));
 }
 
-/** 以今天为起点、每天都有训练的 12 周计划，供页面测试直接放进 store。 */
+export const TEST_SCORES: Scores = {
+  size: 60,
+  pitch: 70,
+  melody: 50,
+  artic: 55,
+  comfort: 65,
+};
+
+export interface TestPlanOptions {
+  /** 默认今天；提交基线当天就是第 1 天 */
+  startDate?: string;
+  /** 每周允许休息（未完成）的天数 1..6，默认 2 */
+  restDays?: number;
+  minutes?: number;
+  scores?: Scores;
+  round?: number;
+}
+
+/** 造一条本轮第 1 天的计划：默认 startDate=今天 → 今天就是待完成日。 */
+export function buildTestPlan(opts: TestPlanOptions = {}): Plan {
+  const base = defaultState();
+  return buildPlan({
+    startDate: opts.startDate ?? todayISO(),
+    restDays: opts.restDays ?? base.profile.restDays,
+    minutes: opts.minutes ?? base.profile.minutes,
+    scores: opts.scores ?? TEST_SCORES,
+    round: opts.round ?? 1,
+  });
+}
+
+/** 把若干日期记为本轮「实际完成练习」的日期（写入 plan.practiced），用于连续练习/强制休息相关夹具。 */
+export function practiceDays(state: VTState, dates: string[]): VTState {
+  const plan = state.plan;
+  if (!plan) return state;
+  const merged = [...new Set([...(plan.practiced ?? []), ...dates])].sort();
+  return { ...state, plan: { ...plan, practiced: merged } };
+}
+
+/** 带一条今天为待完成日的计划；可覆写任意状态字段（含 plan）。 */
 export function stateWithPlan(overrides: Partial<VTState> = {}): VTState {
   const base = defaultState();
-  const plan = buildPlan({
-    startDate: base.profile.startDate,
-    trainingDays: [0, 1, 2, 3, 4, 5, 6],
-    minutes: base.profile.minutes,
-  });
-  return { ...base, plan, ...overrides };
+  const plan = buildTestPlan({ scores: TEST_SCORES });
+  return {
+    ...base,
+    plan,
+    scores: null,
+    ...overrides,
+  };
+}
+
+/** 待完成日的练习项全部勾完（当天可复评）。 */
+export function stateWithDayDone(overrides: Partial<VTState> = {}): VTState {
+  const state = stateWithPlan(overrides);
+  const day = pendingDay(state.plan);
+  if (!day) return state;
+  const ck: Checkin = {
+    done: day.items.map((i) => i.id),
+    note: '',
+    round: state.plan?.round ?? state.round,
+  };
+  return { ...state, checkins: { ...state.checkins, [day.date]: ck } };
+}
+
+/** 判断某状态是否已把待完成日勾完（页面测试断言用）。 */
+export function pendingDone(state: VTState): boolean {
+  const day = pendingDay(state.plan);
+  return Boolean(
+    day && isDayDone(day, day ? state.checkins[day.date] : undefined),
+  );
+}
+
+/** 一条评估记录夹具，默认绑定当前轮的第 1 天。 */
+export function makeAssessment(
+  overrides: Partial<Assessment> = {},
+): Assessment {
+  return {
+    kind: 'review',
+    at: new Date(2026, 0, 5, 9, 0).getTime(),
+    date: todayISO(),
+    round: 1,
+    dayIndex: 1,
+    week: 1,
+    self: TEST_SCORES,
+    f0: 210,
+    goals: ['日常对话'],
+    note: '测试评估',
+    recording: 'R01/W01/D001-test.webm',
+    ...overrides,
+  };
 }
 
 /** 页面依赖主题上下文；TooltipProvider、toast 与确认框宿主由 ThemeProvider 统一挂载。 */
@@ -55,10 +142,17 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
       list: vi.fn(async () => ({ ok: true as const, items: [] })),
       save: vi.fn(async () => ({
         ok: true as const,
-        rel: 'W01/a.webm',
+        rel: 'R01/W01/a.webm',
         bytes: 1,
       })),
       remove: vi.fn(async () => ({ ok: true as const })),
+      commit: vi.fn(async () => ({ ok: true as const })),
+      discard: vi.fn(async () => ({ ok: true as const })),
+      sweep: vi.fn(async () => ({
+        ok: true as const,
+        removed: 0,
+        committed: 0,
+      })),
       read: vi.fn(async () => ({
         ok: true as const,
         data: new Uint8Array(),

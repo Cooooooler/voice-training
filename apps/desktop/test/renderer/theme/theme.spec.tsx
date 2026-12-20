@@ -79,6 +79,8 @@ describe('HEAT 与 PAGE_VARS', () => {
       expect(Object.keys(HEAT[mode]).sort()).toEqual([
         'empty',
         'full',
+        'idle',
+        'missed',
         'off',
         'partial',
         'today',

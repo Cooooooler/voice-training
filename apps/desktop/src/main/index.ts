@@ -51,7 +51,7 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: WINDOW_BACKGROUND,
-    title: '声音训练 · 12 周',
+    title: '声音训练 · 100 天',
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
       ? { trafficLightPosition: { x: 14, y: 12 } }

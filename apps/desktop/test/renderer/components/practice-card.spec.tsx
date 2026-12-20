@@ -1,4 +1,5 @@
 import ExerciseCard, {
+  ExerciseReadonlyCard,
   type ExerciseCardProps,
 } from '@/components/ExerciseCard';
 import { renderPage } from '@test/support/utils';
@@ -172,5 +173,47 @@ describe('ExerciseCard', () => {
     expect(await screen.findByText('第一步滑音')).toBeInTheDocument();
     expect(screen.getByText('检查点：音高平滑')).toBeInTheDocument();
     expect(screen.queryByText(/^注意：/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ExerciseReadonlyCard', () => {
+  it('shows the same card content with a disabled, checked checkbox and no timer', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage(
+      <ExerciseReadonlyCard ex={EX} minutes={5} done />,
+    );
+
+    expect(screen.getByText('颈肩释放')).toBeInTheDocument();
+    expect(screen.getByText('紧张会压回胸腔位。')).toBeInTheDocument();
+    expect(screen.getByText('5′')).toBeInTheDocument();
+    expect(screen.getByText('放松与热身')).toBeInTheDocument();
+    expect(container.querySelector('[data-state]')).toHaveAttribute(
+      'data-state',
+      'done',
+    );
+    const box = screen.getByRole('checkbox', { name: '完成：颈肩释放' });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(screen.queryByRole('button', { name: /计\s*时/ })).toBeNull();
+
+    await user.click(screen.getByText('做法（2 步）'));
+    expect(await screen.findByText('先吸气')).toBeInTheDocument();
+    expect(screen.getByText('检查点：肩膀不绷紧')).toBeInTheDocument();
+    expect(screen.getByText('注意：出现疼痛立即停止')).toBeInTheDocument();
+  });
+
+  it('keeps an unchecked history card unchecked and idle', () => {
+    const { container } = renderPage(
+      <ExerciseReadonlyCard ex={EX} minutes={3} done={false} />,
+    );
+
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(container.querySelector('[data-state]')).toHaveAttribute(
+      'data-state',
+      'idle',
+    );
   });
 });

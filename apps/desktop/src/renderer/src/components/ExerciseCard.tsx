@@ -35,22 +35,26 @@ export interface ExerciseCardProps {
   onTimerFinish: () => void;
 }
 
-export default function ExerciseCard({
+interface ExerciseCardFrameProps {
+  ex: Exercise;
+  minutes: number;
+  done: boolean;
+  timing: boolean;
+  state: CardState;
+  leading: ReactNode;
+  trailing?: ReactNode;
+}
+
+/** 可编辑卡与历史只读卡共用的版面：复选框前导 + 标题/说明/做法 + 尾部计时位 */
+function ExerciseCardFrame({
   ex,
   minutes,
   done,
   timing,
-  onDoneChange,
-  onTimerToggle,
-  onTimerFinish,
-}: Readonly<ExerciseCardProps>): ReactNode {
-  const { display, finished } = useCountdown({
-    minutes,
-    active: timing,
-    onFinish: onTimerFinish,
-  });
-  const state = cardState(timing, done);
-
+  state,
+  leading,
+  trailing,
+}: Readonly<ExerciseCardFrameProps>): ReactNode {
   return (
     <Card
       className={cn(
@@ -67,13 +71,7 @@ export default function ExerciseCard({
         className={cn(timing && 'vt-sketch-ink-accent')}
       />
       <div className="flex items-start gap-3 px-4 py-3" data-state={state}>
-        <SpringPop active={done} className="mt-[3px] inline-flex">
-          <Checkbox
-            checked={done}
-            onCheckedChange={(checked) => onDoneChange(checked === true)}
-            aria-label={'完成：' + ex.title}
-          />
-        </SpringPop>
+        {leading}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <CardHeader className="gap-0 p-0">
             <CardTitle className="text-[calc(16px*var(--vt-font-scale,1))] leading-snug">
@@ -87,13 +85,82 @@ export default function ExerciseCard({
             <ExerciseGuide ex={ex} />
           </CardContent>
         </div>
+        {trailing}
+      </div>
+    </Card>
+  );
+}
+
+export default function ExerciseCard({
+  ex,
+  minutes,
+  done,
+  timing,
+  onDoneChange,
+  onTimerToggle,
+  onTimerFinish,
+}: Readonly<ExerciseCardProps>): ReactNode {
+  const { display, finished } = useCountdown({
+    minutes,
+    active: timing,
+    onFinish: onTimerFinish,
+  });
+
+  return (
+    <ExerciseCardFrame
+      ex={ex}
+      minutes={minutes}
+      done={done}
+      timing={timing}
+      state={cardState(timing, done)}
+      leading={
+        <SpringPop active={done} className="mt-[3px] inline-flex">
+          <Checkbox
+            checked={done}
+            onCheckedChange={(checked) => onDoneChange(checked === true)}
+            aria-label={'完成：' + ex.title}
+          />
+        </SpringPop>
+      }
+      trailing={
         <ExerciseTimerButton
           timing={timing}
           finished={finished}
           display={display}
           onToggle={onTimerToggle}
         />
-      </div>
-    </Card>
+      }
+    />
+  );
+}
+
+export interface ExerciseReadonlyCardProps {
+  ex: Exercise;
+  minutes: number;
+  done: boolean;
+}
+
+/** 历史只读卡：保留勾选状态展示，但复选框不可操作，也不提供计时按钮 */
+export function ExerciseReadonlyCard({
+  ex,
+  minutes,
+  done,
+}: Readonly<ExerciseReadonlyCardProps>): ReactNode {
+  return (
+    <ExerciseCardFrame
+      ex={ex}
+      minutes={minutes}
+      done={done}
+      timing={false}
+      state={cardState(false, done)}
+      leading={
+        <Checkbox
+          checked={done}
+          disabled
+          className="mt-[3px]"
+          aria-label={'完成：' + ex.title}
+        />
+      }
+    />
   );
 }

@@ -153,8 +153,10 @@ describe('voice analysis pipeline', () => {
       error: '文件不存在',
     }));
     installVt({ rec: { read } });
-    await expect(analyzeRecording('W01/a.webm')).rejects.toThrow('文件不存在');
-    expect(read).toHaveBeenCalledWith('W01/a.webm');
+    await expect(analyzeRecording('R01/W01/a.webm')).rejects.toThrow(
+      '文件不存在',
+    );
+    expect(read).toHaveBeenCalledWith('R01/W01/a.webm');
   });
 
   it('analyzeRecording 串起读取、解码与 worker 分析', async () => {
@@ -164,7 +166,7 @@ describe('voice analysis pipeline', () => {
       mime: 'audio/webm',
     }));
     installVt({ rec: { read } });
-    const pending = analyzeRecording('W01/a.webm');
+    const pending = analyzeRecording('R01/W01/a.webm');
     await waitFor(() => {
       expect(FakeWorker.instances).toHaveLength(1);
     });

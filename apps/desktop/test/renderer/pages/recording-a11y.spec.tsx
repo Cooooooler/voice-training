@@ -3,7 +3,7 @@ import {
   installVt,
   renderPage,
   resetStores,
-  stateWithPlan,
+  stateWithDayDone,
 } from '@test/support/utils';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -55,7 +55,7 @@ let originalCreate: PropertyDescriptor | undefined;
 let originalRevoke: PropertyDescriptor | undefined;
 
 beforeEach(() => {
-  resetStores(stateWithPlan());
+  resetStores(stateWithDayDone());
   pitch.hz = null;
   pitch.stats = null;
   pitch.micOpened = false;

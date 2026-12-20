@@ -1,12 +1,32 @@
 import { Store } from '@tanstack/store';
 import {
+  allDays,
+  applyPendingSettings,
   buildPlan,
+  completeDay,
   deriveScores,
-  regenerate,
+  isDayDone,
+  nextMonday,
+  normalizeRestDays,
+  parseISO,
+  pendingDay,
+  refreshPendingDay,
+  reviewedOn,
+  roundFinished,
+  settleMissed,
+  toISO,
   todayISO,
-  weekIndexForDate,
+  weekOf,
 } from '@vt/core';
-import type { Assessment, PlanDay, Profile, Scores, VTState } from '@vt/shared';
+import type {
+  Checkin,
+  Plan,
+  PlanDay,
+  Profile,
+  ReviewAssessment,
+  Scores,
+  VTState,
+} from '@vt/shared';
 
 const FALLBACK_SCORES: Scores = {
   size: 50,
@@ -22,11 +42,13 @@ export function defaultState(): VTState {
     createdAt: Date.now(),
     profile: {
       startDate: todayISO(),
-      trainingDays: [1, 2, 3, 4, 5],
+      restDays: 2,
       minutes: 20,
       goals: ['日常对话'],
     },
     plan: null,
+    history: [],
+    round: 1,
     checkins: {},
     assessments: [],
     scores: null,
@@ -40,6 +62,8 @@ function normalize(raw: VTState | null): VTState {
     ...base,
     ...raw,
     profile: { ...base.profile, ...raw.profile },
+    history: raw.history ?? [],
+    round: raw.round ?? 1,
     checkins: raw.checkins ?? {},
     assessments: raw.assessments ?? [],
   };
@@ -57,8 +81,6 @@ export const vtMeta = new Store<{ loading: boolean; error: string | null }>({
   error: null,
 });
 
-export type RebuildMode = 'keep' | 'rebuildUpcoming' | 'rebuildAll';
-
 export interface AssessInput {
   self: Scores;
   f0: number | null;
@@ -70,9 +92,50 @@ export interface AssessInput {
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * 状态落盘成功后，把账本里还在暂存区的录音归档到正式路径。
+ * 归档成功的那几条从内存中的账本移除（下一次落盘会带上移除后的账本）；
+ * 归档失败的留着，下一次落盘或启动清扫会重试（commit 幂等）。
+ */
+async function settlePendingRecordings(snapshot: VTState): Promise<void> {
+  const pending = snapshot.plan?.pendingRecordings ?? [];
+  if (!pending.length) return;
+  const done: string[] = [];
+  for (const rel of pending) {
+    try {
+      const res = await window.vt.rec?.commit?.(rel);
+      if (res?.ok) done.push(rel);
+    } catch {
+      // 归档失败留着账本，等下一次落盘或启动清扫重试
+    }
+  }
+  if (!done.length) return;
+  vtStore.setState((s) => {
+    const plan = s.plan;
+    if (!plan?.pendingRecordings?.length) return s;
+    const left = plan.pendingRecordings.filter((r) => !done.includes(r));
+    if (left.length === plan.pendingRecordings.length) return s;
+    const next: Plan = { ...plan };
+    if (left.length) next.pendingRecordings = left;
+    else delete next.pendingRecordings;
+    return { ...s, plan: next };
+  });
+}
+
 async function persist(snapshot: VTState): Promise<void> {
   const res = await window.vt.state.save(snapshot);
   vtMeta.setState((m) => ({ ...m, error: res.ok ? null : res.error }));
+  if (res.ok) await settlePendingRecordings(snapshot);
+}
+
+/** 启动/失败重置后的孤儿清扫：先把被引用却还在暂存区的录音归档，再删掉没人引用的 */
+async function sweepOrphans(): Promise<void> {
+  const used = vtStore.state.assessments.map((a) => a.recording);
+  try {
+    await window.vt.rec?.sweep?.(used);
+  } catch {
+    // 清扫失败不影响启动与使用
+  }
 }
 
 /** 400ms 防抖：连续输入（备注、滑杆）不逐字落盘；破坏性动作走 immediate */
@@ -93,6 +156,16 @@ function update(
   fn(draft);
   vtStore.setState(() => draft);
   queue(draft, opts?.saveNow);
+}
+
+function roundOf(state: VTState): number {
+  return state.plan?.round ?? state.round;
+}
+
+function addDay(iso: string): string {
+  const d = parseISO(iso);
+  d.setDate(d.getDate() + 1);
+  return toISO(d);
 }
 
 /** 把还在防抖窗口里的改动立刻落盘（关窗前主进程会调 window.__vtFlush） */
@@ -136,16 +209,22 @@ export async function initFromDisk(): Promise<void> {
   if (res.ok) vtStore.setState(() => normalize(res.state));
   else vtMeta.setState((m) => ({ ...m, error: res.error }));
   vtMeta.setState((m) => ({ ...m, loading: false }));
+  await sweepOrphans();
 }
 
 export function toggleItem(date: string, id: string, done: boolean): void {
   update(
     (draft) => {
-      const ck = draft.checkins[date] ?? { done: [], note: '' };
+      const ck: Checkin = draft.checkins[date] ?? { done: [], note: '' };
       const set = new Set(ck.done);
       if (done) set.add(id);
       else set.delete(id);
-      draft.checkins[date] = { ...ck, done: [...set], at: Date.now() };
+      draft.checkins[date] = {
+        ...ck,
+        done: [...set],
+        at: Date.now(),
+        round: roundOf(draft),
+      };
     },
     { saveNow: true },
   );
@@ -159,6 +238,7 @@ export function markAll(day: PlanDay): void {
         ...ck,
         done: [...new Set([...ck.done, ...day.items.map((i) => i.id)])],
         at: Date.now(),
+        round: roundOf(draft),
       };
     },
     { saveNow: true },
@@ -171,6 +251,7 @@ export function clearDay(date: string): void {
       draft.checkins[date] = {
         done: [],
         note: draft.checkins[date]?.note ?? '',
+        round: roundOf(draft),
       };
     },
     { saveNow: true },
@@ -193,57 +274,272 @@ export function submitAssessment(input: AssessInput): { first: boolean } {
   );
   const date = todayISO();
   const first = vtStore.state.plan === null;
+  let staleRecording: string | null = null;
   update(
     (draft) => {
-      const item: Assessment = {
+      applyDue(draft);
+      const goals = input.goals.slice();
+      const base = {
         at: Date.now(),
         date,
-        weekIndex: draft.plan ? weekIndexForDate(draft.plan, date) : 1,
         self: input.self,
         f0: input.f0,
-        goals: input.goals.slice(),
+        goals,
         note: input.note,
         recording: input.recording,
       };
-      draft.assessments.push(item);
-      draft.scores = scores;
-      draft.profile.goals = input.goals.slice();
-      if (!draft.profile.startDate) draft.profile.startDate = date;
       if (!draft.plan) {
+        const round = draft.round || 1;
         draft.plan = buildPlan({
-          startDate: draft.profile.startDate,
-          trainingDays: draft.profile.trainingDays,
+          startDate: date,
+          restDays: draft.profile.restDays,
           minutes: draft.profile.minutes,
           scores,
+          round,
         });
+        draft.round = round;
+        draft.assessments.push({
+          ...base,
+          kind: 'baseline',
+          round,
+          week: 1,
+        });
+        draft.profile.startDate = date;
       } else {
-        regenerate(draft.plan, scores, date);
+        const plan = draft.plan;
+        // 只有「复评」才算当天已提交；基线不对应训练日，所以基线当天做完
+        // 第 1 天课程后仍可复评并记作完成第 1 天。并且那条复评对应的训练日
+        // 必须确实全部勾完：光有一条复评记录不能解锁复评。
+        const existing = reviewedOn(draft, date)
+          ? draft.assessments.find(
+              (a): a is ReviewAssessment =>
+                a.kind === 'review' &&
+                a.date === date &&
+                a.round === plan.round,
+            )
+          : undefined;
+        if (existing) {
+          const pending = pendingDay(plan);
+          if (
+            !plan.finishedAt &&
+            pending &&
+            !pending.locked &&
+            pending.date > date
+          ) {
+            refreshPendingDay(plan, scores, plan.minutes);
+          }
+          const idx = draft.assessments.indexOf(existing);
+          const oldRel = existing.recording;
+          if (oldRel && oldRel !== input.recording && plan.pendingRecordings) {
+            plan.pendingRecordings = plan.pendingRecordings.filter(
+              (r) => r !== oldRel,
+            );
+          }
+          if (
+            oldRel &&
+            oldRel !== input.recording &&
+            !draft.assessments.some(
+              (a, i) => i !== idx && a.recording === oldRel,
+            )
+          ) {
+            staleRecording = oldRel;
+          }
+          draft.assessments[idx] = {
+            ...base,
+            kind: 'review',
+            round: existing.round,
+            dayIndex: existing.dayIndex,
+            week: existing.week,
+          };
+        } else {
+          const day = pendingDay(plan);
+          if (
+            plan.finishedAt ||
+            !day ||
+            day.locked ||
+            day.date > date ||
+            !isDayDone(day, draft.checkins[day.date])
+          ) {
+            throw new Error('当天练习还没全部完成，完成后再提交复评');
+          }
+          const dayIndex = day.dayIndex;
+          const week = weekOf(plan, day.date);
+          completeDay(plan, scores, date);
+          draft.assessments.push({
+            ...base,
+            kind: 'review',
+            round: plan.round,
+            dayIndex,
+            week,
+          });
+        }
+      }
+      draft.scores = scores;
+      draft.profile.goals = goals;
+      if (draft.plan) {
+        const ledger = new Set(draft.plan.pendingRecordings ?? []);
+        ledger.add(input.recording);
+        draft.plan.pendingRecordings = [...ledger];
       }
     },
     { saveNow: true },
   );
+  if (staleRecording) {
+    void window.vt.rec.remove(staleRecording).catch(() => {
+      // 旧录音删除失败忽略：新评估已替换，残留文件由录音库后续清理
+    });
+  }
   return { first };
 }
 
-export function saveProfile(patch: Partial<Profile>, mode: RebuildMode): void {
+/** 到了生效日（下周一）才把待生效设置换进 plan，并刷新尚未完成的当前日 */
+function applyDue(draft: VTState): void {
+  const plan = draft.plan;
+  const profile = draft.profile;
+  if (!plan || !profile.pendingFrom) return;
+  const today = todayISO();
+  if (today < profile.pendingFrom) return;
+  applyPendingSettings(plan, profile, today);
+  if (typeof profile.pendingRestDays === 'number') {
+    profile.restDays = plan.restDays;
+  }
+  if (typeof profile.pendingMinutes === 'number') {
+    profile.minutes = plan.minutes;
+  }
+  delete profile.pendingRestDays;
+  delete profile.pendingMinutes;
+  delete profile.pendingFrom;
+  const cur = pendingDay(plan);
+  if (cur && !cur.locked && cur.date >= today) {
+    refreshPendingDay(plan, draft.scores ?? FALLBACK_SCORES, plan.minutes);
+  }
+}
+
+/**
+ * 保存训练设置：本轮进行中时，新设置从下周一起生效（提示用户生效日期），
+ * 已生成/已完成的训练日与当周余量不变；还没有路线（未做基线）时直接生效。
+ */
+/** 与设置页输入框同一口径：时长夹到 10..40 的整数，缺省回落 20 */
+function normalizeProfileMinutes(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 20;
+  return Math.max(10, Math.min(40, Math.round(n)));
+}
+
+export function saveProfile(patch: Partial<Profile>): void {
+  // 校验放在 store：外部调用（设置页之外的入口、测试）也拿不到越界值
+  const nextRest =
+    patch.restDays === undefined
+      ? undefined
+      : normalizeRestDays(patch.restDays);
+  const nextMinutes =
+    patch.minutes === undefined
+      ? undefined
+      : normalizeProfileMinutes(patch.minutes);
   update(
     (draft) => {
-      draft.profile = { ...draft.profile, ...patch };
-      const scores = draft.scores ?? FALLBACK_SCORES;
-      if (!draft.plan) return;
-      draft.plan.minutes = draft.profile.minutes;
-      draft.plan.trainingDays = draft.profile.trainingDays.slice();
-      if (mode === 'rebuildAll') {
-        draft.plan = buildPlan({
-          startDate: draft.profile.startDate,
-          trainingDays: draft.profile.trainingDays,
-          minutes: draft.profile.minutes,
-          scores,
-        });
-      } else if (mode === 'rebuildUpcoming') {
-        regenerate(draft.plan, scores, todayISO());
+      const profile = draft.profile;
+      if (!draft.plan) {
+        profile.restDays = nextRest ?? profile.restDays;
+        profile.minutes = nextMinutes ?? profile.minutes;
+        delete profile.pendingRestDays;
+        delete profile.pendingMinutes;
+        delete profile.pendingFrom;
+        return;
       }
+      applyDue(draft);
+      const rest = nextRest ?? profile.pendingRestDays ?? profile.restDays;
+      const minutes = nextMinutes ?? profile.pendingMinutes ?? profile.minutes;
+      // 与当前生效值相同：不产生「待生效」，清掉可能残留的 pending
+      if (rest === profile.restDays && minutes === profile.minutes) {
+        delete profile.pendingRestDays;
+        delete profile.pendingMinutes;
+        delete profile.pendingFrom;
+        return;
+      }
+      profile.pendingRestDays = rest;
+      profile.pendingMinutes = minutes;
+      profile.pendingFrom = nextMonday(todayISO());
     },
     { saveNow: true },
   );
+}
+
+/** 第 100 天完成并复评后进入新一轮；未完成时什么都不做 */
+export function newRound(): void {
+  const plan = vtStore.state.plan;
+  if (!plan || !roundFinished(vtStore.state)) return;
+  update(
+    (draft) => {
+      const scores = draft.scores ?? plan.scores ?? FALLBACK_SCORES;
+      const nextRound = draft.round + 1;
+      draft.history.push(plan);
+      draft.round = nextRound;
+      draft.plan = buildPlan({
+        // 从明天起排：避免新轮第 1 天与旧轮同日，复用旧轮当天的打卡记录
+        startDate: addDay(todayISO()),
+        restDays: draft.profile.restDays,
+        minutes: draft.profile.minutes,
+        scores,
+        round: nextRound,
+      });
+    },
+    { saveNow: true },
+  );
+}
+
+/** 结算到昨天：写回 plan.missed 并报告是否达到失败阈值（弹窗由调用方决定） */
+export function settleFailure(): { failed: boolean } {
+  if (!vtStore.state.plan) return { failed: false };
+  const draft = structuredClone(vtStore.state);
+  applyDue(draft);
+  const res = settleMissed(draft.plan as Plan, draft.checkins, todayISO());
+  vtStore.setState(() => draft);
+  queue(draft, true);
+  return { failed: res.failed };
+}
+
+/** 失败后清空本轮数据与录音，保留历史轮次；轮次号不变，回到基线流程 */
+export async function acceptFailure(): Promise<void> {
+  const state = vtStore.state;
+  const plan = state.plan;
+  if (!plan) return;
+  const round = plan.round;
+  const recordings = new Set(
+    state.assessments
+      .filter((a) => a.round === round && a.recording)
+      .map((a) => a.recording),
+  );
+  await Promise.all(
+    [...recordings].map(async (rel) => {
+      try {
+        await window.vt.rec.remove(rel);
+      } catch {
+        // 删除失败忽略：状态清空优先，残留文件由录音库后续清理
+      }
+    }),
+  );
+
+  const start = plan.startDate;
+  const last = allDays(plan).at(-1)?.date;
+  const end = last ? addDay(last) : start;
+
+  update(
+    (draft) => {
+      const checkins: Record<string, Checkin> = {};
+      for (const [date, ck] of Object.entries(draft.checkins)) {
+        const inRange = date >= start && date <= end;
+        const owned = ck.round === round || (ck.round === undefined && inRange);
+        if (!owned) checkins[date] = ck;
+      }
+      draft.checkins = checkins;
+      draft.assessments = draft.assessments.filter((a) => a.round !== round);
+      draft.plan = null;
+      draft.scores = null;
+      draft.profile = { ...draft.profile, startDate: todayISO() };
+    },
+    { saveNow: true },
+  );
+  // 本轮清空后，暂存区与正式目录里不再被引用（包括本轮账本里没认领）的录音一并清掉
+  await sweepOrphans();
 }

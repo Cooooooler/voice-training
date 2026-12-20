@@ -34,7 +34,7 @@ export default function WindowTitleBar(): ReactNode {
           ·
         </span>
         <span className="truncate text-[calc(12px*var(--vt-font-scale,1))] leading-none text-muted-foreground">
-          12 周自我训练
+          100 天自我训练
         </span>
       </div>
     </header>

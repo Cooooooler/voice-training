@@ -25,18 +25,12 @@ export const metaTable = sqliteTable(
 export const profileTable = sqliteTable('profile', {
   slot: slot().primaryKey(),
   startDate: text('start_date'),
+  restDays: integer('rest_days'),
+  pendingRestDays: integer('pending_rest_days'),
+  pendingMinutes: integer('pending_minutes'),
+  pendingFrom: text('pending_from'),
   minutes: integer('minutes'),
 });
-
-export const profileDaysTable = sqliteTable(
-  'profile_training_days',
-  {
-    slot: slot(),
-    position: integer('position').notNull(),
-    weekday: integer('weekday').notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.slot, t.position] })],
-);
 
 export const profileGoalsTable = sqliteTable(
   'profile_goals',
@@ -50,9 +44,12 @@ export const profileGoalsTable = sqliteTable(
 
 export const planTable = sqliteTable('plan', {
   slot: slot().primaryKey(),
+  round: integer('round'),
   generatedAt: integer('generated_at'),
   minutes: integer('minutes'),
+  restDays: integer('rest_days'),
   startDate: text('start_date'),
+  finishedAt: integer('finished_at'),
   replannedAt: integer('replanned_at'),
   scoresSize: integer('scores_size'),
   scoresPitch: integer('scores_pitch'),
@@ -61,41 +58,27 @@ export const planTable = sqliteTable('plan', {
   scoresComfort: integer('scores_comfort'),
   scoresPitchMeasured: integer('scores_pitch_measured'),
   scoresF0: integer('scores_f0'),
+  pendingRecordings: text('pending_recordings'),
 });
-
-export const planTrainingDaysTable = sqliteTable(
-  'plan_training_days',
-  {
-    slot: slot(),
-    position: integer('position').notNull(),
-    weekday: integer('weekday').notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.slot, t.position] })],
-);
-
-export const planWeeksTable = sqliteTable(
-  'plan_weeks',
-  {
-    slot: slot(),
-    weekIndex: integer('week_index').notNull(),
-    phase: text('phase'),
-    goal: text('goal'),
-    why: text('why'),
-  },
-  (t) => [primaryKey({ columns: [t.slot, t.weekIndex] })],
-);
 
 export const planDaysTable = sqliteTable(
   'plan_days',
   {
     slot: slot(),
     date: text('date').notNull(),
-    weekIndex: integer('week_index'),
-    done: integer('done'),
-    replanned: integer('replanned'),
-    replannedFromDone: integer('replanned_from_done'),
+    dayIndex: integer('day_index'),
+    locked: integer('locked'),
   },
   (t) => [primaryKey({ columns: [t.slot, t.date] })],
+);
+
+export const planWeeksTable = sqliteTable(
+  'plan_weeks',
+  {
+    slot: slot(),
+    week: integer('week').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.week] })],
 );
 
 export const planDayItemsTable = sqliteTable(
@@ -110,6 +93,103 @@ export const planDayItemsTable = sqliteTable(
   (t) => [primaryKey({ columns: [t.slot, t.date, t.position] })],
 );
 
+export const planMissedTable = sqliteTable(
+  'plan_missed',
+  {
+    slot: slot(),
+    date: text('date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.date] })],
+);
+
+/** 实际完成当天练习的日历日（含休息日加练），用于连续练习/强制休息/休息提醒 */
+export const planPracticedTable = sqliteTable(
+  'plan_practiced',
+  {
+    slot: slot(),
+    date: text('date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.date] })],
+);
+
+/** 历史轮次：每个已走完（或失败后重置）的 Plan 按 round 存一份完整快照 */
+export const planHistoryTable = sqliteTable(
+  'plan_history',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    generatedAt: integer('generated_at'),
+    minutes: integer('minutes'),
+    restDays: integer('rest_days'),
+    startDate: text('start_date'),
+    finishedAt: integer('finished_at'),
+    replannedAt: integer('replanned_at'),
+    scoresSize: integer('scores_size'),
+    scoresPitch: integer('scores_pitch'),
+    scoresMelody: integer('scores_melody'),
+    scoresArtic: integer('scores_artic'),
+    scoresComfort: integer('scores_comfort'),
+    scoresPitchMeasured: integer('scores_pitch_measured'),
+    scoresF0: integer('scores_f0'),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round] })],
+);
+
+export const planHistoryDaysTable = sqliteTable(
+  'plan_history_days',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    date: text('date').notNull(),
+    dayIndex: integer('day_index'),
+    locked: integer('locked'),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round, t.date] })],
+);
+
+export const planHistoryWeeksTable = sqliteTable(
+  'plan_history_weeks',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    week: integer('week').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round, t.week] })],
+);
+
+export const planHistoryItemsTable = sqliteTable(
+  'plan_history_items',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    date: text('date').notNull(),
+    position: integer('position').notNull(),
+    itemId: text('item_id').notNull(),
+    min: integer('min'),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round, t.date, t.position] })],
+);
+
+export const planHistoryMissedTable = sqliteTable(
+  'plan_history_missed',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    date: text('date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round, t.date] })],
+);
+
+export const planHistoryPracticedTable = sqliteTable(
+  'plan_history_practiced',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    date: text('date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round, t.date] })],
+);
+
 export const checkinsTable = sqliteTable(
   'checkins',
   {
@@ -117,6 +197,7 @@ export const checkinsTable = sqliteTable(
     date: text('date').notNull(),
     note: text('note'),
     at: integer('at'),
+    round: integer('round'),
   },
   (t) => [primaryKey({ columns: [t.slot, t.date] })],
 );
@@ -138,7 +219,11 @@ export const assessmentsTable = sqliteTable(
     slot: slot(),
     at: integer('at').notNull(),
     date: text('date'),
-    weekIndex: integer('week_index'),
+    round: integer('round'),
+    /** 'baseline' | 'review'：基线不对应训练日，复评绑定 dayIndex */
+    kind: text('kind'),
+    dayIndex: integer('day_index'),
+    week: integer('week'),
     f0: integer('f0'),
     note: text('note'),
     recording: text('recording').notNull(),
@@ -180,46 +265,77 @@ export const snapshotsTable = sqliteTable('snapshots', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-export type AppDb = BetterSQLite3Database<{
-  metaTable: typeof metaTable;
-  profileTable: typeof profileTable;
-  profileDaysTable: typeof profileDaysTable;
-  profileGoalsTable: typeof profileGoalsTable;
-  planTable: typeof planTable;
-  planTrainingDaysTable: typeof planTrainingDaysTable;
-  planWeeksTable: typeof planWeeksTable;
-  planDaysTable: typeof planDaysTable;
-  planDayItemsTable: typeof planDayItemsTable;
-  checkinsTable: typeof checkinsTable;
-  checkinDoneTable: typeof checkinDoneTable;
-  assessmentsTable: typeof assessmentsTable;
-  assessmentGoalsTable: typeof assessmentGoalsTable;
-  scoresTable: typeof scoresTable;
-  snapshotsTable: typeof snapshotsTable;
-}>;
+export const schema = {
+  metaTable,
+  profileTable,
+  profileGoalsTable,
+  planTable,
+  planDaysTable,
+  planWeeksTable,
+  planDayItemsTable,
+  planMissedTable,
+  planPracticedTable,
+  planHistoryTable,
+  planHistoryDaysTable,
+  planHistoryWeeksTable,
+  planHistoryItemsTable,
+  planHistoryMissedTable,
+  planHistoryPracticedTable,
+  checkinsTable,
+  checkinDoneTable,
+  assessmentsTable,
+  assessmentGoalsTable,
+  scoresTable,
+  snapshotsTable,
+};
+
+export type AppDb = BetterSQLite3Database<typeof schema>;
 
 let current: { file: string; raw: Database.Database; db: AppDb } | null = null;
+
+/**
+ * 开发阶段的小步迁移：老库的 assessments 还没有 kind 列时补上，
+ * 并按老规则（day_index = 0 即基线）回填，避免已有数据在升级后读不出来。
+ */
+function ensureAssessmentKind(raw: Database.Database): void {
+  const cols = raw.prepare('PRAGMA table_info(assessments)').all() as {
+    name: string;
+  }[];
+  if (cols.some((c) => c.name === 'kind')) return;
+  raw.exec('ALTER TABLE assessments ADD COLUMN kind TEXT');
+  raw.exec(
+    "UPDATE assessments SET kind = CASE WHEN day_index = 0 THEN 'baseline' ELSE 'review' END",
+  );
+  raw.exec("UPDATE assessments SET day_index = NULL WHERE kind = 'baseline'");
+}
 
 function createTables(raw: Database.Database): void {
   raw.exec(
     [
       'CREATE TABLE IF NOT EXISTS app_meta (slot TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (slot, key))',
-      'CREATE TABLE IF NOT EXISTS profile (slot TEXT PRIMARY KEY, start_date TEXT, minutes INTEGER)',
-      'CREATE TABLE IF NOT EXISTS profile_training_days (slot TEXT NOT NULL, position INTEGER NOT NULL, weekday INTEGER NOT NULL, PRIMARY KEY (slot, position))',
+      'CREATE TABLE IF NOT EXISTS profile (slot TEXT PRIMARY KEY, start_date TEXT, rest_days INTEGER, pending_rest_days INTEGER, pending_minutes INTEGER, pending_from TEXT, minutes INTEGER)',
       'CREATE TABLE IF NOT EXISTS profile_goals (slot TEXT NOT NULL, position INTEGER NOT NULL, goal TEXT NOT NULL, PRIMARY KEY (slot, position))',
-      'CREATE TABLE IF NOT EXISTS plan (slot TEXT PRIMARY KEY, generated_at INTEGER, minutes INTEGER, start_date TEXT, replanned_at INTEGER, scores_size INTEGER, scores_pitch INTEGER, scores_melody INTEGER, scores_artic INTEGER, scores_comfort INTEGER, scores_pitch_measured INTEGER, scores_f0 INTEGER)',
-      'CREATE TABLE IF NOT EXISTS plan_training_days (slot TEXT NOT NULL, position INTEGER NOT NULL, weekday INTEGER NOT NULL, PRIMARY KEY (slot, position))',
-      'CREATE TABLE IF NOT EXISTS plan_weeks (slot TEXT NOT NULL, week_index INTEGER NOT NULL, phase TEXT, goal TEXT, why TEXT, PRIMARY KEY (slot, week_index))',
-      'CREATE TABLE IF NOT EXISTS plan_days (slot TEXT NOT NULL, date TEXT NOT NULL, week_index INTEGER, done INTEGER, replanned INTEGER, replanned_from_done INTEGER, PRIMARY KEY (slot, date))',
+      'CREATE TABLE IF NOT EXISTS plan (slot TEXT PRIMARY KEY, round INTEGER, generated_at INTEGER, minutes INTEGER, rest_days INTEGER, start_date TEXT, finished_at INTEGER, replanned_at INTEGER, scores_size INTEGER, scores_pitch INTEGER, scores_melody INTEGER, scores_artic INTEGER, scores_comfort INTEGER, scores_pitch_measured INTEGER, scores_f0 INTEGER, pending_recordings TEXT)',
+      'CREATE TABLE IF NOT EXISTS plan_days (slot TEXT NOT NULL, date TEXT NOT NULL, day_index INTEGER, locked INTEGER, PRIMARY KEY (slot, date))',
+      'CREATE TABLE IF NOT EXISTS plan_weeks (slot TEXT NOT NULL, week INTEGER NOT NULL, PRIMARY KEY (slot, week))',
       'CREATE TABLE IF NOT EXISTS plan_day_items (slot TEXT NOT NULL, date TEXT NOT NULL, position INTEGER NOT NULL, item_id TEXT NOT NULL, min INTEGER, PRIMARY KEY (slot, date, position))',
-      'CREATE TABLE IF NOT EXISTS checkins (slot TEXT NOT NULL, date TEXT NOT NULL, note TEXT, at INTEGER, PRIMARY KEY (slot, date))',
+      'CREATE TABLE IF NOT EXISTS plan_missed (slot TEXT NOT NULL, date TEXT NOT NULL, PRIMARY KEY (slot, date))',
+      'CREATE TABLE IF NOT EXISTS plan_practiced (slot TEXT NOT NULL, date TEXT NOT NULL, PRIMARY KEY (slot, date))',
+      'CREATE TABLE IF NOT EXISTS plan_history (slot TEXT NOT NULL, round INTEGER NOT NULL, generated_at INTEGER, minutes INTEGER, rest_days INTEGER, start_date TEXT, finished_at INTEGER, replanned_at INTEGER, scores_size INTEGER, scores_pitch INTEGER, scores_melody INTEGER, scores_artic INTEGER, scores_comfort INTEGER, scores_pitch_measured INTEGER, scores_f0 INTEGER, PRIMARY KEY (slot, round))',
+      'CREATE TABLE IF NOT EXISTS plan_history_days (slot TEXT NOT NULL, round INTEGER NOT NULL, date TEXT NOT NULL, day_index INTEGER, locked INTEGER, PRIMARY KEY (slot, round, date))',
+      'CREATE TABLE IF NOT EXISTS plan_history_weeks (slot TEXT NOT NULL, round INTEGER NOT NULL, week INTEGER NOT NULL, PRIMARY KEY (slot, round, week))',
+      'CREATE TABLE IF NOT EXISTS plan_history_items (slot TEXT NOT NULL, round INTEGER NOT NULL, date TEXT NOT NULL, position INTEGER NOT NULL, item_id TEXT NOT NULL, min INTEGER, PRIMARY KEY (slot, round, date, position))',
+      'CREATE TABLE IF NOT EXISTS plan_history_missed (slot TEXT NOT NULL, round INTEGER NOT NULL, date TEXT NOT NULL, PRIMARY KEY (slot, round, date))',
+      'CREATE TABLE IF NOT EXISTS plan_history_practiced (slot TEXT NOT NULL, round INTEGER NOT NULL, date TEXT NOT NULL, PRIMARY KEY (slot, round, date))',
+      'CREATE TABLE IF NOT EXISTS checkins (slot TEXT NOT NULL, date TEXT NOT NULL, note TEXT, at INTEGER, round INTEGER, PRIMARY KEY (slot, date))',
       'CREATE TABLE IF NOT EXISTS checkin_done (slot TEXT NOT NULL, date TEXT NOT NULL, position INTEGER NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (slot, date, position))',
-      'CREATE TABLE IF NOT EXISTS assessments (slot TEXT NOT NULL, at INTEGER NOT NULL, date TEXT, week_index INTEGER, f0 INTEGER, note TEXT, recording TEXT, self_size INTEGER, self_pitch INTEGER, self_melody INTEGER, self_artic INTEGER, self_comfort INTEGER, self_f0 INTEGER, self_pitch_measured INTEGER, PRIMARY KEY (slot, at))',
+      'CREATE TABLE IF NOT EXISTS assessments (slot TEXT NOT NULL, at INTEGER NOT NULL, date TEXT, round INTEGER, kind TEXT, day_index INTEGER, week INTEGER, f0 INTEGER, note TEXT, recording TEXT, self_size INTEGER, self_pitch INTEGER, self_melody INTEGER, self_artic INTEGER, self_comfort INTEGER, self_f0 INTEGER, self_pitch_measured INTEGER, PRIMARY KEY (slot, at))',
       'CREATE TABLE IF NOT EXISTS assessment_goals (slot TEXT NOT NULL, at INTEGER NOT NULL, position INTEGER NOT NULL, goal TEXT NOT NULL, PRIMARY KEY (slot, at, position))',
       'CREATE TABLE IF NOT EXISTS scores (slot TEXT PRIMARY KEY, size INTEGER, pitch INTEGER, melody INTEGER, artic INTEGER, comfort INTEGER, pitch_measured INTEGER, f0 INTEGER)',
       'CREATE TABLE IF NOT EXISTS snapshots (slot TEXT PRIMARY KEY, updated_at INTEGER NOT NULL)',
     ].join(';'),
   );
+  ensureAssessmentKind(raw);
 }
 
 /**
@@ -242,25 +358,7 @@ export function getDb(file: string): AppDb {
     }
     throw e;
   }
-  const db: AppDb = drizzle(raw, {
-    schema: {
-      metaTable,
-      profileTable,
-      profileDaysTable,
-      profileGoalsTable,
-      planTable,
-      planTrainingDaysTable,
-      planWeeksTable,
-      planDaysTable,
-      planDayItemsTable,
-      checkinsTable,
-      checkinDoneTable,
-      assessmentsTable,
-      assessmentGoalsTable,
-      scoresTable,
-      snapshotsTable,
-    },
-  });
+  const db: AppDb = drizzle(raw, { schema });
   current = { file, raw, db };
   return db;
 }

@@ -8,11 +8,13 @@ import { useId } from 'react';
 export interface NoteCardProps {
   viewDate: string;
   note: string;
+  readOnly?: boolean;
 }
 
 export function NoteCard({
   viewDate,
   note,
+  readOnly = false,
 }: Readonly<NoteCardProps>): ReactNode {
   const fieldId = useId();
   return (
@@ -29,6 +31,7 @@ export function NoteCard({
             id={fieldId}
             rows={3}
             value={note}
+            readOnly={readOnly}
             onChange={(e) => setNote(viewDate, e.target.value)}
             placeholder="疼或哑一定要写下来，下次训练前先看这行。"
           />

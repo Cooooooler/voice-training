@@ -12,12 +12,12 @@ describe('WindowTitleBar', () => {
     expect(bar).toHaveClass('vt-titlebar');
   });
 
-  it('展示品牌名与 12 周训练副标题，但不重复放置隐私说明', () => {
+  it('展示品牌名与 100 天训练副标题，但不重复放置隐私说明', () => {
     render(<WindowTitleBar />);
 
     const bar = screen.getByRole('banner', { name: '窗口标题栏' });
     expect(within(bar).getByText('声音训练')).toBeInTheDocument();
-    expect(within(bar).getByText('12 周自我训练')).toBeInTheDocument();
+    expect(within(bar).getByText('100 天自我训练')).toBeInTheDocument();
     expect(
       within(bar).queryByText('本地运行 · 不上传'),
     ).not.toBeInTheDocument();
