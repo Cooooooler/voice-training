@@ -17,6 +17,7 @@
     "prepare": "husky",
     "preview": "turbo run preview",
     "sonar:local": "node scripts/sonar-local.mjs",
+    "sonar:sync": "node scripts/sonar-sync-cloud.mjs",
     "test": "turbo run test",
     "test:audit": "node scripts/audit-tests.mjs --fail",
     "test:cov": "turbo run test:cov",

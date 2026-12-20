@@ -12,7 +12,7 @@
 | `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、谐波/音高统计纯函数；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
 | `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），无运行时导出，只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
 
-仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`、`sonar-local.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md`、`design-system.md`、`components.md`；`docs/ideas/` 放未定稿的想法与调研笔记）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。
+仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`、`sonar-local.mjs`、`sonar-sync-cloud.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md`、`design-system.md`、`components.md`；`docs/ideas/` 放未定稿的想法与调研笔记）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。
 
 ## 2 命令
 
@@ -27,6 +27,7 @@ pnpm test                    # turbo run test（Vitest，逐包）
 pnpm test:audit              # 测试巡检（口径见 §5）
 pnpm test:cov                # 生成各包 coverage/lcov.info（CI 用，带阈值门禁）
 pnpm sonar:local             # 本地 Docker SonarQube 扫描当前工作区（创建 PR 前先跑；先 pnpm test:cov）
+pnpm sonar:sync              # 把 SonarCloud 的 TS 品质配置与门禁条件同步到本地（对齐后 sonar:local 才接近线上）
 pnpm check                   # 本地聚合门禁 = lint:ci + format:check + typecheck + test:audit + test:cov
 pnpm test:projects           # 根 projects 一次性跑全仓（本地；可按 --project 筛选）
 pnpm test:watch              # 根 projects 监听模式
@@ -123,7 +124,7 @@ src/renderer/src/theme/       主题唯一入口（ThemeProvider/useTheme、toke
 
 - **codegraph（代码理解）**：仓库根有本机 `.codegraph/` 索引（数据库与日志不入库；MCP server 以 `codegraph serve --mcp` 提供；重建 `codegraph index .`，增量 `codegraph sync .`，状态 `codegraph status .`）。可用时先 `codegraph_explore`（自然语言问题或符号/文件名，一次返回相关符号源码、调用路径与影响面），返回的源码等价于已读过，不要再复核；索引过期、目标不是代码（配置/非代码文本/生成文件）、调用失败超时或需要确切字节时改用 `read`/`grep`/`glob`。
 - **shadcn（组件查询、添加与排错）**：本机已在 `~/.dsh/dsh-mcp-tools/state.json` 登记并启用 `shadcn` server（`npx -y shadcn@latest mcp`）。查询 registry、看组件源码/示例、取添加命令、组件审计走它的 `mcp__shadcn__*` 工具（`search_items_in_registries`、`view_items_in_registries`、`get_item_examples_from_registries`、`get_add_command_for_items`、`get_audit_checklist`、`get_project_registries`、`list_items_in_registries`）；会话把它分页掉时先 `tool_activate({ namespace: "shadcn" })`。MCP 不可用、未初始化或需确切字节时回退项目 CLI：`pnpm dlx shadcn@latest search|view|add|info`（本仓 packageManager 是 pnpm；组件按 CLI 输出的 `add` 命令落盘）；项目配置在 `apps/desktop/components.json`（`@/` 别名在 `tsconfig.web.json`）。antd MCP 已不再使用。
-- **SonarQube（质量分析）**：本地 Docker 实例 `pnpm sonar:local`（社区版，单分支，扫当前工作区；脚本 `scripts/sonar-local.mjs` + `docker-compose.sonar.yml`，凭据 `.sonar-local.env`）在创建 PR 前先跑，见 §6；云端项目 key `Cooooooler_voice-training`（org `cooooooler`，见 `sonar-project.properties`）。改代码后、提交/合并前查质量门禁与新增 issue；PR 上 SonarCloud Code Analysis 提出的问题必须全部解决后才可合并（见 §6）；`branch` 与 `pullRequest` 二选一，都不传查默认分支（master）；PR 查询的 key 取自 `list_pull_requests`，绝不传 git 分支名。
+- **SonarQube（质量分析）**：本地 Docker 实例 `pnpm sonar:local`（社区版，单分支，扫当前工作区；脚本 `scripts/sonar-local.mjs` + `docker-compose.sonar.yml`，凭据 `.sonar-local.env`）在创建 PR 前先跑，见 §6；云端项目 key `Cooooooler_voice-training`（org `cooooooler`，见 `sonar-project.properties`）。本地默认绑定的 TS 配置只有 `Sonar way core` 199 条规则、门禁也含 `new_violations`，会漏掉 Cloud 能报的问题；用 `pnpm sonar:sync`（`scripts/sonar-sync-cloud.mjs`）把 Cloud 的 TS 配置文件与门禁条件同步到本地（需本地容器已启动；Cloud 凭据取环境变量 `SONARQUBE_TOKEN`/`SONARQUBE_ORG` 或 DSH 的 sonarqube MCP 配置）。社区版仍无多分支/PR 模式，新代码基线是上一次扫描。改代码后、提交/合并前查质量门禁与新增 issue：**用 `mcp__sonarqube__*` 工具查 SonarCloud（`search_sonar_issues_in_projects`、`get_project_quality_gate_status`、`get_component_measures` 等，`pullRequest` 传 PR 号/key、或 `branch`；两者二选一，都不传查默认分支），不要再用 `curl` 手工调 SonarCloud REST API**；MCP 不可用或需要 MCP 未暴露的字段时再退回 REST。PR 查询的 key 取自 `list_pull_requests`，绝不传 git 分支名。PR 上 SonarCloud Code Analysis 提出的问题必须全部解决后才可合并（见 §6）。
 - **GitHub**：PR/issue/评审/检查默认 `gh` CLI（流程见 §6）；需要结构化数据、行内 review 线程或 Copilot review 时走 `github` MCP（会话挂载时）；长文本用 `--body-file`。
 - **WebStorm / 浏览器**：IDE 能力优先走 `webstorm`（未挂载时回退本机命令），页面/调试走 `browser`/`chrome-devtools`；构建产物、`dist/` 仍以真实命令验证。
 
