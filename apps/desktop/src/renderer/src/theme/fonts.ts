@@ -53,7 +53,7 @@ export function systemFontFamily(choice: FontChoice): string | null {
     : null;
 }
 
-const BACKSLASH = String.fromCharCode(92);
+const BACKSLASH = String.fromCodePoint(92);
 
 /** 族名进 CSS 前转义反斜杠与双引号，避免拼出非法 font-family */
 function escapeFamily(family: string): string {
