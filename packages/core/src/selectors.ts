@@ -180,6 +180,48 @@ export interface HeatYearColumn {
   cells: (HeatDay | null)[];
 }
 
+/** 一格的状态：有计划日时按完成度，没有时区分「本轮前/未来」与休息日 */
+function heatKindOf(
+  day: PlanDay | undefined,
+  doneCount: number,
+  total: number,
+  iso: string,
+  today: string,
+  plan: Plan | null,
+): HeatKind {
+  if (!day) {
+    if (!plan || iso < plan.startDate || iso > today) return 'idle';
+    return 'rest';
+  }
+  if (total > 0 && doneCount >= total) return 'done';
+  if (doneCount > 0) return 'partial';
+  return iso < today ? 'missed' : 'empty';
+}
+
+/** 单个日历日的格子；超过 today 的用 null 占位 */
+function heatCellOf(
+  state: VTState,
+  byDate: Map<string, PlanDay>,
+  iso: string,
+  today: string,
+  future: boolean,
+): HeatDay | null {
+  if (future) return null;
+  const day = byDate.get(iso);
+  const doneCount = day
+    ? day.items.filter((it) => doneIds(state, iso).includes(it.id)).length
+    : 0;
+  const total = day ? day.items.length : 0;
+  return {
+    date: iso,
+    done: doneCount,
+    total,
+    ratio: total ? doneCount / total : 0,
+    kind: heatKindOf(day, doneCount, total, iso, today, state.plan),
+    today: iso === today,
+  };
+}
+
 /**
  * 最近一年的日历格数据：截至 today 的 365 天，按自然周（周一–周日）分列、每列 7 行。
  * 第一列可能不满 7 格（一个月之前的空位用 null 占位）。
@@ -189,8 +231,7 @@ export function heatYear(state: VTState, today: string): HeatYearColumn[] {
   const start = new Date(end);
   start.setDate(start.getDate() - 364);
   // 回退到周一，保证每列从周一开始
-  const lead = (start.getDay() + 6) % 7;
-  start.setDate(start.getDate() - lead);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
   const plan = state.plan;
   const byDate = new Map(allDays(plan).map((d) => [d.date, d] as const));
   const out: HeatYearColumn[] = [];
@@ -200,33 +241,9 @@ export function heatYear(state: VTState, today: string): HeatYearColumn[] {
     const cells: (HeatDay | null)[] = [];
     for (let i = 0; i < 7; i += 1) {
       const iso = toISO(cursor);
-      if (cursor.getTime() > end.getTime()) {
-        cells.push(null);
-      } else {
-        const day = byDate.get(iso);
-        const done = day ? doneIds(state, iso) : [];
-        const doneCount = day
-          ? day.items.filter((it) => done.includes(it.id)).length
-          : 0;
-        const total = day ? day.items.length : 0;
-        let kind: HeatKind = 'rest';
-        if (day) {
-          if (total > 0 && doneCount >= total) kind = 'done';
-          else if (doneCount > 0) kind = 'partial';
-          else if (iso < today) kind = 'missed';
-          else kind = 'empty';
-        } else if (!plan || iso < plan.startDate || iso > today) {
-          kind = 'idle';
-        }
-        cells.push({
-          date: iso,
-          done: doneCount,
-          total,
-          ratio: total ? doneCount / total : 0,
-          kind,
-          today: iso === today,
-        });
-      }
+      cells.push(
+        heatCellOf(state, byDate, iso, today, cursor.getTime() > end.getTime()),
+      );
       cursor.setDate(cursor.getDate() + 1);
     }
     const week = plan ? calendarWeek(plan.startDate, columnMonday) : 0;

@@ -39,7 +39,7 @@ import {
   roundFinished,
   todayISO,
 } from '@vt/core';
-import type { Assessment, ScoreKey, Scores } from '@vt/shared';
+import type { Assessment, ScoreKey, Scores, VTState } from '@vt/shared';
 import { ChevronDown } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
@@ -76,6 +76,92 @@ function historyRows<T extends Assessment>(assessments: T[]): T[] {
   return assessments.slice().reverse();
 }
 
+interface AssessGate {
+  formDisabled: boolean;
+  finishedBlocked: boolean;
+  canSubmit: boolean;
+  hint: string;
+  blockedReason: string | null;
+  scored: Record<ScoreKey, number>;
+}
+
+const PLAN_HINT = '提交后会自动保存本次录音并绑定评估，只重排明天的练习';
+const FIRST_HINT =
+  '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 提交后自动保存录音，生成 100 天训练日路线。基线当天就进入第 1 天；完成当天练习并提交复评后，才记作完成一天并进入下一天。';
+
+/** 提交按钮禁用时的原因（tooltip 文案）；可以提交时返回 null */
+function blockedReasonOf(
+  finishedBlocked: boolean,
+  practicePending: boolean,
+  dayReady: boolean,
+  take: AssessTake | null,
+): string | null {
+  if (finishedBlocked) return '本轮已完成，可在今日页进入下一轮';
+  if (practicePending) return PRACTICE_FIRST_HINT;
+  if (!dayReady) return '先完成今天的全部练习，才能提交复评';
+  if (take === null) {
+    return '还不能提交：请先完成一段录音；提交后会自动保存并绑定这次评估。';
+  }
+  if (take.median === null) {
+    return '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
+  }
+  return null;
+}
+
+/** 复评表单的门禁与提示：今天练习没勾完（含已复评日被取消勾选）时整表禁用 */
+function assessGate(
+  state: VTState,
+  today: string,
+  f0: number | null,
+  take: AssessTake | null,
+  self: Record<ScoreKey, number>,
+): AssessGate {
+  const plan = state.plan;
+  const submittedToday = plan !== null && reviewedOn(state, today);
+  const pending = currentDay(state);
+  const pendingDone =
+    pending !== null &&
+    !pending.locked &&
+    pending.date <= today &&
+    dayDone(state, pending);
+  const finishedBlocked =
+    plan !== null && !submittedToday && roundFinished(state);
+  const todayDay = findDay(plan, today);
+  const todayIncomplete =
+    todayDay !== null && todayDay.locked && !dayDone(state, todayDay);
+  const practicePending =
+    plan !== null &&
+    !roundFinished(state) &&
+    (todayIncomplete ||
+      (!submittedToday &&
+        pending !== null &&
+        !pending.locked &&
+        pending.date <= today &&
+        !dayDone(state, pending)));
+  const dayReady = plan === null || submittedToday || pendingDone;
+  const measuredPitch =
+    f0 === null ? 0 : (deriveScores({}, { f0Median: f0 }).pitchMeasured ?? 0);
+  const scored = { ...self, pitch: measuredPitch };
+  const hasTake = take !== null && take.median !== null;
+  const canSubmit = hasTake && !finishedBlocked && dayReady && !practicePending;
+  const blockedReason = blockedReasonOf(
+    finishedBlocked,
+    practicePending,
+    dayReady,
+    take,
+  );
+  let hint = plan ? PLAN_HINT : FIRST_HINT;
+  if (practicePending) hint = PRACTICE_FIRST_HINT;
+  return {
+    formDisabled: practicePending,
+    finishedBlocked,
+    canSubmit,
+    hint,
+    blockedReason,
+    scored,
+  };
+}
+
 export default function AssessPage(): ReactNode {
   // 本页要读 scores / profile / plan / assessments 四张切片，且 assessments 还要 reverse() 出新数组，
   // 逐片选择器每次都会返回新引用导致无限重渲染，所以整体订阅。
@@ -96,67 +182,11 @@ export default function AssessPage(): ReactNode {
   const [resetKey, setResetKey] = useState(0);
   // 录音按钮行与卡片标题同一行：portal 进 CardHeader 里的这个容器
   const [controlsEl, setControlsEl] = useState<HTMLDivElement | null>(null);
-  // 有 plan 时：今天已提交过可覆盖重提；否则要求当天练习全部勾完且本轮未结束
   const today = todayISO();
   const plan = state.plan;
-  // 基线评估（kind === 'baseline'）不算「今天已完成复评」：基线当天做完第 1 天课程后仍可复评。
-  // reviewedOn 还要求那条评估对应的训练日练习确实全部勾完，避免只有一条记录就解锁复评。
+  const gate = assessGate(state, today, f0, take, self);
+  const { formDisabled, canSubmit, hint, blockedReason, scored } = gate;
   const submittedToday = plan !== null && reviewedOn(state, today);
-  const pending = currentDay(state);
-  const pendingDone =
-    pending !== null &&
-    !pending.locked &&
-    pending.date <= today &&
-    dayDone(state, pending);
-  const finishedBlocked =
-    plan !== null && !submittedToday && roundFinished(state);
-  // 今天已复评并锁定的那一天被取消勾选：待完成日已排到明天，仍要先补完今天
-  const todayDay = findDay(plan, today);
-  const todayIncomplete =
-    todayDay !== null && todayDay.locked && !dayDone(state, todayDay);
-  const practicePending =
-    plan !== null &&
-    !roundFinished(state) &&
-    (todayIncomplete ||
-      (!submittedToday &&
-        pending !== null &&
-        !pending.locked &&
-        pending.date <= today &&
-        !dayDone(state, pending)));
-  // 今天还有练习没勾完：整张表单（录音、自评、场景、备注、提交）都锁住
-  const formDisabled = practicePending;
-  const dayReady = plan === null || submittedToday || pendingDone;
-  // 音高行只读，直接回显录音测量分（(F0−100)/(250−100)×100 夹到 0–100 取整）；无有效录音时为 0
-  const measuredPitch =
-    f0 === null ? 0 : (deriveScores({}, { f0Median: f0 }).pitchMeasured ?? 0);
-  // 音高用测量分覆盖自评值：其余四项仍是用户自评；提交时 self.pitch = 测量分
-  const scored = { ...self, pitch: measuredPitch };
-  const canSubmit =
-    take !== null &&
-    take.median !== null &&
-    !finishedBlocked &&
-    dayReady &&
-    !formDisabled;
-  let blockedReason: string | null = null;
-  if (finishedBlocked) {
-    blockedReason = '本轮已完成，可在今日页进入下一轮';
-  } else if (practicePending) {
-    blockedReason = PRACTICE_FIRST_HINT;
-  } else if (!dayReady) {
-    blockedReason = '先完成今天的全部练习，才能提交复评';
-  } else if (take === null) {
-    blockedReason =
-      '还不能提交：请先完成一段录音；提交后会自动保存并绑定这次评估。';
-  } else if (take.median === null) {
-    blockedReason =
-      '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
-  }
-
-  const hint = formDisabled
-    ? PRACTICE_FIRST_HINT
-    : state.plan
-      ? '提交后会自动保存本次录音并绑定评估，只重排明天的练习'
-      : '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 提交后自动保存录音，生成 100 天训练日路线。基线当天就进入第 1 天；完成当天练习并提交复评后，才记作完成一天并进入下一天。';
 
   const baselines = historyRows(baselineAssessments(state.assessments));
   const reviews = historyRows(reviewAssessments(state.assessments));

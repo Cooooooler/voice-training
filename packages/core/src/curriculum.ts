@@ -1188,7 +1188,7 @@ export function completeDay(
   cur.locked = true;
   const done = new Set(plan.practiced ?? []);
   done.add(submitISO);
-  plan.practiced = [...done].sort();
+  plan.practiced = [...done].sort((a, b) => a.localeCompare(b));
   const nextIndex = cur.dayIndex + 1;
   if (nextIndex > ROUND_DAYS) {
     plan.finishedAt = Date.now();
@@ -1234,9 +1234,8 @@ export function practicedDates(
   const days = allDays(plan);
   for (const [iso, ck] of Object.entries(checkins)) {
     const day = days.find((d) => d.date === iso);
-    if (day && isDayDone(day, ck)) out.add(iso);
-    else if (pending && pending.date <= iso && isDayDone(pending, ck))
-      out.add(iso);
+    const active = day ?? (pending && pending.date <= iso ? pending : null);
+    if (active && isDayDone(active, ck)) out.add(iso);
   }
   return out;
 }
@@ -1303,41 +1302,55 @@ export function settleMissed(
   const yesterday = addDays(todayISO, -1);
   for (const day of days) {
     if (day.date >= todayISO) continue;
-    if (day.locked) {
-      // 已锁定的历史日只按它自己的到期日结算（本轮完成后不再追责）
-      if (!plan.finishedAt && !practiced.has(day.date)) missed.add(day.date);
-      continue;
-    }
-    if (day === pending) {
-      // 待完成日会顺延到做完：原定日到昨天，每一天都是一次补课机会，
-      // 没勾完的那天记一次未完成；连续练满 6 天后的强制休息日不算有课。
-      const cursor = parseISO(day.date);
-      while (toISO(cursor) <= yesterday) {
-        const iso = toISO(cursor);
-        if (!practiced.has(iso) && !forcedRestOnDate(practiced, iso)) {
-          missed.add(iso);
-        }
-        cursor.setDate(cursor.getDate() + 1);
-      }
-    } else if (!practiced.has(day.date)) {
-      missed.add(day.date);
-    }
+    settleDay(day, day === pending, plan, practiced, missed, yesterday);
   }
-  plan.missed = [...missed].sort();
-  const allowance = normalizeRestDays(plan.restDays);
+  plan.missed = [...missed].sort((a, b) => a.localeCompare(b));
+  return { plan, failed: overAllowance(plan) };
+}
+
+/** 结算单个已到期（date < today）的训练日：计入 missed 集合 */
+function settleDay(
+  day: PlanDay,
+  isPending: boolean,
+  plan: Plan,
+  practiced: Set<string>,
+  missed: Set<string>,
+  yesterday: string,
+): void {
+  if (day.locked) {
+    // 已锁定的历史日只按它自己的到期日结算（本轮完成后不再追责）
+    if (!plan.finishedAt && !practiced.has(day.date)) missed.add(day.date);
+    return;
+  }
+  if (!isPending) {
+    if (!practiced.has(day.date)) missed.add(day.date);
+    return;
+  }
+  // 待完成日会顺延到做完：原定日到昨天，每一天都是一次补课机会，
+  // 没勾完的那天记一次未完成；连续练满 6 天后的强制休息日不算有课。
+  const cursor = parseISO(day.date);
+  while (toISO(cursor) <= yesterday) {
+    const iso = toISO(cursor);
+    if (!practiced.has(iso) && !forcedRestOnDate(practiced, iso)) {
+      missed.add(iso);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+}
+
+/** 任一自然周未完成天数超过允许休息天数即本轮失败 */
+function overAllowance(plan: Plan): boolean {
+  const threshold = normalizeRestDays(plan.restDays) + 1;
   const perWeek = new Map<number, number>();
-  for (const date of plan.missed) {
+  for (const date of plan.missed ?? []) {
     if (date < plan.startDate) continue;
     const wk = calendarWeek(plan.startDate, date);
     perWeek.set(wk, (perWeek.get(wk) ?? 0) + 1);
   }
-  // 「一周旷课超过设定的休息日数」才失败：未完成天数 > 允许休息天数
-  const threshold = allowance + 1;
-  let failed = false;
   for (const n of perWeek.values()) {
-    if (n >= threshold) failed = true;
+    if (n >= threshold) return true;
   }
-  return { plan, failed };
+  return false;
 }
 
 function addDays(iso: string, delta: number): string {

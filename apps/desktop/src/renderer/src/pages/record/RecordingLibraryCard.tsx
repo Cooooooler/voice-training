@@ -243,7 +243,13 @@ export function RecordingLibraryCard({
       </CardHeader>
       <CardContent>
         {content}
-        <audio ref={player.audioRef} preload="none" className="hidden" />
+        {/* 纯音频试听、无视频画面；S4084 误报，NOSONAR 须与元素首行同行 */}
+        {/* prettier-ignore */}
+        <audio // NOSONAR: 纯音频试听，无视频画面，字幕轨不适用
+          ref={player.audioRef}
+          preload="none"
+          className="hidden"
+        />
       </CardContent>
     </Card>
   );

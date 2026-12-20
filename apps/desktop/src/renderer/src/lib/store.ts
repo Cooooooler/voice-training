@@ -19,6 +19,7 @@ import {
   weekOf,
 } from '@vt/core';
 import type {
+  Assessment,
   Checkin,
   Plan,
   PlanDay,
@@ -265,6 +266,106 @@ export function setNote(date: string, note: string): void {
   });
 }
 
+type AssessmentBase = Omit<Assessment, 'kind' | 'dayIndex' | 'round' | 'week'>;
+
+/** 首次基线：建第 1 天路线并写入 baseline 评估（不挂训练日） */
+function writeBaseline(
+  draft: VTState,
+  date: string,
+  scores: Scores,
+  base: AssessmentBase,
+): void {
+  const round = draft.round || 1;
+  draft.plan = buildPlan({
+    startDate: date,
+    restDays: draft.profile.restDays,
+    minutes: draft.profile.minutes,
+    scores,
+    round,
+  });
+  draft.round = round;
+  draft.assessments.push({ ...base, kind: 'baseline', round, week: 1 });
+  draft.profile.startDate = date;
+}
+
+/** 同一轮同一天已有的复评（只认 kind=review） */
+function existingReview(
+  draft: VTState,
+  date: string,
+): ReviewAssessment | undefined {
+  const plan = draft.plan;
+  if (!plan || !reviewedOn(draft, date)) return undefined;
+  return draft.assessments.find(
+    (a): a is ReviewAssessment =>
+      a.kind === 'review' && a.date === date && a.round === plan.round,
+  );
+}
+
+/** 覆盖当天已有复评：必要时重排下一天、清理旧录音账本，返回应删除的旧录音 */
+function overwriteReview(
+  draft: VTState,
+  input: AssessInput,
+  date: string,
+  scores: Scores,
+  base: AssessmentBase,
+  existing: ReviewAssessment,
+): string | null {
+  const plan = draft.plan!;
+  const pending = pendingDay(plan);
+  if (!plan.finishedAt && pending && !pending.locked && pending.date > date) {
+    refreshPendingDay(plan, scores, plan.minutes);
+  }
+  const idx = draft.assessments.indexOf(existing);
+  const oldRel = existing.recording;
+  if (oldRel && oldRel !== input.recording && plan.pendingRecordings) {
+    plan.pendingRecordings = plan.pendingRecordings.filter((r) => r !== oldRel);
+  }
+  const stale =
+    oldRel &&
+    oldRel !== input.recording &&
+    !draft.assessments.some((a, i) => i !== idx && a.recording === oldRel)
+      ? oldRel
+      : null;
+  draft.assessments[idx] = {
+    ...base,
+    kind: 'review',
+    round: existing.round,
+    dayIndex: existing.dayIndex,
+    week: existing.week,
+  };
+  return stale;
+}
+
+/** 新复评：要求当天练习全部勾完，锁定当天并排下一天 */
+function appendReview(
+  draft: VTState,
+  date: string,
+  scores: Scores,
+  base: AssessmentBase,
+): void {
+  const plan = draft.plan!;
+  const day = pendingDay(plan);
+  if (
+    plan.finishedAt ||
+    !day ||
+    day.locked ||
+    day.date > date ||
+    !isDayDone(day, draft.checkins[day.date])
+  ) {
+    throw new Error('当天练习还没全部完成，完成后再提交复评');
+  }
+  const dayIndex = day.dayIndex;
+  const week = weekOf(plan, day.date);
+  completeDay(plan, scores, date);
+  draft.assessments.push({
+    ...base,
+    kind: 'review',
+    round: plan.round,
+    dayIndex,
+    week,
+  });
+}
+
 export function submitAssessment(input: AssessInput): { first: boolean } {
   if (!input.recording) throw new Error('没有录音不能提交评估');
   if (input.f0 === null) throw new Error('没有测到有效音高，不能提交评估');
@@ -289,91 +390,15 @@ export function submitAssessment(input: AssessInput): { first: boolean } {
         recording: input.recording,
       };
       if (!draft.plan) {
-        const round = draft.round || 1;
-        draft.plan = buildPlan({
-          startDate: date,
-          restDays: draft.profile.restDays,
-          minutes: draft.profile.minutes,
-          scores,
-          round,
-        });
-        draft.round = round;
-        draft.assessments.push({
-          ...base,
-          kind: 'baseline',
-          round,
-          week: 1,
-        });
-        draft.profile.startDate = date;
+        writeBaseline(draft, date, scores, base);
       } else {
-        const plan = draft.plan;
-        // 只有「复评」才算当天已提交；基线不对应训练日，所以基线当天做完
-        // 第 1 天课程后仍可复评并记作完成第 1 天。并且那条复评对应的训练日
-        // 必须确实全部勾完：光有一条复评记录不能解锁复评。
-        const existing = reviewedOn(draft, date)
-          ? draft.assessments.find(
-              (a): a is ReviewAssessment =>
-                a.kind === 'review' &&
-                a.date === date &&
-                a.round === plan.round,
-            )
-          : undefined;
-        if (existing) {
-          const pending = pendingDay(plan);
-          if (
-            !plan.finishedAt &&
-            pending &&
-            !pending.locked &&
-            pending.date > date
-          ) {
-            refreshPendingDay(plan, scores, plan.minutes);
-          }
-          const idx = draft.assessments.indexOf(existing);
-          const oldRel = existing.recording;
-          if (oldRel && oldRel !== input.recording && plan.pendingRecordings) {
-            plan.pendingRecordings = plan.pendingRecordings.filter(
-              (r) => r !== oldRel,
-            );
-          }
-          if (
-            oldRel &&
-            oldRel !== input.recording &&
-            !draft.assessments.some(
-              (a, i) => i !== idx && a.recording === oldRel,
-            )
-          ) {
-            staleRecording = oldRel;
-          }
-          draft.assessments[idx] = {
-            ...base,
-            kind: 'review',
-            round: existing.round,
-            dayIndex: existing.dayIndex,
-            week: existing.week,
-          };
-        } else {
-          const day = pendingDay(plan);
-          if (
-            plan.finishedAt ||
-            !day ||
-            day.locked ||
-            day.date > date ||
-            !isDayDone(day, draft.checkins[day.date])
-          ) {
-            throw new Error('当天练习还没全部完成，完成后再提交复评');
-          }
-          const dayIndex = day.dayIndex;
-          const week = weekOf(plan, day.date);
-          completeDay(plan, scores, date);
-          draft.assessments.push({
-            ...base,
-            kind: 'review',
-            round: plan.round,
-            dayIndex,
-            week,
-          });
-        }
+        const existing = existingReview(draft, date);
+        const stale = existing
+          ? overwriteReview(draft, input, date, scores, base, existing)
+          : appendReview(draft, date, scores, base);
+        staleRecording = stale ?? null;
       }
+
       draft.scores = scores;
       draft.profile.goals = goals;
       if (draft.plan) {

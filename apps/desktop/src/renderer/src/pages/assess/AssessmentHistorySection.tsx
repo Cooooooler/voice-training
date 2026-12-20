@@ -100,7 +100,8 @@ export function AssessmentHistorySection({
             />
           </CardContent>
         </Card>
-      ) : baselines.length === 0 ? (
+      ) : null}
+      {reviews.length === 0 && baselines.length === 0 ? (
         <Card>
           <CardContent>
             <Empty className="border-0 p-0 md:p-0">

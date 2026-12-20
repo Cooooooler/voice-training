@@ -117,16 +117,12 @@ function HeaderStats(): ReactNode {
       ).length
     : 0;
 
+  let dayText = '第 — 天 / 100';
+  if (current !== null) dayText = `第 ${current.dayIndex} 天 / 100`;
+  else if (last !== null) dayText = `第 ${last} 天 / 100`;
+
   const items = [
-    {
-      title: '训练日',
-      value:
-        current !== null
-          ? `第 ${current.dayIndex} 天 / 100`
-          : last !== null
-            ? `第 ${last} 天 / 100`
-            : '第 — 天 / 100',
-    },
+    { title: '训练日', value: dayText },
     { title: '连续', value: String(streak(state)) },
     {
       title: '今日',

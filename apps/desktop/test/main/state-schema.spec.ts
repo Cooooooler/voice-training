@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { eq } from 'drizzle-orm';
 import { promises as fsp } from 'node:fs';
 import { afterEach, describe, expect } from 'vitest';
 import {
@@ -8,6 +9,7 @@ import {
   checkinsTable,
   closeDb,
   getDb,
+  metaTable,
   planDayItemsTable,
   planDaysTable,
   planHistoryDaysTable,
@@ -331,6 +333,26 @@ describe('规范化拆表', () => {
     } finally {
       raw.close();
     }
+  });
+});
+
+describe('readSlot 兜底', () => {
+  it('plan 标记为存在但 plan 行缺失时读回 plan: null，其余照常还原', async () => {
+    await writeState(JSON.stringify(sampleState()));
+    const db = getDb(paths().dbFile);
+    const rawMeta = new Map(
+      db
+        .select()
+        .from(metaTable)
+        .all()
+        .map((r) => [r.slot + '/' + r.key, r.value]),
+    );
+    expect(rawMeta.get('current/plan')).toBe('1');
+    // 删掉当前轮的 plan 行：标记还在、行没了 → readPlan 返回 null 而不是抛错
+    db.delete(planTable).where(eq(planTable.slot, 'current')).run();
+    const back = JSON.parse((await readState()) as string);
+    expect(back.plan).toBeNull();
+    expect(back.profile.minutes).toBe(20);
   });
 });
 
