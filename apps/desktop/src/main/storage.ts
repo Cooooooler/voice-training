@@ -1006,9 +1006,10 @@ export async function discardRecording(rel: string): Promise<void> {
  * 绝对路径、多余层级、上跳、控制字符一律 bad path。
  */
 function splitRel(rel: string): [string, string, string] {
-  const parts = String(rel)
-    .split(/[\\/]+/)
-    .filter((p) => p.length > 0);
+  const text = String(rel);
+  // 绝对路径（含 Windows 盘符 C: 与 UNC 前缀）一律拒绝；本函数只接受三段相对路径
+  if (/^(?:[\\/]|[A-Za-z]:)/.test(text)) throw new Error('bad path');
+  const parts = text.split(/[\\/]+/).filter((p) => p.length > 0);
   if (parts.length !== 3) throw new Error('bad path');
   const [round, week, file] = parts as [string, string, string];
   // basename 掐掉目录成分；对不上说明这一段本身带路径结构
