@@ -171,8 +171,12 @@ function vfpRuntimePlugin(): Plugin {
 
 // 一次配置、三份独立构建（main / preload / renderer），产物各自落进 out/{main,preload,renderer}。
 export default defineConfig({
-  // 主进程与 preload 把 dependencies 外部化：只有 renderer 才做打包
-  main: { plugins: [externalizeDepsPlugin()] },
+  // 主进程与 preload 把 dependencies 外部化：只有 renderer 才做打包。
+  // @vt/core 是纯 ESM 工作区包（exports 只有 import 条件），CJS 主进程 require 它会报
+  // ERR_PACKAGE_PATH_NOT_EXPORTED，所以这里显式排除、由 electron-vite 把它打包进主进程产物。
+  main: {
+    plugins: [externalizeDepsPlugin({ exclude: ['@vt/core'] })],
+  },
   preload: { plugins: [externalizeDepsPlugin()] },
 
   renderer: {
