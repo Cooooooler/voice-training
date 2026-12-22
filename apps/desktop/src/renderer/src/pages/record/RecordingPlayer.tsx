@@ -131,7 +131,7 @@ export function useRecordingPlayer(
     () =>
       Object.entries(sources)
         .map(([rel, src]) => rel + '\u0000' + src)
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .join('\u0001'),
     [sources],
   );
@@ -214,8 +214,8 @@ export function useRecordingPlayer(
         ? audio.duration
         : stateRef.current.duration;
     // 预探测已经知道这段录音的时长时，播放器尚未 loadedmetadata 也能拖到正确位置
-    if (!(duration > 0)) duration = durationsRef.current[rel] ?? 0;
-    if (!(duration > 0)) return;
+    if (duration <= 0) duration = durationsRef.current[rel] ?? 0;
+    if (duration <= 0) return;
     const r = Math.min(1, Math.max(0, ratio));
     const t = r * duration;
     audio.currentTime = t;
@@ -309,7 +309,7 @@ export function useRecordingPlayer(
     const probes = probesRef.current;
     const probingSrcs = probingSrcRef.current;
     const stopAll = (): void => {
-      for (const stop of [...probes.values()]) stop();
+      for (const stop of probes.values()) stop();
       probes.clear();
       probingSrcs.clear();
     };
