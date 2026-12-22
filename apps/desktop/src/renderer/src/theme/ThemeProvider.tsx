@@ -243,9 +243,6 @@ export function ThemeProvider({
         root.style.setProperty(key, value);
       }
     }
-    void window.vt?.window
-      ?.setTitleBarTheme?.(resolvedTheme)
-      .catch(() => undefined);
   }, [resolvedTheme]);
 
   const contextValue = useMemo(

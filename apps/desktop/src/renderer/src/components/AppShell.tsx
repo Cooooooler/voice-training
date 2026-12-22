@@ -47,7 +47,6 @@ import {
   currentDay,
   dayOf,
   forcedRest,
-  globalStats,
   phaseOf,
   streak,
   todayISO,
@@ -104,11 +103,7 @@ function HeaderStats(): ReactNode {
     const days = allDays(s.plan);
     return days.at(-1)?.dayIndex ?? null;
   });
-  const state = { plan, checkins } as Parameters<typeof globalStats>[0];
-  const stats = globalStats(state);
-  const totalPct = stats.total
-    ? Math.round((stats.done / stats.total) * 100)
-    : 0;
+  const state = { plan, checkins } as Parameters<typeof dayOf>[0];
   const todayPlan = dayOf(state, todayISO());
   const forced = forcedRest(state, todayISO());
   const doneToday = todayPlan
@@ -122,7 +117,8 @@ function HeaderStats(): ReactNode {
   else if (last !== null) dayText = `第 ${last} 天 / 100`;
 
   const items = [
-    { title: '训练日', value: dayText },
+    // 总进度 = 当前训练日序号 / 100（休息日不占 dayIndex）
+    { title: '总进度', value: dayText },
     { title: '连续', value: String(streak(state)) },
     {
       title: '今日',
@@ -131,7 +127,6 @@ function HeaderStats(): ReactNode {
           ? '休息'
           : doneToday + '/' + todayPlan.items.length,
     },
-    { title: '总进度', value: totalPct + '%' },
   ];
 
   return (

@@ -190,7 +190,6 @@ export function AssessRecorder({
       )}
       <span className="vt-record-timer vt-num text-[calc(14px*var(--vt-font-scale,1))] text-foreground">
         {mmss(recorder.elapsedMs)}
-        {recorder.justSaved ? ' (已保存)' : ''}
       </span>
     </div>
   );
@@ -279,6 +278,12 @@ export function AssessRecorder({
               <RecordingSeekSlider rel={relId} player={player} />
             </div>
           </div>
+          <span
+            data-slot="take-progress"
+            aria-hidden="true"
+            className="vt-rec-progress vt-rec-progress-bar pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[6px]"
+            style={recordingProgressStyle(player.state)}
+          />
         </div>
       ) : null}
       {/* 纯音频试听、无视频画面；S4084 误报，NOSONAR 须与元素首行同行 */}

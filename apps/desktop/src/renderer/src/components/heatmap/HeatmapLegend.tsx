@@ -26,7 +26,7 @@ export function HeatmapLegend({
       swatch: { background: heat.partial, border: '1px solid ' + heat.partial },
     },
     {
-      label: '未完成',
+      label: '未完成（休息日）',
       swatch: { background: heat.missed, border: '1px solid ' + heat.missed },
     },
     {
@@ -37,14 +37,7 @@ export function HeatmapLegend({
       },
     },
     {
-      label: '休息日',
-      swatch: {
-        background: heat.off,
-        border: '1px dashed ' + tokens.colorBorderSecondary,
-      },
-    },
-    {
-      label: '本轮前 / 未来',
+      label: '本轮前',
       swatch: {
         background: heat.idle,
         border: '1px solid ' + tokens.colorBorderSecondary,

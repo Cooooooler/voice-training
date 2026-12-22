@@ -78,6 +78,8 @@ function historyRows<T extends Assessment>(assessments: T[]): T[] {
 
 interface AssessGate {
   formDisabled: boolean;
+  /** 练习没完成、本轮已结束，或还没录音时，自评 / 场景 / 备注都不可操作 */
+  fieldsDisabled: boolean;
   finishedBlocked: boolean;
   canSubmit: boolean;
   hint: string;
@@ -85,7 +87,8 @@ interface AssessGate {
   scored: Record<ScoreKey, number>;
 }
 
-const PLAN_HINT = '提交后会自动保存本次录音并绑定评估，只重排明天的练习';
+const PLAN_HINT =
+  '提交后会自动保存本次录音并绑定评估，并按新分数生成下一天的练习';
 const FIRST_HINT =
   '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 提交后自动保存录音，生成 100 天训练日路线。基线当天就进入第 1 天；完成当天练习并提交复评后，才记作完成一天并进入下一天。';
 
@@ -95,6 +98,7 @@ function blockedReasonOf(
   practicePending: boolean,
   dayReady: boolean,
   take: AssessTake | null,
+  goals: string[],
 ): string | null {
   if (finishedBlocked) return '本轮已完成，可在今日页进入下一轮';
   if (practicePending) return PRACTICE_FIRST_HINT;
@@ -104,6 +108,9 @@ function blockedReasonOf(
   }
   if (take.median === null) {
     return '还不能提交：这段录音没测到有效音高（需 60–400 Hz）。请重新录一段、正常说话，测出音高后再提交。';
+  }
+  if (goals.length === 0) {
+    return '还不能提交：请至少选择一个主要使用场景（影响迁移练习的排期）。';
   }
   return null;
 }
@@ -115,6 +122,7 @@ function assessGate(
   f0: number | null,
   take: AssessTake | null,
   self: Record<ScoreKey, number>,
+  goals: string[],
 ): AssessGate {
   const plan = state.plan;
   const submittedToday = plan !== null && reviewedOn(state, today);
@@ -143,17 +151,26 @@ function assessGate(
     f0 === null ? 0 : (deriveScores({}, { f0Median: f0 }).pitchMeasured ?? 0);
   const scored = { ...self, pitch: measuredPitch };
   const hasTake = take !== null && take.median !== null;
-  const canSubmit = hasTake && !finishedBlocked && dayReady && !practicePending;
+  // 表单先决条件：练习已完成、本轮未结束、并且已经录好一段有效录音
+  const fieldsDisabled = practicePending || finishedBlocked || take === null;
+  const canSubmit =
+    hasTake &&
+    goals.length > 0 &&
+    !finishedBlocked &&
+    dayReady &&
+    !practicePending;
   const blockedReason = blockedReasonOf(
     finishedBlocked,
     practicePending,
     dayReady,
     take,
+    goals,
   );
   let hint = plan ? PLAN_HINT : FIRST_HINT;
   if (practicePending) hint = PRACTICE_FIRST_HINT;
   return {
     formDisabled: practicePending,
+    fieldsDisabled,
     finishedBlocked,
     canSubmit,
     hint,
@@ -184,8 +201,15 @@ export default function AssessPage(): ReactNode {
   const [controlsEl, setControlsEl] = useState<HTMLDivElement | null>(null);
   const today = todayISO();
   const plan = state.plan;
-  const gate = assessGate(state, today, f0, take, self);
-  const { formDisabled, canSubmit, hint, blockedReason, scored } = gate;
+  const gate = assessGate(state, today, f0, take, self, goals);
+  const {
+    formDisabled,
+    fieldsDisabled,
+    canSubmit,
+    hint,
+    blockedReason,
+    scored,
+  } = gate;
   const submittedToday = plan !== null && reviewedOn(state, today);
 
   const baselines = historyRows(baselineAssessments(state.assessments));
@@ -194,7 +218,7 @@ export default function AssessPage(): ReactNode {
   const submit = async (): Promise<void> => {
     if (submittingRef.current || formDisabled) return;
     // 按钮禁用时不会走到这里；判空只为把片段与音高收窄成非空
-    if (take === null || take.median === null) return;
+    if (take === null || take.median === null || goals.length === 0) return;
     submittingRef.current = true;
     setSubmitting(true);
     let rel: string | null = null;
@@ -224,9 +248,9 @@ export default function AssessPage(): ReactNode {
           '路线已生成：基线当天就进入第 1 天；完成当天练习并提交复评后，今天算完成第 1 天，明天进入第 2 天',
         );
       } else if (submittedToday) {
-        toast.success('已覆盖当天复评记录，下一天的练习已按新分数重排');
+        toast.success('已覆盖当天复评记录，下一天的练习已按新分数重新生成');
       } else {
-        toast.success('复评已提交，明天的练习已按新分数重排');
+        toast.success('复评已提交，下一天的练习已按新分数生成');
       }
     } catch (e) {
       // 评估没写进去：丢弃刚写进暂存区的录音（两阶段写入，正式录音库不会出现孤儿）
@@ -350,8 +374,8 @@ export default function AssessPage(): ReactNode {
                             step={5}
                             value={[scored[d.key]]}
                             aria-label={d.label}
-                            disabled={readOnly || formDisabled}
-                            {...(readOnly || formDisabled
+                            disabled={readOnly || fieldsDisabled}
+                            {...(readOnly || fieldsDisabled
                               ? {}
                               : {
                                   onValueChange: (v: number[]) =>
@@ -414,7 +438,7 @@ export default function AssessPage(): ReactNode {
                           <Checkbox
                             id={'goal-' + g}
                             checked={goals.includes(g)}
-                            disabled={formDisabled}
+                            disabled={fieldsDisabled}
                             onCheckedChange={(checked) => {
                               setGoals((prev) => {
                                 const next = checked
@@ -447,7 +471,7 @@ export default function AssessPage(): ReactNode {
                       rows={3}
                       className="text-[calc(13px*var(--vt-font-scale,1))]"
                       value={note}
-                      disabled={formDisabled}
+                      disabled={fieldsDisabled}
                       onChange={(e) => setNote(e.target.value)}
                     />
                   </div>
@@ -474,8 +498,8 @@ export default function AssessPage(): ReactNode {
                         <TooltipContent side="top" className="max-w-[320px]">
                           {blockedReason ??
                             (submittedToday
-                              ? '今天已提交过，再次提交会覆盖当天记录并重排下一天'
-                              : '提交后会自动保存本次录音并绑定评估，只重排明天的练习')}
+                              ? '今天已提交过，再次提交会覆盖当天记录并重新生成下一天'
+                              : '提交后会自动保存本次录音并绑定评估，并按新分数生成下一天的练习')}
                         </TooltipContent>
                       </Tooltip>
                     </div>

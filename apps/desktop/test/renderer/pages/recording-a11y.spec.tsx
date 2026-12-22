@@ -156,7 +156,7 @@ describe('AssessPage 实时音高读数与无障碍', () => {
     expect(fill?.style.transform).toBe('scaleX(0.5)');
   });
 
-  it('停止录音后计时与已保存提示保留', async () => {
+  it('停止录音后计时冻结，但不显示「已保存」（提交前未真正落盘）', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
     renderPage(<AssessPage />);
@@ -164,7 +164,8 @@ describe('AssessPage 实时音高读数与无障碍', () => {
     await screen.findByRole('button', { name: '停止录音' });
     vi.setSystemTime(new Date(2026, 0, 5, 10, 0, 5));
     await user.click(screen.getByRole('button', { name: '停止录音' }));
-    expect(await screen.findByText('00:05 (已保存)')).toBeInTheDocument();
+    expect(await screen.findByText('00:05')).toBeInTheDocument();
+    expect(screen.queryByText(/已保存/)).toBeNull();
     expect(pitch.stopMeter).toHaveBeenCalledTimes(1);
   });
 });

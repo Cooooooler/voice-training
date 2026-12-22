@@ -253,7 +253,8 @@ export default function SettingsPage(): ReactNode {
                 <Label className="text-[calc(12px*var(--vt-font-scale,1))] font-medium text-muted-foreground">
                   每周休息几天（1-6）
                 </Label>
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* 固定行高：警告出现/消失时卡片高度不跳 */}
+                <div className="flex min-h-12 flex-wrap items-center justify-between gap-3">
                   <ToggleGroup
                     type="single"
                     spacing={0}

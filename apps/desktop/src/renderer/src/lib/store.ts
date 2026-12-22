@@ -369,6 +369,7 @@ function appendReview(
 export function submitAssessment(input: AssessInput): { first: boolean } {
   if (!input.recording) throw new Error('没有录音不能提交评估');
   if (input.f0 === null) throw new Error('没有测到有效音高，不能提交评估');
+  if (input.goals.length === 0) throw new Error('至少选择一个使用场景');
   const scores = deriveScores(
     input.self,
     input.f0 ? { f0Median: input.f0 } : null,

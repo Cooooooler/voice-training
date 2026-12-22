@@ -78,8 +78,11 @@
   - `tooltip`：`TooltipContent` 加 `vt-sketch-host vt-sketch-ink-border vt-sketch-tooltip`，内层 `SketchLayer shape="rect" radius={8} wash` 铺纸面底 + 墨色手绘描边（`.vt-sketch-tooltip` 规则），箭头保留。
   - `progress`：轨道铺 `SketchLayer shape="rect"`；填充指示条是 `vt-sketch-fill-bar`，内层再叠一层 `SketchLayer`（`wash`），颜色由 `indicatorStyle` 的 `background` 转成 `--vt-sketch-fill`，宽度仍由 `translateX` 控制。
   - 其余（card、tabs、toggle、toggle-group、separator、slider、pagination、dialog、sheet、popover、dropdown-menu、alert）：根元素为宿主并渲染 `SketchLayer`，形态按控件取 `shape` / `radius` / `inset`；dialog / sheet / popover / dropdown-menu / select-content 用 `vt-sketch-ink-soft`；slider 滑块用 `shape="ellipse"` + `vt-sketch-ink-accent`。
-- **业务层直接使用**：优先通过 shadcn 原语；版面级装饰线（顶栏/标题栏/页头/分组分隔）可在业务组件直接 `import` `SketchLayer`，配 `.vt-sketch-host` + 语义墨色类（`vt-sketch-ink-border` / `-input` / `-muted` / `-accent` / `-danger` / `-soft`；弹层与对话框用浅一档的 `-soft`），仍不得在业务组件写色值。现有位置：`AppShell`（侧栏导航项 `vt-sketch-host vt-sketch-hover vt-sketch-ink-border` + `interactive` 层、顶栏底线）、`WindowTitleBar`（品牌标记 `vt-sketch-solid vt-sketch-fill-primary` 与标题栏底线）、`PageHeader`（标题下强调线 `vt-sketch-ink-accent`）、`ExerciseCard`（状态描边，计时态 `vt-sketch-ink-accent`）、`AudioAnalysisDrawer`（`SheetHeader` 手绘底线）、`AssessPage`（`Collapsible` 外框与内容顶部分隔线）、`ProgressPage`（每周说明左侧竖线 `vertical`）、`SettingsPage`（训练日 `ToggleGroup` 外框与主题色卡外框）。
-- **使用面限制**：图表走 rough.js 插件、实时读数走 `Meter`、表格行不整行铺层，见 `docs/design-system.md` §7.5。
+- **业务层直接使用**：优先通过 shadcn 原语；版面级装饰线（顶栏/标题栏/页头/分组分隔）可在业务组件直接 `import` `SketchLayer`，配 `.vt-sketch-host` + 语义墨色类（`vt-sketch-ink-border` / `-input` / `-muted` / `-accent` / `-danger` / `-soft`；弹层与对话框用浅一档的 `-soft`），仍不得在业务组件写色值。现有位置：`AppShell`（侧栏导航项 `vt-sketch-host vt-sketch-hover vt-sketch-ink-border` + `interactive` 层、顶栏底线）、`WindowTitleBar`（品牌标记 `vt-sketch-solid vt-sketch-fill-primary`、标题栏底线；非 macOS 的右侧自绘窗口按钮复用 `Button ghost` 的 `icon-sm` 手绘层，按钮区 `.vt-titlebar-controls` 为 `-webkit-app-region: no-drag`，关闭按钮 hover 换 destructive 墨色；macOS 保留原生红绿灯不渲染这三个按钮）、`PageHeader`（标题下强调线 `vt-sketch-ink-accent`）、`ExerciseCard`（状态描边，计时态 `vt-sketch-ink-accent`）、`AudioAnalysisDrawer`（`SheetHeader` 手绘底线）、`AssessPage`（`Collapsible` 外框与内容顶部分隔线）、`ProgressPage`（每周说明左侧竖线 `vertical`）、`SettingsPage`（训练日 `ToggleGroup` 外框与主题色卡外框）。
+- **业务层手绘例外（录音试听进度）**：不铺 `SketchLayer` DOM，由 `styles.css` `@layer components` 绘制；`recordingProgressStyle` 只返回 `--vt-rec-pct`（与 `cursor: pointer`），不返回渐变。
+  - 底边条 `.vt-rec-progress` + `.vt-rec-progress-bar`（`h-[6px]`）：`::before` 用内联手绘路径 mask + `var(--destructive)` 填色，`mask-size` 随 `--vt-rec-pct` 变化；用于基线录音卡与待提交录音卡底边。
+  - 表格活动行 `.vt-rec-row-progress`：不使用 `::before`（`table-row` 上的绝对定位伪元素会生成匿名表格单元格，撑宽表格/触发横向滚动条/列宽抖动），改用行自身 `background-image`（`--vt-rec-row-fill` 为 drawably `scribbleFill` 生成的斜向涂鸦笔触、无外框，按行高等比缩放，`preserveAspectRatio="xMinYMid slice"`）与 `background-size: var(--vt-rec-pct) 100%`；进度增长只露出更多笔触，不拉伸图案。用于录音库表格与复评历史表格的活动行。
+- **使用面限制**：图表走 rough.js 插件、实时读数走 `Meter`、表格行不整行铺 `SketchLayer`，见 `docs/design-system.md` §7.5（录音试听进度是上述业务层手绘例外，拖动 seek 有效区仍为行底部 12px 带 `SEEK_BAND_PX`）。
 
 ## 4 共享原语 API
 
@@ -181,7 +184,7 @@ confirmDialog({
 | 模块 | 现状 |
 | --- | --- |
 | `ExerciseCard.tsx` | 组合 `ExerciseMeta` / `ExerciseGuide`（含 `ExerciseSteps`、`ExerciseCheckpoint`）/ `ExerciseTimerButton`；默认导出与 `ExerciseCardProps` 不变；Checkbox `aria-label`、计时按钮 `aria-pressed`、内层 `data-state`；`ExerciseReadonlyCard` 共用同一版面供历史只读日使用：Checkbox `disabled`，不渲染计时按钮 |
-| `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出与 spec 输出不变；颜色取 `HEAT` 与 `TOKENS` |
+| `Heatmap.tsx` | 组合 `HeatmapLegend`（`ul/li`，五项：完成 / 部分 / 未完成（休息日） / 未开始 / 本轮前）、`HeatmapScreenReader`（`fieldset` 隐式 `group`），`cellLabel` 抽到 `heatmap/cellLabel.ts`；`buildHeatmapSpec`/`Heatmap` 导出不变；无日期的未来占位格不生成 datum、读屏跳过，`rest` 与 `missed` 渲染为同一套实心样式与文案；颜色取 `HEAT` 与 `TOKENS` |
 | `DimBars.tsx` | `DimBarRow` 独立；Progress 传 `aria-label`（落在 progressbar 节点） |
 | `AudioAnalysisDrawer.tsx` | shadcn `Sheet`（side=right，Title 必填）内渲染 `AnalysisReport`；`AnalysisReport` 用 shadcn `Tabs` 四个页签（音高/谐波/音量/声谱图）复用 `pages/realtime/` 的 `PitchPanel`/`HarmonicsPanel`/`VolumePanel`/`SpectrogramPanel`；`analysis/offline-history.ts` 做离线逐帧降采样；不再使用 wavesurfer.js，`sourceUrl` 已移除；加载态 `role=status` + `aria-live=polite`。旧 `SpectrogramView.tsx`、`HarmonicsReport.tsx`、`analysis/spectrum.ts`、`analysis/SpectrumChart.tsx`、`components/harmonics/*` 已移除 |
 | `pages/RealtimePage.tsx` | 面板拆到 `pages/realtime/`：`PitchPanel`、`HarmonicsPanel`、`VolumePanel`、`SpectrumPanel`、`SpectrogramPanel`；Tabs 用 shadcn `Tabs` + `SwapTransition` |
@@ -189,7 +192,7 @@ confirmDialog({
 | `pages/RecordPage.tsx` | 拆到 `pages/record/`：`RecorderCard`、`RecordingLibraryCard`（shadcn `Table` + 客户端分页）、`helpers.ts`；状态/effects/objectURL 生命周期保留在页面；音高条接入 `Meter` |
 | `pages/SettingsPage.tsx` | 表单用 shadcn `Field`/`Label`/`Input` + `ToggleGroup`；`confirmDialog` 处理重建确认 |
 | `pages/ProgressPage.tsx` | 统计卡、`Heatmap`、`DimBars`、shadcn `Table` 逐日明细（客户端分页）、`Pagination` |
-| `pages/AssessPage.tsx` | `Collapsible` 基线文本、`Slider` 五项自评、`Checkbox` 场景多选；历史区拆到 `pages/assess/`：`AssessmentHistorySection` 统一持有 objectURL 与单个 player，`BaselineAssessmentCard` 独立卡片展示 `kind === 'baseline'` 的基线录音（`ul/li`，活动时底边 3px 进度条），`AssessmentHistoryTable` 是受控展示的 shadcn `Table` 复评历史 |
+| `pages/AssessPage.tsx` | `Collapsible` 基线文本、`Slider` 五项自评、`Checkbox` 场景多选；**先决条件**：练习未完成 / 本轮已结束 / 还没录音时整张表单（滑块、场景、备注、提交）禁用，录音后解锁；至少保留一个使用场景否则提交禁用且 `submitAssessment` 抛错；基线录音卡按「轮次·时间·周次·音高 / 五项自评·备注 / 试听（右对齐）」三行排列；历史区拆到 `pages/assess/`：`AssessmentHistorySection` 统一持有 objectURL 与单个 player，`BaselineAssessmentCard` 独立卡片展示 `kind === 'baseline'` 的基线录音（`ul/li`，活动时底边 6px 手绘进度条 `.vt-rec-progress-bar`），`AssessmentHistoryTable` 是受控展示的 shadcn `Table` 复评历史（活动行整行背景手绘进度 `.vt-rec-row-progress`）；录音库表格活动行同样整行背景手绘进度，`AssessRecorder` 待提交录音卡用底边 6px 手绘进度条 `.vt-rec-progress-bar`。`useRecordingPlayer` 在播放前用游离 `Audio` 离线预探测时长（`durations`，webm 的 `Infinity` 用拨大 `currentTime` 补算）供未播放行直接显示总时长；播放中首次 `Infinity` 也做一次性探测后回到 0，进度从 0 实时推进 |
 
 ## 6 测试与验收
 

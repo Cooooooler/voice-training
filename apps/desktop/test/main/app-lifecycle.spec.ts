@@ -8,6 +8,8 @@ interface FakeWebContents {
   executeJavaScript: (code: string) => Promise<unknown>;
   setWindowOpenHandler: (fn: (details: { url: string }) => unknown) => void;
   on: (event: string, fn: (...args: unknown[]) => void) => void;
+  sent: Array<[string, ...unknown[]]>;
+  send: (channel: string, ...args: unknown[]) => void;
 }
 
 interface FakeWin {
@@ -15,8 +17,12 @@ interface FakeWin {
   events: Map<string, (...args: unknown[]) => void>;
   loaded: { url?: string; file?: string; opts?: unknown };
   webContents: FakeWebContents;
-  overlayCalls: Record<string, unknown>[];
-  setTitleBarOverlay: (options: Record<string, unknown>) => void;
+  maximized: boolean;
+  minimize: () => void;
+  maximize: () => void;
+  unmaximize: () => void;
+  isMaximized: () => boolean;
+  isDestroyed: () => boolean;
   close: () => void;
   show: () => void;
 }
@@ -42,7 +48,7 @@ vi.mock('electron', () => {
     events = new Map<string, (...args: unknown[]) => void>();
     loaded: { url?: string; file?: string; opts?: unknown } = {};
     webContents: FakeWebContents;
-    overlayCalls: Record<string, unknown>[] = [];
+    maximized = false;
 
     static getAllWindows(): FakeWin[] {
       return h.windows;
@@ -59,6 +65,10 @@ vi.mock('electron', () => {
           wc.events.set(event, fn);
         },
         executeJavaScript: async () => undefined,
+        sent: [],
+        send: (channel, ...args) => {
+          wc.sent.push([channel, ...args]);
+        },
       };
       this.webContents = wc;
       h.windows.push(this);
@@ -76,8 +86,18 @@ vi.mock('electron', () => {
     }
     show(): void {}
     close(): void {}
-    setTitleBarOverlay(options: Record<string, unknown>): void {
-      this.overlayCalls.push(options);
+    minimize(): void {}
+    maximize(): void {
+      this.maximized = true;
+    }
+    unmaximize(): void {
+      this.maximized = false;
+    }
+    isMaximized(): boolean {
+      return this.maximized;
+    }
+    isDestroyed(): boolean {
+      return false;
     }
   }
 
@@ -194,13 +214,16 @@ describe('createWindow 的进程边界', () => {
     expect(blocked.preventDefault).toHaveBeenCalledTimes(1);
   });
 
-  it('窗口选项：隐藏原生标题栏，非 darwin 启用浅色 overlay 与 40px 高', async () => {
+  it('窗口选项：Windows/Linux 无边框自绘（frame:false、无 overlay），macOS 保留原生红绿灯', async () => {
     await bootApp();
     const win = h.windows[0];
     expect(win.options['icon']).toBe(
       fileURLToPath(new URL('../../resources/icon.png', import.meta.url)),
     );
-    expect(win.options['titleBarStyle']).toBe('hidden');
+    expect(win.options['frame']).toBe(false);
+    expect(win.options['titleBarStyle']).toBeUndefined();
+    expect(win.options['titleBarOverlay']).toBeUndefined();
+    expect(win.options['trafficLightPosition']).toBeUndefined();
     expect(win.options['backgroundColor']).toBe('#F4EFE6');
     expect(win.options['title']).toBe('声音训练 · 100 天');
     expect(win.options['autoHideMenuBar']).toBe(true);
@@ -215,7 +238,8 @@ describe('createWindow 的进程边界', () => {
       h.windows.length = 0;
       await bootApp();
       const mac = h.windows[0];
-      expect(mac.options['titleBarStyle']).toBe('hidden');
+      expect(mac.options['frame']).toBe(true);
+      expect(mac.options['titleBarStyle']).toBe('hiddenInset');
       expect(mac.options['titleBarOverlay']).toBeUndefined();
       expect(mac.options['trafficLightPosition']).toEqual({ x: 14, y: 12 });
     } finally {
@@ -223,18 +247,32 @@ describe('createWindow 的进程边界', () => {
     }
   });
 
-  it('非 darwin 带浅色 titleBarOverlay，并在建窗后同步应用 overlay 主题', async () => {
+  it('最大化 / 还原时向渲染端推送最大化状态', async () => {
     await bootApp();
     const win = h.windows[0];
-    expect(win.options['titleBarOverlay']).toEqual({
-      color: '#F8F3EA',
-      symbolColor: '#5C5449',
-      height: 40,
-    });
-    expect(win.options['trafficLightPosition']).toBeUndefined();
-    expect(win.overlayCalls).toEqual([
-      { color: '#F8F3EA', symbolColor: '#5C5449', height: 40 },
+    const maximize = win.events.get('maximize');
+    const unmaximize = win.events.get('unmaximize');
+    expect.assert(maximize, '未注册 maximize');
+    expect.assert(unmaximize, '未注册 unmaximize');
+
+    win.maximized = true;
+    fire(maximize);
+    expect(win.webContents.sent.at(-1)).toEqual([
+      'window:maximized-changed',
+      true,
     ]);
+
+    win.maximized = false;
+    fire(unmaximize);
+    expect(win.webContents.sent.at(-1)).toEqual([
+      'window:maximized-changed',
+      false,
+    ]);
+    // 窗口已销毁：不再向渲染端推送
+    win.isDestroyed = () => true;
+    const sent = win.webContents.sent.length;
+    fire(maximize);
+    expect(win.webContents.sent).toHaveLength(sent);
   });
 });
 

@@ -151,7 +151,6 @@ export default function ProgressPage(): ReactNode {
       note: state.checkins[d.date]?.note ?? '',
     };
   });
-  const totalDays = dayRows.length;
   const doneDays = dayRows.filter((r) => r.ratio >= 1).length;
   const currentDay = allDays(plan).at(-1);
   const currentIndex = currentDay?.dayIndex ?? 0;
@@ -160,7 +159,7 @@ export default function ProgressPage(): ReactNode {
 
   const remainder = {
     label: '本轮余量',
-    value: '每周可休息 ' + allowance + ' 天 · 本周未完成 ' + missed,
+    value: '本周可休息 ' + allowance + ' 天 · 本周未完成 ' + missed,
   };
   const totals = [
     { label: '完整打卡天数', value: doneDays + '/' + ROUND_DAYS },
@@ -210,15 +209,8 @@ export default function ProgressPage(): ReactNode {
       <PageHeader
         title="进度"
         subTitle={
-          '第 ' +
-          plan.round +
-          ' 轮 · 第 ' +
-          currentIndex +
-          ' 天 / 100 · ' +
-          doneDays +
-          '/' +
-          totalDays +
-          ' 天完整打卡'
+          // 100 天只数训练日（休息日不占 dayIndex）；「第 N 天 / 100」取当前待完成日
+          '第 ' + plan.round + ' 轮 · 第 ' + currentIndex + ' 天 / 100'
         }
       />
       <SpringStagger className="flex flex-col gap-4">
@@ -306,7 +298,10 @@ export default function ProgressPage(): ReactNode {
               逐日明细
             </CardTitle>
             <Select value={String(weekFilter)} onValueChange={onWeekChange}>
-              <SelectTrigger aria-label="按周筛选" className="vt-num w-[160px]">
+              <SelectTrigger
+                aria-label="按周筛选"
+                className="w-[160px] text-[calc(13px*var(--vt-font-scale,1))]"
+              >
                 <SelectValue placeholder="按周筛选" />
               </SelectTrigger>
               <SelectContent>

@@ -105,7 +105,7 @@ export function FemininityPanel({
         ) : null}
         <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
           以上由本地 AI 模型（Pitchee
-          VFP：中文普通话语料训练、跨性别女性听感校准）在本机推理，不上传音频；
+          VFP：中文普通话语料训练、女声听感校准）在本机推理，不上传音频；
           它评估的是声音听起来偏女性化的倾向，不代表性别认同，也不构成医学诊断。建议用同一段固定朗读文本比较变化。
         </p>
       </Section.Content>

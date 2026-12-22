@@ -174,7 +174,14 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
       ...overrides.data,
     },
     window: {
-      setTitleBarTheme: vi.fn(async () => ({ ok: true as const })),
+      minimize: vi.fn(async () => ({ ok: true as const })),
+      toggleMaximize: vi.fn(async () => ({ ok: true as const })),
+      close: vi.fn(async () => ({ ok: true as const })),
+      isMaximized: vi.fn(async () => ({
+        ok: true as const,
+        maximized: false,
+      })),
+      onMaximizedChange: vi.fn(() => () => undefined),
       ...overrides.window,
     },
   };

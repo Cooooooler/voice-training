@@ -10,8 +10,12 @@ const electronMock = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
   saveDialog: vi.fn(),
   openPath: vi.fn(async (_dir: string) => ''),
-  overlay: vi.fn(),
   fromWebContents: vi.fn(),
+  minimize: vi.fn(),
+  maximize: vi.fn(),
+  unmaximize: vi.fn(),
+  close: vi.fn(),
+  isMaximized: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -38,6 +42,17 @@ vi.mock('electron', () => ({
 
 let root = '';
 
+/** 发送方所在窗口的完整假件：控制方法与 isMaximized 全走同一个 mock */
+function fakeWin(): Record<string, unknown> {
+  return {
+    minimize: electronMock.minimize,
+    maximize: electronMock.maximize,
+    unmaximize: electronMock.unmaximize,
+    close: electronMock.close,
+    isMaximized: electronMock.isMaximized,
+  };
+}
+
 function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
   const handler = electronMock.handlers.get(channel);
   expect.assert(handler, '未注册的通道：' + channel);
@@ -59,11 +74,18 @@ it.beforeEach(({ dataRoot }) => {
   electronMock.handlers.clear();
   electronMock.saveDialog.mockReset();
   electronMock.openPath.mockClear();
-  electronMock.overlay.mockReset();
+  for (const fn of [
+    electronMock.minimize,
+    electronMock.maximize,
+    electronMock.unmaximize,
+    electronMock.close,
+    electronMock.isMaximized,
+  ]) {
+    fn.mockReset();
+  }
+  electronMock.isMaximized.mockReturnValue(false);
   electronMock.fromWebContents.mockReset();
-  electronMock.fromWebContents.mockReturnValue({
-    setTitleBarOverlay: electronMock.overlay,
-  });
+  electronMock.fromWebContents.mockReturnValue(fakeWin());
   registerIpc();
 });
 
@@ -72,11 +94,12 @@ afterEach(() => {
 });
 
 describe('registerIpc', () => {
-  it('注册全部 15 条通道', () => {
+  it('注册全部 18 条通道', () => {
     const channels =
       'app:info data:export data:openFolder data:reset rec:commit rec:discard ' +
       'rec:list rec:openFolder rec:read rec:remove rec:save rec:sweep ' +
-      'state:load state:save window:titlebar-theme';
+      'state:load state:save window:minimize window:toggle-maximize ' +
+      'window:close window:is-maximized';
     expect([...electronMock.handlers.keys()].sort()).toEqual(
       channels.split(' ').sort(),
     );
@@ -378,65 +401,49 @@ describe('registerIpc', () => {
       error: '磁盘不可用',
     });
   });
-
-  it('window:titlebar-theme 按明暗主题调用 setTitleBarOverlay', async () => {
+  it('window:minimize / window:close 作用于发送方所在窗口', async () => {
     const sender = { id: 1 };
-    expect(await callFrom('window:titlebar-theme', sender, 'light')).toEqual({
-      ok: true,
-    });
+    expect(await callFrom('window:minimize', sender)).toEqual({ ok: true });
     expect(electronMock.fromWebContents).toHaveBeenLastCalledWith(sender);
-    expect(electronMock.overlay).toHaveBeenLastCalledWith({
-      color: '#F8F3EA',
-      symbolColor: '#5C5449',
-      height: 40,
-    });
-
-    expect(await callFrom('window:titlebar-theme', sender, 'dark')).toEqual({
+    expect(electronMock.minimize).toHaveBeenCalledTimes(1);
+    expect(await callFrom('window:close', sender)).toEqual({ ok: true });
+    expect(electronMock.close).toHaveBeenCalledTimes(1);
+  });
+  it('window:toggle-maximize 按当前状态在 maximize / unmaximize 间切换', async () => {
+    electronMock.isMaximized.mockReturnValue(false);
+    expect(await callFrom('window:toggle-maximize', {})).toEqual({ ok: true });
+    expect(electronMock.maximize).toHaveBeenCalledTimes(1);
+    expect(electronMock.unmaximize).not.toHaveBeenCalled();
+    electronMock.isMaximized.mockReturnValue(true);
+    expect(await callFrom('window:toggle-maximize', {})).toEqual({ ok: true });
+    expect(electronMock.maximize).toHaveBeenCalledTimes(1);
+    expect(electronMock.unmaximize).toHaveBeenCalledTimes(1);
+    expect(await callFrom('window:is-maximized', {})).toEqual({
       ok: true,
-    });
-    expect(electronMock.overlay).toHaveBeenLastCalledWith({
-      color: '#201D19',
-      symbolColor: '#B3A898',
-      height: 40,
+      maximized: true,
     });
   });
 
-  it('window:titlebar-theme 拒绝非法 mode，返回失败信封且不碰窗口', async () => {
-    for (const bad of ['system', 'Light', '', null, undefined, 1]) {
-      const res = await callFrom<{ ok: boolean; error?: string }>(
-        'window:titlebar-theme',
-        {},
-        bad,
-      );
-      expect(res.ok).toBe(false);
-      expect(res.error).toBeTruthy();
+  it('窗口控制：窗口缺失/不支持方法静默成功，底层抛错返回失败信封', async () => {
+    for (const win of [null, {}, { isMaximized: () => true }]) {
+      electronMock.fromWebContents.mockReturnValue(win);
+      for (const ch of ['minimize', 'toggle-maximize', 'close']) {
+        expect(await callFrom('window:' + ch, {})).toEqual({ ok: true });
+      }
     }
-    expect(electronMock.fromWebContents).not.toHaveBeenCalled();
-    expect(electronMock.overlay).not.toHaveBeenCalled();
-  });
-
-  it('window:titlebar-theme 找不到窗口仍返回 ok，不抛错', async () => {
-    electronMock.fromWebContents.mockReturnValueOnce(null);
-    expect(await callFrom('window:titlebar-theme', {}, 'dark')).toEqual({
-      ok: true,
-    });
-    expect(electronMock.overlay).not.toHaveBeenCalled();
-  });
-
-  it('window:titlebar-theme 窗口不支持 overlay 时静默成功', async () => {
-    electronMock.fromWebContents.mockReturnValueOnce({});
-    expect(await callFrom('window:titlebar-theme', {}, 'light')).toEqual({
-      ok: true,
-    });
-  });
-
-  it('window:titlebar-theme 在 overlay 抛错时返回失败信封', async () => {
-    electronMock.overlay.mockImplementationOnce(() => {
-      throw new Error('overlay unavailable');
-    });
-    expect(await callFrom('window:titlebar-theme', {}, 'dark')).toEqual({
-      ok: false,
-      error: 'overlay unavailable',
-    });
+    expect(electronMock.minimize).not.toHaveBeenCalled();
+    electronMock.fromWebContents.mockReturnValue(fakeWin());
+    for (const [channel, fn] of [
+      ['window:minimize', electronMock.minimize],
+      ['window:toggle-maximize', electronMock.maximize],
+      ['window:close', electronMock.close],
+      ['window:is-maximized', electronMock.isMaximized],
+    ] as const) {
+      fn.mockImplementationOnce(() => {
+        throw new Error(channel);
+      });
+      const res = await callFrom(channel, {});
+      expect(res).toEqual({ ok: false, error: channel });
+    }
   });
 });

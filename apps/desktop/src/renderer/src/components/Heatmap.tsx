@@ -59,9 +59,10 @@ const SIDE_LABEL_GUTTER = 12;
 
 type HeatTokens = (typeof HEAT)[ColorMode];
 
-function fillOf(heat: HeatTokens, cell: HeatCell): string {
-  // 无日期的占位格位于本周末尾，属于未来，按 idle 呈现
-  if (!cell.date) return heat.idle;
+/** 只对已过滤掉无日期占位格的格调用 */
+type DatedCell = HeatCell & { date: string };
+
+function fillOf(heat: HeatTokens, cell: DatedCell): string {
   if (!cell.kind) {
     if (cell.ratio >= 1) return heat.full;
     if (cell.ratio > 0) return heat.partial;
@@ -77,21 +78,20 @@ function fillOf(heat: HeatTokens, cell: HeatCell): string {
     case 'empty':
       return heat.empty;
     case 'rest':
-      return heat.off;
+      // 无任务的休息日与未完成合并为同一语义（见 HeatmapLegend）
+      return heat.missed;
     case 'idle':
       return heat.idle;
   }
 }
 
-function isDashed(cell: HeatCell): boolean {
-  return !cell.date || cell.kind === 'rest';
-}
-
-function isSolidFill(cell: HeatCell): boolean {
-  if (!cell.date) return false;
+function isSolidFill(cell: DatedCell): boolean {
   if (cell.kind) {
     return (
-      cell.kind === 'done' || cell.kind === 'partial' || cell.kind === 'missed'
+      cell.kind === 'done' ||
+      cell.kind === 'partial' ||
+      cell.kind === 'missed' ||
+      cell.kind === 'rest'
     );
   }
   return cell.ratio > 0;
@@ -107,26 +107,31 @@ export function buildHeatmapSpec(
     (max, col) => Math.max(max, col.cells.length),
     0,
   );
+  // 无日期的格（未来的周尾空位）不生成 datum；row 保留原索引，空位留白
   const data: HeatmapDatum[] = columns.flatMap((col) =>
-    col.cells.map((cell, row) => {
-      const fill = fillOf(heat, cell);
+    col.cells.flatMap((cell, row) => {
+      if (!cell.date) return [];
+      const dated: DatedCell = { ...cell, date: cell.date };
+      const fill = fillOf(heat, dated);
       let stroke = palette.colorBorderSecondary;
-      if (cell.date && cell.today) {
+      if (dated.today) {
         stroke = heat.today;
-      } else if (isSolidFill(cell)) {
+      } else if (isSolidFill(dated)) {
         stroke = fill;
       }
-      return {
-        weekKey: col.key,
-        weekLabel: col.label,
-        row,
-        date: cell.date,
-        label: cellLabel(cell),
-        fill,
-        stroke,
-        lineWidth: cell.date && cell.today ? 2 : 1,
-        lineDash: isDashed(cell) ? [4, 4] : [],
-      };
+      return [
+        {
+          weekKey: col.key,
+          weekLabel: col.label,
+          row,
+          date: dated.date,
+          label: cellLabel(dated),
+          fill,
+          stroke,
+          lineWidth: dated.today ? 2 : 1,
+          lineDash: [],
+        },
+      ];
     }),
   );
   return {

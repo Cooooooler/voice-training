@@ -2,7 +2,7 @@
   "name": "voice-training",
   "version": "2.0.0",
   "private": true,
-  "description": "跨性别嗓音女性化 · 12 周个人训练（Electron 本地桌面版）",
+  "description": "嗓音女性化 · 100 天训练日路线（Electron 本地桌面版）",
   "scripts": {
     "build": "turbo run build",
     "changelog": "conventional-changelog -p conventionalcommits -i CHANGELOG.md -s",

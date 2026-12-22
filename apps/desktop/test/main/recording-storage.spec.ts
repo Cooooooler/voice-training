@@ -76,16 +76,18 @@ describe('saveRecording / readRecording / removeRecording', () => {
     expect(existsSync(paths().recDir)).toBe(false);
   });
 
-  it('两阶段写入：save 只落 .staging，commit 归档到正式路径后才可读；commit 幂等', async () => {
+  it('两阶段写入：save 只落 .staging，commit 前录音库列举不到但能从暂存读出，commit 后归档到正式路径；commit 幂等', async () => {
     const { rel, bytes } = await saveRecording('R01', 'W01', 'take1', sample);
 
     expect(rel).toBe('R01/W01/take1.webm');
     expect(bytes).toBe(sample.length);
-    // 暂存区有文件，正式目录没有，录音库里列举不到
+    // 暂存区有文件，正式目录没有，录音库里列举不到；但读取会回退到暂存区
     expect(await fileExists(staged('R01', 'W01', 'take1.webm'))).toBe(true);
     expect(await fileExists(finalPath('R01', 'W01', 'take1.webm'))).toBe(false);
     expect(await listRecordings()).toEqual([]);
-    expect(await readRecording(rel)).toBeNull();
+    const pending = await readRecording(rel);
+    expect(pending).toBeInstanceOf(Uint8Array);
+    expect(bytesOf(pending as Uint8Array)).toEqual(bytesOf(sample));
 
     await commitRecording(rel);
     expect(await fileExists(finalPath('R01', 'W01', 'take1.webm'))).toBe(true);
@@ -185,6 +187,27 @@ describe('saveRecording / readRecording / removeRecording', () => {
     await expect(readRecording('R01/W01/missing.webm')).resolves.toBeNull();
   });
 
+  it('仅暂存存在时可读；正式路径首读失败后 commit 恰好完成时重试正式路径', async () => {
+    const { rel } = await saveRecording('R01', 'W01', 'race', sample);
+    expect(await fileExists(finalPath('R01', 'W01', 'race.webm'))).toBe(false);
+    expect(bytesOf((await readRecording(rel)) as Uint8Array)).toEqual(
+      bytesOf(sample),
+    );
+
+    // 竞态窗口：首读正式路径 ENOENT；读暂存前 commit 完成；重试正式路径成功
+    const notFound = Object.assign(new Error('not found'), { code: 'ENOENT' });
+    const spy = vi.spyOn(fsp, 'readFile').mockRejectedValueOnce(notFound);
+    spy.mockImplementationOnce(async () => {
+      await commitRecording(rel);
+      throw notFound;
+    });
+    const back = await readRecording(rel);
+    spy.mockRestore();
+    expect(bytesOf(back as Uint8Array)).toEqual(bytesOf(sample));
+    expect(await fileExists(finalPath('R01', 'W01', 'race.webm'))).toBe(true);
+    expect(await fileExists(staged('R01', 'W01', 'race.webm'))).toBe(false);
+  });
+
   it('removeRecording 对穿越输入抛 bad path', async () => {
     const outside = join(root, 'keep.webm');
     await fsp.writeFile(outside, sample);
@@ -272,9 +295,11 @@ describe('listRecordings', () => {
     expect(list[0].round).toBe('R01');
     expect(list[0].week).toBe('W05');
     expect(list[0].size).toBe(data.length);
-    // 未提交的暂存文件仍在 .staging 里，但不进录音库
+    // 未提交的暂存文件仍在 .staging 里，不进录音库，但 readRecording 能回退读到
     expect(pending.rel).toBe('R01/W05/pending.webm');
-    expect(await readRecording(pending.rel)).toBeNull();
+    expect(bytesOf((await readRecording(pending.rel)) as Uint8Array)).toEqual(
+      bytesOf(data),
+    );
   });
 });
 

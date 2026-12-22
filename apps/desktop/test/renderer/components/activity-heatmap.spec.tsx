@@ -156,11 +156,12 @@ describe('buildHeatmapSpec', () => {
         ['W1', 0, '2026-01-05', '2026-01-05 1/2'],
         ['W1', 1, '2026-01-06', '2026-01-06 2/2'],
         ['W1', 2, '2026-01-07', '2026-01-07 0/2'],
-        ['W1', 3, null, '未来'],
         ['W2', 0, '2026-01-12', '2026-01-12 0/3'],
       ],
     );
-    const [partial, fullToday, empty, off, week2Empty] = view.data;
+    // 无日期的未来占位格不生成 datum，但行数仍按原列保留
+    expect(view.data.every((d) => d.date !== null)).toBe(true);
+    const [partial, fullToday, empty, week2Empty] = view.data;
     expect(partial).toMatchObject({
       fill: heat.partial,
       stroke: heat.partial,
@@ -177,11 +178,6 @@ describe('buildHeatmapSpec', () => {
       fill: heat.empty,
       stroke: token.colorBorderSecondary,
       lineDash: [],
-    });
-    expect(off).toMatchObject({
-      fill: heat.idle,
-      stroke: token.colorBorderSecondary,
-      lineDash: [4, 4],
     });
     expect(week2Empty).toMatchObject({
       fill: heat.empty,
@@ -231,7 +227,7 @@ describe('buildHeatmapSpec', () => {
     const tooltipItem = mark.tooltip.items[0];
     expect(typeof tooltipItem).toBe('function');
     expect(tooltipItem(view.data[0])).toEqual({ name: '周次', value: 'W1' });
-    expect(tooltipItem(view.data[4])).toEqual({ name: '周次', value: 'W2' });
+    expect(tooltipItem(view.data[3])).toEqual({ name: '周次', value: 'W2' });
   });
   it('maps each HeatKind to its own fill, stroke and dash', () => {
     const token = paletteOf('light');
@@ -241,18 +237,19 @@ describe('buildHeatmapSpec', () => {
     expect(view.data.map((d) => d.label)).toEqual([
       '2026-03-01 2/2',
       '2026-03-02 1/2 部分完成',
-      '2026-03-03 0/2 未完成',
+      '2026-03-03 0/2 未完成（休息日）',
       '2026-03-04 0/2 未开始',
-      '2026-03-05 休息日',
+      '2026-03-05 未完成（休息日）',
       '2026-03-06 本轮前',
     ]);
     const border = token.colorBorderSecondary;
+    // 休息日与未完成合并为同一套实心、无虚线样式
     expect([done, partial, missed, empty, rest, idle]).toMatchObject([
       { fill: heat.full, stroke: heat.full, lineDash: [] },
       { fill: heat.partial, stroke: heat.partial, lineDash: [] },
       { fill: heat.missed, stroke: heat.missed, lineDash: [] },
       { fill: heat.empty, stroke: border, lineDash: [] },
-      { fill: heat.off, stroke: border, lineDash: [4, 4] },
+      { fill: heat.missed, stroke: heat.missed, lineDash: [] },
       { fill: heat.idle, stroke: border, lineDash: [] },
     ]);
   });
@@ -279,7 +276,7 @@ describe('buildHeatmapSpec', () => {
       h.partial,
       h.missed,
       h.empty,
-      h.off,
+      h.missed,
       h.idle,
     ]);
   });
@@ -318,11 +315,11 @@ describe('Heatmap', () => {
       Array.from(week1.querySelectorAll('span'))
         .slice(1)
         .map((cell) => cell.textContent),
-    ).toEqual(['2026-01-05 1/2', '2026-01-06 2/2', '2026-01-07 0/2', '未来']);
+    ).toEqual(['2026-01-05 1/2', '2026-01-06 2/2', '2026-01-07 0/2']);
     const week2 = screen.getByRole('group', { name: '第 2 周' });
     expect(within(week2).getByText('2026-01-12 0/3')).toBeInTheDocument();
   });
-  it('paints partial, full/today, empty and idle cells', async () => {
+  it('paints partial, full/today and empty cells, skipping null dates', async () => {
     renderPage(<Heatmap columns={COLUMNS} mode="light" />);
     const chart = host();
     const token = paletteOf('light');
@@ -334,9 +331,8 @@ describe('Heatmap', () => {
         [heat.partial, 1],
         [heat.full, 1],
         [heat.empty, 2],
-        [heat.idle, 1],
       ],
-      5,
+      4,
     );
     const paths = cellPaths(chart);
     const partial = cellsOf(paths, heat.partial);
@@ -355,31 +351,29 @@ describe('Heatmap', () => {
       );
       expect(path.getAttribute('stroke-dasharray')).toBe('');
     }
-    const idle = cellsOf(paths, heat.idle);
-    expect(normColor(idle[0].getAttribute('stroke') ?? '')).toBe(
-      normColor(token.colorBorderSecondary),
-    );
-    expect(idle[0].getAttribute('stroke-dasharray')).toBe('4,4');
+    // 无日期的未来占位格不渲染：不应出现 idle 色格
+    expect(cellsOf(paths, heat.idle)).toHaveLength(0);
   }, 20000);
-  it('paints missed and rest kind cells in the rendered SVG', async () => {
+  it('paints rest days with the same solid missed style', async () => {
     renderPage(<Heatmap columns={KIND_COLUMNS} mode="light" />);
     const chart = host();
     const heat = HEAT.light;
-    // G2 异步落样式：等 missed 上色（休息日格是透明填充，靠虚线框辨认）
-    await waitPainted(chart, [[heat.missed, 1]], 6);
+    // 休息日（rest）与未完成（missed）合并为同一套实心样式
+    await waitPainted(chart, [[heat.missed, 2]], 6);
     const paths = cellPaths(chart);
-    const missed = cellsOf(paths, heat.missed)[0];
-    expect(missed.getAttribute('stroke-dasharray')).toBe('');
+    for (const path of cellsOf(paths, heat.missed)) {
+      expect(path.getAttribute('stroke-dasharray')).toBe('');
+    }
     const dashed = paths.filter(
       (p) => p.getAttribute('stroke-dasharray') === '4,4',
     );
-    expect(dashed).toHaveLength(1);
+    expect(dashed).toHaveLength(0);
     expect(screen.getByRole('group', { name: '第 8 周' })).toHaveTextContent(
-      '2026-03-05 休息日',
+      '2026-03-05 未完成（休息日）',
     );
   }, 20000);
 
-  it('renders the six legend items with matching swatches', () => {
+  it('renders the five legend items with matching swatches', () => {
     renderPage(<Heatmap columns={COLUMNS} mode="light" />);
     const heat = HEAT.light;
     const lastSwatch = (label: string) => {
@@ -389,10 +383,9 @@ describe('Heatmap', () => {
     const expected: Array<[string, string]> = [
       ['完成', heat.full],
       ['部分', heat.partial],
-      ['未完成', heat.missed],
+      ['未完成（休息日）', heat.missed],
       ['未开始', heat.empty],
-      ['休息日', heat.off],
-      ['本轮前 / 未来', heat.idle],
+      ['本轮前', heat.idle],
     ];
     for (const [label, color] of expected) {
       const swatch = lastSwatch(label);
@@ -401,7 +394,9 @@ describe('Heatmap', () => {
         normColor(color),
       );
     }
-    expect(getComputedStyle(lastSwatch('休息日')).borderStyle).toBe('dashed');
+    expect(
+      getComputedStyle(lastSwatch('未完成（休息日）')).borderStyle,
+    ).not.toBe('dashed');
   });
 
   it('does not crash with empty columns and keeps the legend', async () => {
@@ -411,7 +406,7 @@ describe('Heatmap', () => {
     expect(screen.getAllByRole('figure')).toHaveLength(1);
     expect(chart.style.aspectRatio).toBe('1 / 2.5');
     const legend = screen.getByRole('list', { name: '图例' });
-    expect(within(legend).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(legend).getAllByRole('listitem')).toHaveLength(5);
     await waitFor(() => expect(chart.querySelector('svg')).not.toBeNull());
     expect(cellPaths(chart)).toHaveLength(0);
     expect(within(chart).queryByText(/^W\d+$/)).toBeNull();
@@ -420,7 +415,7 @@ describe('Heatmap', () => {
   it('rebuilds colors and cells when columns or mode change', async () => {
     const view = renderPage(<Heatmap columns={COLUMNS} mode="light" />);
     const chart = host();
-    await waitPainted(chart, [[HEAT.light.full, 1]], 5);
+    await waitPainted(chart, [[HEAT.light.full, 1]], 4);
     const next: HeatColumn[] = [
       {
         key: 'c3',

@@ -168,7 +168,7 @@ describe('复评解锁条件：练习必须真的全部勾完', () => {
       submitAssessment({
         self: SCORES,
         f0: 200,
-        goals: [],
+        goals: ['日常对话'],
         note: '想覆盖',
         recording: 'R01/W01/D001-new.webm',
       }),
@@ -179,7 +179,7 @@ describe('复评解锁条件：练习必须真的全部勾完', () => {
     submitAssessment({
       self: SCORES,
       f0: 200,
-      goals: [],
+      goals: ['日常对话'],
       note: '覆盖成功',
       recording: 'R01/W01/D001-new.webm',
     });
@@ -190,6 +190,15 @@ describe('复评解锁条件：练习必须真的全部勾完', () => {
       dayIndex: 1,
       date: day.date,
     });
+    expect(() =>
+      submitAssessment({
+        self: SCORES,
+        f0: 200,
+        goals: [],
+        note: '无场景',
+        recording: 'R01/W01/D001-new2.webm',
+      }),
+    ).toThrow('至少选择一个使用场景');
   });
 });
 
@@ -233,7 +242,7 @@ describe('练习未完成时整张复评表单禁用', () => {
     expect(vtStore.state.assessments).toHaveLength(0);
   });
 
-  it('勾完全部练习后恢复：提示回到原义、控件解禁，可继续录音并提交复评', async () => {
+  it('勾完全部练习后录音解锁：提示回到原义、可录音，录完后表单才可用并可提交复评', async () => {
     resetStores(stateWithPlan());
     const user = userEvent.setup();
     renderPage(<AssessPage />);
@@ -243,16 +252,20 @@ describe('练习未完成时整张复评表单禁用', () => {
     markAll(allDays(vtStore.state.plan)[0]);
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        '提交后会自动保存本次录音并绑定评估，只重排明天的练习',
+        '提交后会自动保存本次录音并绑定评估，并按新分数生成下一天的练习',
       ),
     );
     const start = screen.getByRole('button', { name: '开始录音' });
     expect(start).toBeEnabled();
+    // 还没录音：自评 / 场景 / 备注仍不可操作
+    expect(sliderThumbs()[0]).toHaveAttribute('data-disabled');
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled();
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    await recordTake(user);
     expect(sliderThumbs()[0]).not.toHaveAttribute('data-disabled');
     expect(sliderThumbs()[1]).toHaveAttribute('data-disabled');
     expect(screen.getAllByRole('checkbox')[0]).toBeEnabled();
     expect(screen.getByRole('textbox')).toBeEnabled();
-    await recordTake(user);
     await user.type(screen.getByRole('textbox'), '练完了');
     const submit = screen.getByRole('button', { name: '提交复评' });
     await waitFor(() => expect(submit).toBeEnabled());
@@ -265,16 +278,20 @@ describe('练习未完成时整张复评表单禁用', () => {
     });
   });
 
-  it('首次基线没有 plan：表单全部可用，可录音并提交基线', async () => {
+  it('首次基线没有 plan：先录音，录完后表单解锁并可提交基线', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
     expect(screen.getByRole('alert')).not.toHaveTextContent(NOT_DONE);
     expect(screen.getByRole('button', { name: '开始录音' })).toBeEnabled();
+    // 没有前置练习，但还没录音时表单仍锁住
+    expect(sliderThumbs()[0]).toHaveAttribute('data-disabled');
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled();
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    await recordTake(user);
     expect(sliderThumbs()[0]).not.toHaveAttribute('data-disabled');
     expect(sliderThumbs()[1]).toHaveAttribute('data-disabled');
     expect(screen.getAllByRole('checkbox')[0]).toBeEnabled();
     expect(screen.getByRole('textbox')).toBeEnabled();
-    await recordTake(user);
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '提交基线' })).toBeEnabled(),
     );
@@ -298,9 +315,10 @@ describe('练习未完成时整张复评表单禁用', () => {
       'data-variant',
       'default',
     );
-    expect(sliderThumbs()[0]).not.toHaveAttribute('data-disabled');
-    expect(screen.getAllByRole('checkbox')[0]).toBeEnabled();
-    expect(screen.getByRole('textbox')).toBeEnabled();
+    // 已复评锁定但今天没录音：表单仍要等录音后才解锁
+    expect(sliderThumbs()[0]).toHaveAttribute('data-disabled');
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled();
+    expect(screen.getByRole('textbox')).toBeDisabled();
 
     const day = allDays(vtStore.state.plan)[0];
     toggleItem(today, day.items[0].id, false);
@@ -331,10 +349,13 @@ describe('练习未完成时整张复评表单禁用', () => {
       'data-variant',
       'default',
     );
+    expect(sliderThumbs()[0]).toHaveAttribute('data-disabled');
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled();
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    await recordTake(user);
     expect(sliderThumbs()[0]).not.toHaveAttribute('data-disabled');
     expect(screen.getAllByRole('checkbox')[0]).toBeEnabled();
     expect(screen.getByRole('textbox')).toBeEnabled();
-    await recordTake(user);
     await user.type(screen.getByRole('textbox'), '补勾后重提');
     await waitFor(() => expect(submit).toBeEnabled());
     await user.click(submit);
@@ -346,6 +367,21 @@ describe('练习未完成时整张复评表单禁用', () => {
       note: '补勾后重提',
     });
     view.unmount();
+  });
+
+  it('录音后可填表单：但至少要保留一个使用场景，取消到 0 项时提交禁用并说明原因', async () => {
+    const user = userEvent.setup();
+    renderPage(<AssessPage />);
+    await recordTake(user);
+    const submit = screen.getByRole('button', { name: '提交基线' });
+    expect(submit).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: '日常对话' })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: '日常对话' }));
+    expect(submit).toBeDisabled();
+    expect(await tooltipOf()).toContain('请至少选择一个主要使用场景');
+    await user.click(screen.getByRole('checkbox', { name: '工作/会议' }));
+    expect(submit).toBeEnabled();
+    expect(await tooltipOf()).toContain('提交后会自动保存');
   });
 
   it('复评页标题：无 plan 显示「基线」，有 plan 显示「复评」', () => {

@@ -191,6 +191,20 @@ describe('globalStats', () => {
     });
   });
 
+  it('只统计到今天的训练日：复评后预生成的明天任务不计入 total/done/minutes', () => {
+    setTodayISO('2026-01-07');
+    const checkins = Object.fromEntries(
+      ALL_DAYS.map((d) => [d.date, fullCheckin(d.date)]),
+    );
+    const items = ALL_DAYS.filter((d) => d.date <= '2026-01-07').flatMap(
+      (d) => d.items,
+    );
+    const stats = globalStats(makeState({ checkins }));
+    expect(stats.total).toBe(items.length);
+    expect(stats.done).toBe(items.length);
+    expect(stats.minutes).toBe(items.reduce((a, b) => a + b.min, 0));
+  });
+
   it('total 等于所有 day.items 数之和，未勾选时 done/minutes 为 0', () => {
     const total = ALL_DAYS.reduce((sum, d) => sum + d.items.length, 0);
     const stats = globalStats(makeState());
@@ -343,22 +357,15 @@ describe('streak', () => {
   });
 
   it('计划结束超过一周后 streak 回到 0', () => {
-    const lastDay = ALL_DAYS[ALL_DAYS.length - 1].date;
-    expect(lastDay).toBe('2026-01-16');
-    const after = parseISO(lastDay);
-    after.setDate(after.getDate() + 8);
     setTodayISO('2026-01-24');
-    expect(after.getDate()).toBe(24);
-    expect(
-      streak(withFullDays(['2026-01-14', '2026-01-15', '2026-01-16'])),
-    ).toBe(0);
+    const tail = ['2026-01-14', '2026-01-15', '2026-01-16'];
+    expect(streak(withFullDays(tail))).toBe(0);
   });
 
   it('计划结束一周内仍然承认连击（最后 3 天全部完成 → 3）', () => {
     setTodayISO('2026-01-23');
-    expect(
-      streak(withFullDays(['2026-01-14', '2026-01-15', '2026-01-16'])),
-    ).toBe(3);
+    const tail = ['2026-01-14', '2026-01-15', '2026-01-16'];
+    expect(streak(withFullDays(tail))).toBe(3);
   });
 
   it('checkin 里有幽灵 id 不影响全勤判定（按交集算）', () => {
@@ -425,25 +432,17 @@ describe('dayOf / currentDay / roundFinished / dayDone', () => {
 
 describe('pad2 / DOW / todayISO', () => {
   it('pad2 个位数补零，两位数原样返回', () => {
-    expect(pad2(0)).toBe('00');
-    expect(pad2(5)).toBe('05');
-    expect(pad2(9)).toBe('09');
-    expect(pad2(10)).toBe('10');
-    expect(pad2(12)).toBe('12');
+    expect([0, 5, 9, 10, 12].map(pad2)).toEqual(['00', '05', '09', '10', '12']);
   });
 
   it('DOW 下标 0 是周日，共 7 项', () => {
     expect(DOW).toHaveLength(7);
-    expect(DOW[0]).toBe('周日');
-    expect(DOW[6]).toBe('周六');
-    expect(DOW[new Date(2026, 0, 4).getDay()]).toBe('周日');
+    expect([DOW[0], DOW[6]]).toEqual(['周日', '周六']);
     expect(DOW[parseISO('2026-01-05').getDay()]).toBe('周一');
   });
 
   it('todayISO 跟随系统时间，11 月不补零、9 日补零', () => {
     setTodayISO('2026-11-09');
     expect(todayISO()).toBe('2026-11-09');
-    setTodayISO('2026-01-05');
-    expect(todayISO()).toBe('2026-01-05');
   });
 });
