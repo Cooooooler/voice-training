@@ -18,7 +18,6 @@ import {
   buildPlan,
   currentDay,
   dayOf,
-  globalStats,
   phaseOf,
   streak,
   todayISO,
@@ -114,10 +113,6 @@ describe('AppShell', () => {
     expect.assert(current, 'pending day missing');
     const todayPlan = dayOf(state, today);
     expect.assert(todayPlan, 'today plan missing');
-    const stats = globalStats(state);
-    const totalPct = stats.total
-      ? Math.round((stats.done / stats.total) * 100)
-      : 0;
 
     renderPage(<AppShell />);
 
@@ -144,11 +139,12 @@ describe('AppShell', () => {
     expect(
       screen.getByText(phaseOf(current.dayIndex).name),
     ).toBeInTheDocument();
-    expect(statText('训练日')).toBe('训练日第' + current.dayIndex + '天/100');
+    // 总进度 = 当前训练日序号 / 100；不再有单独的「训练日」百分号进度块
+    expect(statText('总进度')).toBe('总进度第' + current.dayIndex + '天/100');
+    expect(screen.queryByTestId('stat-训练日')).toBeNull();
     expect(screen.queryByTestId('stat-周次')).toBeNull();
     expect(statText('连续')).toBe('连续' + streak(state));
     expect(statText('今日')).toBe('今日0/' + todayPlan.items.length);
-    expect(statText('总进度')).toBe('总进度' + totalPct + '%');
     expect(screen.getByLabelText('切换主题')).toBeInTheDocument();
   });
 
@@ -174,10 +170,7 @@ describe('AppShell', () => {
       checkins: { [today]: { done, note: '' } },
     };
     resetStores(state);
-    const stats = globalStats(state);
-    const totalPct = Math.round((stats.done / stats.total) * 100);
     expect(done.length).toBeGreaterThan(0);
-    expect(totalPct).toBeGreaterThan(0);
 
     renderPage(<AppShell />);
 
@@ -186,7 +179,7 @@ describe('AppShell', () => {
     );
     expect(statText('连续')).toBe('连续1');
     expect(statText('连续')).toBe('连续' + streak(state));
-    expect(statText('总进度')).toBe('总进度' + totalPct + '%');
+    expect(statText('总进度')).toBe('总进度第1天/100');
   });
 
   it('shows the no-plan fallbacks when there is no plan', () => {
@@ -195,10 +188,9 @@ describe('AppShell', () => {
     renderPage(<AppShell />);
 
     expect(screen.getByText('未开始')).toBeInTheDocument();
-    expect(statText('训练日')).toBe('训练日第—天/100');
+    expect(statText('总进度')).toBe('总进度第—天/100');
     expect(statText('连续')).toBe('连续0');
     expect(statText('今日')).toBe('今日休息');
-    expect(statText('总进度')).toBe('总进度0%');
     const assess = screen
       .getAllByRole('link')
       .find((a) => a.getAttribute('href') === '/assess');

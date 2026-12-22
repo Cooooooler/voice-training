@@ -4,11 +4,17 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   expose: vi.fn(),
   invoke: vi.fn(),
+  on: vi.fn(),
+  removeListener: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: h.expose },
-  ipcRenderer: { invoke: h.invoke },
+  ipcRenderer: {
+    invoke: h.invoke,
+    on: h.on,
+    removeListener: h.removeListener,
+  },
 }));
 
 let api: VTApi;
@@ -145,10 +151,28 @@ const invocations: Invocation[] = [
     args: [],
   },
   {
-    name: 'window.setTitleBarTheme',
-    run: () => api.window.setTitleBarTheme('dark'),
-    channel: 'window:titlebar-theme',
-    args: ['dark'],
+    name: 'window.minimize',
+    run: () => api.window.minimize(),
+    channel: 'window:minimize',
+    args: [],
+  },
+  {
+    name: 'window.toggleMaximize',
+    run: () => api.window.toggleMaximize(),
+    channel: 'window:toggle-maximize',
+    args: [],
+  },
+  {
+    name: 'window.close',
+    run: () => api.window.close(),
+    channel: 'window:close',
+    args: [],
+  },
+  {
+    name: 'window.isMaximized',
+    run: () => api.window.isMaximized(),
+    channel: 'window:is-maximized',
+    args: [],
   },
 ];
 
@@ -172,6 +196,28 @@ describe('preload 桥', () => {
       expect(h.invoke).toHaveBeenCalledExactlyOnceWith(channel, ...args);
     },
   );
+
+  it('onMaximizedChange 订阅 window:maximized-changed 并把载荷转成布尔，返回取消订阅', () => {
+    const listener = vi.fn();
+    const off = api.window.onMaximizedChange(listener);
+    expect(h.on).toHaveBeenCalledTimes(1);
+    expect(h.on.mock.calls[0]?.[0]).toBe('window:maximized-changed');
+    const handler = h.on.mock.calls[0]?.[1] as (
+      event: unknown,
+      maximized: unknown,
+    ) => void;
+
+    handler({}, true);
+    handler({}, false);
+    expect(listener.mock.calls).toEqual([[true], [false]]);
+
+    expect(typeof off).toBe('function');
+    off?.();
+    expect(h.removeListener).toHaveBeenCalledExactlyOnceWith(
+      'window:maximized-changed',
+      handler,
+    );
+  });
 
   it('invoke 失败时异常原样冒泡，不在 preload 里吞掉或伪造信封', () => {
     h.invoke.mockImplementationOnce(() => {

@@ -112,6 +112,7 @@
 - 墨色类：`.vt-sketch-ink-muted/-accent/-danger/-soft/-input/-border`；填充类：`.vt-sketch-fill-primary/-destructive/-secondary`（secondary 描边转 `--border`）。`-soft` 用于弹层/对话框的浅一档描边（`--vt-ink-soft`），`-input` 用于输入框与 SelectTrigger，`-border` 用于卡片与分隔线。
 - 状态由宿主属性驱动：`data-active="true"`、`data-state="on"`、`aria-pressed="true"`、`data-state="checked"` 水洗显形到 0.16（`active`/`open` 为 0.14）；`data-state="checked"` 水洗 0.92、描边转填充色、对勾转 `--primary-foreground`；`data-state="indeterminate"` 为 0.6。
 - 聚焦：`.vt-sketch-field-host:focus-within` 与 `[data-slot='select-trigger']:focus-visible` 时描边转 `--primary` 并加粗 0.6；只作用于输入框/文本域/SelectTrigger 的宿主，弹层、对话框与日历的 `:focus-within` 不改描边。input / textarea / SelectTrigger 不再加原生 ring。
+- 录音试听进度：`--vt-rec-pct`（0–100 百分比）由 `recordingProgressStyle` 内联返回，不是全局主题 token；`.vt-rec-progress` + `.vt-rec-progress-bar`（底边 `h-[6px]` 手绘条）与 `.vt-rec-row-progress`（表格活动行背景笔触）的规则在 `styles.css` `@layer components`，颜色取 `var(--destructive)`。
 
 ### 7.4 动效与 reduced-motion
 
@@ -123,5 +124,5 @@
 
 - **图表**：继续走 AntV G2 + rough.js 插件（`components/charts/rough.ts` 的 `ROUGH_STYLE`：roughness 1.7、bowing 2、hachureGap 3.5、fillWeight 1.6、固定 seed 20260105），`G2Chart` / `LiveG2Chart`、`Heatmap`、谐波与频谱 spec 都复用这套，不换 drawably；轴线与网格线经 `ROUGH_AXIS_STYLE` 同样走 rough 路径，实时音量折线在 `volume-spec.ts` 里再加大一档（roughness 2.1、bowing 2.4）。
 - **实时读数与音量条**：`Meter`、实时数字与音量条保持细直边（数值靠长度与位置读），不叠手绘抖动，避免每帧重绘干扰判读。`Progress` 与 `Slider` 的轨道/滑块已手绘化（静态 seed，不做逐帧重绘）。
-- **表格可读性**：数据行不整行铺手绘层；`table.tsx` 在 `TableHead` 底部与 `TableFooter` 顶部各叠一条手绘线，`TableRow` 只加 `.vt-sketch-row` 去掉规整底边，正文仍靠列对齐与行距读。
+- **表格可读性**：数据行不整行铺 `SketchLayer` 手绘层；`table.tsx` 在 `TableHead` 底部与 `TableFooter` 顶部各叠一条手绘线，`TableRow` 只加 `.vt-sketch-row` 去掉规整底边，正文仍靠列对齐与行距读。**例外**：录音试听进度层不铺 `SketchLayer` DOM。表格活动行用 `.vt-rec-row-progress`：行自身 `background-image`（`--vt-rec-row-fill` 为 `scribbleFill` 生成的斜向涂鸦笔触、无外框，`preserveAspectRatio="xMinYMid slice"` 按行高等比缩放）+ `background-size: var(--vt-rec-pct) 100%`，进度增长只露出更多笔触、不拉伸，且不用 `tr::before`（会生成匿名表格单元格导致列宽错位与横向滚动条）；拖动 seek 有效区仍是行底部 12px 带（`SEEK_BAND_PX`）。底边条用 `.vt-rec-progress` + `.vt-rec-progress-bar`（`h-[6px]`，`::before` mask 随 `--vt-rec-pct` 裁剪），用于基线录音卡与待提交录音卡。
 - **内容本身**：波形、声谱、热力图等数据图形不改笔触，手绘只作用在控件轮廓层。

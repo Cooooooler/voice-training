@@ -101,17 +101,16 @@ describe('visualization a11y', () => {
     }
   });
 
-  it('HeatmapLegend 暴露列表语义、六项图例与装饰色块', () => {
+  it('HeatmapLegend 暴露列表语义、五项图例与装饰色块', () => {
     renderPage(<HeatmapLegend mode="light" />);
     const list = screen.getByRole('list', { name: '图例' });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
       '完成',
       '部分',
-      '未完成',
+      '未完成（休息日）',
       '未开始',
-      '休息日',
-      '本轮前 / 未来',
+      '本轮前',
     ]);
     for (const item of items) {
       const swatch = item.firstElementChild as HTMLElement;
@@ -124,7 +123,7 @@ describe('visualization a11y', () => {
     const week1 = screen.getByRole('group', { name: '第 1 周' });
     expect(
       Array.from(week1.querySelectorAll('span')).map((s) => s.textContent),
-    ).toEqual(['W1', '2026-01-05 1/2', '未来']);
+    ).toEqual(['W1', '2026-01-05 1/2']);
     expect(screen.getByRole('group', { name: '第 2 周' })).toHaveTextContent(
       'W22026-01-12 2/2',
     );

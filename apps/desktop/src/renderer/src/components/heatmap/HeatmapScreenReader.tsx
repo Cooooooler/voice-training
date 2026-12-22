@@ -1,4 +1,4 @@
-import type { HeatColumn } from '@/components/Heatmap';
+import type { HeatCell, HeatColumn } from '@/components/Heatmap';
 import { cellLabel } from '@/components/heatmap/cellLabel';
 import type { ReactNode } from 'react';
 
@@ -19,9 +19,13 @@ export function HeatmapScreenReader({
           className="m-0 min-w-0 border-0 p-0"
         >
           <span>{col.label}</span>
-          {col.cells.map((cell) => (
-            <span key={cell.id}>{cellLabel(cell)}</span>
-          ))}
+          {col.cells
+            .filter((cell): cell is HeatCell & { date: string } =>
+              Boolean(cell.date),
+            )
+            .map((cell) => (
+              <span key={cell.id}>{cellLabel(cell)}</span>
+            ))}
         </fieldset>
       ))}
     </div>

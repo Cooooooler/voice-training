@@ -17,7 +17,6 @@ import {
   sweepRecordings,
   writeState,
 } from './storage';
-import { applyTitleBarTheme } from './titlebar';
 
 function msg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -235,16 +234,55 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('window:titlebar-theme', (event, mode: unknown): Res => {
+  // 自绘窗口按钮（最小化 / 最大化·还原 / 关闭）只认发送方所在的窗口；
+  // 找不到窗口（页面正在销毁）时静默成功，方法不存在时跳过，抛错折成失败信封。
+  ipcMain.handle('window:minimize', (event): Res => {
     try {
-      if (mode !== 'light' && mode !== 'dark') {
-        throw new Error("mode 必须是 'light' 或 'dark'");
-      }
       const win = BrowserWindow.fromWebContents(event.sender);
-      if (win) applyTitleBarTheme(win, mode);
+      if (win && typeof win.minimize === 'function') win.minimize();
       return { ok: true };
     } catch (e) {
       return fail(e);
     }
   });
+
+  ipcMain.handle('window:toggle-maximize', (event): Res => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win) {
+        if (typeof win.isMaximized === 'function' && win.isMaximized()) {
+          if (typeof win.unmaximize === 'function') win.unmaximize();
+        } else if (typeof win.maximize === 'function') {
+          win.maximize();
+        }
+      }
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle('window:close', (event): Res => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win && typeof win.close === 'function') win.close();
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle(
+    'window:is-maximized',
+    (event): Res<{ maximized: boolean }> => {
+      try {
+        const win = BrowserWindow.fromWebContents(event.sender);
+        const maximized =
+          win && typeof win.isMaximized === 'function' && win.isMaximized();
+        return { ok: true, maximized: Boolean(maximized) };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
 }

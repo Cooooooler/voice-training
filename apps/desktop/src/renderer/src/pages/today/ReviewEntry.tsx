@@ -23,7 +23,7 @@ export function ReviewEntry({
               : '复评在全部勾完后解锁。'}
           </div>
           <div className="text-[calc(12px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
-            复评只重排下一天；第 100 天复评后本轮完成。
+            复评后生成下一天；第 100 天复评后本轮完成。
           </div>
         </div>
         <Button

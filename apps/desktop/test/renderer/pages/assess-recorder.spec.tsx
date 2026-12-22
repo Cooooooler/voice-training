@@ -131,9 +131,8 @@ describe('AssessRecorder 录音组件', () => {
     has('开始录音');
     txt('实时音高');
     txt('—');
-    expect(
-      screen.getByRole('meter', { name: '录音实时音高' }),
-    ).toBeInTheDocument();
+    const meter = screen.getByRole('meter', { name: '录音实时音高' });
+    expect(meter).toBeInTheDocument();
     no(/本次录音/);
     gone('保存录音', '删除重录');
     expect(screen.queryByRole('combobox')).toBeNull();
@@ -152,9 +151,7 @@ describe('AssessRecorder 录音组件', () => {
     expect(screen.queryByRole('button', { name: '保存录音' })).toBeNull();
     const body = title.parentElement as HTMLElement;
     expect(body.className).toContain('flex-col');
-    const controls = screen
-      .getByRole('button', { name: '试听 本次录音' })
-      .closest('.justify-end') as HTMLElement | null;
+    const controls = btn('试听 本次录音').closest('.justify-end');
     expect(controls).not.toBeNull();
     // 标题独占第一行：控件容器与标题是兄弟，且容器右对齐
     expect(controls?.parentElement).toBe(body);
@@ -164,14 +161,13 @@ describe('AssessRecorder 录音组件', () => {
     expect(time).toBeInTheDocument();
     expect(controls?.contains(time)).toBe(true);
     // 右对齐容器内只有试听与删除重录
-    const labels = Array.from(controls?.querySelectorAll('button') ?? []).map(
-      (b) => b.getAttribute('aria-label'),
-    );
+    const btns = controls?.querySelectorAll('button') ?? [];
+    const labels = Array.from(btns).map((b) => b.getAttribute('aria-label'));
     expect(labels).toEqual(['试听 本次录音', '删除重录']);
     await user.click(btn('试听 本次录音'));
     expect(screen.getByText('00:00 / --:--')).toBeInTheDocument();
   });
-  it('停止录音得待提交片段：无确认即可试听/删除；提交前不调用 rec.save，计时后缀保留', async () => {
+  it('停止录音得待提交片段：无确认即可试听/删除；提交前不调用 rec.save，计时不带「已保存」', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockReturnValue(
       undefined as never,
     );
@@ -192,12 +188,16 @@ describe('AssessRecorder 录音组件', () => {
     has('删除重录');
     gone('保存录音');
     txt('0 Hz');
-    txt('00:05 (已保存)');
+    expect(screen.getByText('00:05')).toHaveClass('vt-num');
+    expect(screen.queryByText(/已保存/)).toBeNull();
     await user.click(btn('试听 本次录音'));
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
     expect(audio()).toHaveAttribute('src', 'blob:test-1');
-    const row = screen.getByText(/本次录音/).closest('[style]') as HTMLElement;
-    expect(row.style.backgroundImage).toContain('0%');
+    const card = screen.getByText(/本次录音/).closest('.vt-sketch-host');
+    expect(card?.className).not.toContain('vt-rec-progress');
+    const bar = card?.querySelector<HTMLElement>('[data-slot="take-progress"]');
+    expect(bar?.className).toMatch(/vt-rec-progress-bar .*h-\[6px\]/);
+    expect(bar?.style.getPropertyValue('--vt-rec-pct')).toBe('0%');
     expect(createObjectURL).toHaveBeenCalledTimes(1);
   });
   it('已有路线录完回填有效 f0，提交时按 D001-复评 自动入库；无帧/超界回填 0 Hz', async () => {
@@ -303,11 +303,8 @@ describe('AssessPage 自评滑杆手绘层', () => {
     const ranges = document.querySelectorAll('[data-slot="slider-range"]');
     const thumbs = document.querySelectorAll('[data-slot="slider-thumb"]');
     [tracks, ranges, thumbs].forEach((n) => expect(n).toHaveLength(5));
-    tracks.forEach((track) => {
-      expect(
-        track.querySelector('svg.vt-sketch-svg[aria-hidden="true"]'),
-      ).not.toBeNull();
-    });
+    const svgSel = 'svg.vt-sketch-svg[aria-hidden="true"]';
+    tracks.forEach((t) => expect(t.querySelector(svgSel)).not.toBeNull());
     ranges.forEach((range) => {
       expect(range.classList.contains('vt-sketch-host')).toBe(true);
       expect(range.classList.contains('vt-sketch-fill-bar')).toBe(true);
@@ -380,9 +377,7 @@ describe('AssessPage 音高测量分与评估表单', () => {
     fireEvent.focus(value);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/不能手调/);
     fireEvent.blur(value);
-    expect(
-      screen.getByText(/音高由录音自动测得，不能手调/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/音高由录音自动测得，不能手调/)).toBeVisible();
   });
   it('基线与复评共用一个播放器：先后试听只保留一条 src，底边样式跟着换行', async () => {
     const rev = makeAssessment({ recording: 'R01/W02/review.webm' });
@@ -403,22 +398,27 @@ describe('AssessPage 音高测量分与评估表单', () => {
     expect(proto.play).toHaveBeenCalledTimes(1);
     expect(btn('暂停 R01/W02/baseline.webm')).toBeInTheDocument();
     const el = bar() as HTMLElement;
-    expect(el.className).toMatch(/absolute inset-x-0 bottom-0 .*h-\[3px\]/);
-    expect(el.style.backgroundImage).toContain('var(--destructive)');
+    expect(el.className).toMatch(/vt-rec-progress-bar .*bottom-0 .*h-\[6px\]/);
+    expect(el.style.getPropertyValue('--vt-rec-pct')).toBe('0%');
     await user.click(btn('试听 R01/W02/review.webm'));
     expect(document.querySelectorAll('audio[src]')).toHaveLength(1);
     expect(proto.play).toHaveBeenCalledTimes(2);
     const revRow = btn('暂停 R01/W02/review.webm').closest('tr');
-    expect(revRow?.getAttribute('style')).toContain('var(--destructive)');
+    expect(revRow?.className).toContain('vt-rec-row-progress');
+    expect(revRow?.style.getPropertyValue('--vt-rec-pct')).toBe('0%');
     expect(bar()).toBeNull();
+    await user.click(btn('试听 R01/W02/baseline.webm'));
+    expect(revRow?.className).not.toContain('vt-rec-row-progress');
+    expect(revRow?.getAttribute('style')).toBeFalsy();
   });
   it('修改备注、其余四项自评后提交：self.pitch 用测量分 58，scores.pitch 与 pitchMeasured 一致', async () => {
     const user = userEvent.setup();
     pitch.stats = { median: 187.4, p10: 150, p90: 240, count: 12 };
     renderPage(<AssessPage />);
+    // 先录音（前置条件）才解锁自评 / 场景 / 备注
+    await recordOnly(user);
     await user.type(screen.getByRole('textbox'), '今天状态不错');
     await user.click(screen.getByRole('checkbox', { name: '工作/会议' }));
-    await recordOnly(user);
     // 音高只读 58；调其余四项自评：size 50→40，melody 50→40，artic 50→40，comfort 60→100
     for (const [idx, key, times] of [
       [0, 'ArrowLeft', 2],

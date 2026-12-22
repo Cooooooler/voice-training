@@ -111,14 +111,12 @@ describe('ProgressPage', () => {
     const totalItems = allDays(plan).reduce((n, d) => n + d.items.length, 0);
     const today = todayISO();
 
-    expect(
-      screen.getByText('第 1 轮 · 第 1 天 / 100 · 0/1 天完整打卡'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('第 1 轮 · 第 1 天 / 100')).toBeInTheDocument();
     expect(statText('完整打卡天数')).toBe('完整打卡天数0/' + ROUND_DAYS);
     expect(statText('练习项完成')).toBe('练习项完成0/' + totalItems);
     expect(statText('累计训练分钟')).toBe('累计训练分钟0');
     expect(statText('当前连续天数')).toBe('当前连续天数0');
-    expect(statText('本轮余量')).toBe('本轮余量每周可休息2天·本周未完成0');
+    expect(statText('本轮余量')).toBe('本轮余量本周可休息2天·本周未完成0');
 
     expect(screen.queryByText('最近一年打卡热力图')).toBeNull();
     expect(
@@ -133,13 +131,13 @@ describe('ProgressPage', () => {
     for (const label of [
       '完成',
       '部分',
-      '未完成',
+      '未完成（休息日）',
       '未开始',
-      '休息日',
-      '本轮前 / 未来',
+      '本轮前',
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByText('未来')).toBeNull();
     expect(screen.getByText('还没有评估记录。')).toBeInTheDocument();
   });
 
@@ -150,9 +148,7 @@ describe('ProgressPage', () => {
 
     const plan = initial.plan;
     expect.assert(plan, 'plan should exist');
-    expect(
-      screen.getByText('第 2 轮 · 第 20 天 / 100 · 0/20 天完整打卡'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('第 2 轮 · 第 20 天 / 100')).toBeInTheDocument();
 
     expect(screen.getByText('逐日明细')).toBeInTheDocument();
     const headers = screen

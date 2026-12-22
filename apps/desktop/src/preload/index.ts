@@ -52,8 +52,23 @@ const api: VTApi = {
     resetAll: () => ipcRenderer.invoke('data:reset') as Promise<Res>,
   },
   window: {
-    setTitleBarTheme: (mode) =>
-      ipcRenderer.invoke('window:titlebar-theme', mode) as Promise<Res>,
+    minimize: () => ipcRenderer.invoke('window:minimize') as Promise<Res>,
+    toggleMaximize: () =>
+      ipcRenderer.invoke('window:toggle-maximize') as Promise<Res>,
+    close: () => ipcRenderer.invoke('window:close') as Promise<Res>,
+    isMaximized: () =>
+      ipcRenderer.invoke('window:is-maximized') as Promise<
+        Res<{ maximized: boolean }>
+      >,
+    onMaximizedChange: (listener) => {
+      const handler = (_event: unknown, maximized: unknown): void => {
+        listener(Boolean(maximized));
+      };
+      ipcRenderer.on('window:maximized-changed', handler);
+      return () => {
+        ipcRenderer.removeListener('window:maximized-changed', handler);
+      };
+    },
   },
 };
 

@@ -334,30 +334,24 @@ describe('ThemeProvider 集成', () => {
     spy.mockRestore();
   });
 
-  it('启动渲染时把解析后的明暗同步给原生标题栏 overlay', () => {
-    localStorage.setItem('vt.theme', 'dark');
+  it('主题解析与切换只走渲染端，不再调用已移除的 window.setTitleBarTheme', () => {
     const api = installVt();
-
+    const legacy = (api.window as unknown as Record<string, unknown>)[
+      'setTitleBarTheme'
+    ];
     renderProvider();
-
-    expect(api.window.setTitleBarTheme).toHaveBeenCalledWith('dark');
-  });
-
-  it('切换主题时以新的 resolvedTheme 调用 setTitleBarTheme', () => {
-    const api = installVt();
-    renderProvider();
-    expect(api.window.setTitleBarTheme).toHaveBeenLastCalledWith('light');
+    expect(readResolved()).toBe('light');
+    expect(legacy).toBeUndefined();
     expect.assert(latestSetMode);
 
     act(() => {
       latestSetMode?.('dark');
     });
-
-    expect(api.window.setTitleBarTheme).toHaveBeenLastCalledWith('dark');
+    expect(readResolved()).toBe('dark');
     act(() => {
       latestSetMode?.('light');
     });
-    expect(api.window.setTitleBarTheme).toHaveBeenLastCalledWith('light');
+    expect(readResolved()).toBe('light');
   });
 
   it('没有 window.vt 时主题渲染与切换不抛错', () => {

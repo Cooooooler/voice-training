@@ -97,7 +97,9 @@ const BASELINE_HINT =
   '第一次进来先做基线：录一段固定文本 → 填 5 个自评 → 提交后自动保存录音，生成 100 天训练日路线。基线当天就进入第 1 天；完成当天练习并提交复评后，才记作完成一天并进入下一天。';
 const FIRST_TOAST =
   '路线已生成：基线当天就进入第 1 天；完成当天练习并提交复评后，今天算完成第 1 天，明天进入第 2 天';
-const PLAN_HINT = '提交后会自动保存本次录音并绑定评估，只重排明天的练习';
+const PLAN_HINT =
+  '提交后会自动保存本次录音并绑定评估，并按新分数生成下一天的练习';
+const OVERWRITE_TOAST = '已覆盖当天复评记录，下一天的练习已按新分数重新生成';
 const NO_TAKE =
   '还不能提交：请先完成一段录音；提交后会自动保存并绑定这次评估。';
 const NOT_DONE = '请先完成今天的全部练习，再回来录音、提交复评。';
@@ -241,7 +243,7 @@ describe('短复评必须绑定录音', () => {
     expect(vtStore.state.plan).toBeNull();
     expect(vtStore.state.assessments).toHaveLength(0);
   });
-  it('录完即有有效音高即可提交（无需先保存）；提交前不写库，tooltip 说明会保存并只重排明天', async () => {
+  it('录完即有有效音高即可提交（无需先保存）；提交前不写库，tooltip 说明会保存并按新分数生成下一天', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
     await recordTake(user);
@@ -253,9 +255,7 @@ describe('短复评必须绑定录音', () => {
     expect(screen.queryByRole('button', { name: '提交复评' })).toBeNull();
     await user.hover(btn('提交基线'));
     const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent(
-      '提交后会自动保存本次录音并绑定评估，只重排明天的练习',
-    );
+    expect(tip).toHaveTextContent(PLAN_HINT);
     // 气泡按内容收缩：不带 text-balance（否则 w-fit + max-w 下右侧留空）
     expect(tip).not.toHaveClass('text-balance');
     expect(tip).toHaveClass('vt-sketch-tooltip', 'w-fit', 'text-pretty');
@@ -279,14 +279,14 @@ describe('短复评必须绑定录音', () => {
   });
 });
 describe('复评按训练日滚动推进', () => {
-  it('当天已全部完成：提交复评只排下一天、记录 dayIndex 1，并重置表单与录音', async () => {
+  it('当天已全部完成：提交复评后生成下一天、记录 dayIndex 1，并重置表单与录音', async () => {
     resetStores(stateWithDayDone());
     const user = userEvent.setup();
     renderPage(<AssessPage />);
     expect(screen.getByText(PLAN_HINT)).toBeInTheDocument();
+    await recordTake(user);
     await user.click(screen.getByRole('checkbox', { name: '工作/会议' }));
     await user.type(screen.getByRole('textbox'), '复评备注');
-    await recordTake(user);
     await user.click(btn('提交复评'));
     await waitFor(() => expect(vtStore.state.assessments).toHaveLength(1));
     const { plan, assessments } = vtStore.state;
@@ -306,7 +306,7 @@ describe('复评按训练日滚动推进', () => {
     const saved = vi.mocked(vt.rec.save).mock.calls[0]?.[0];
     expect(saved).toMatchObject({ round: 'R01', week: 'W01' });
     expect(saved?.name).toMatch(/^D001-复评-\d{8}-\d{6}$/);
-    await screen.findAllByText('复评已提交，明天的练习已按新分数重排');
+    await screen.findAllByText('复评已提交，下一天的练习已按新分数生成');
     // 提交后本地表单与待录音区归零，历史表刷新出新记录
     await waitFor(() => expect(qbtn('试听 本次录音')).toBeNull());
     expect(
@@ -321,7 +321,7 @@ describe('复评按训练日滚动推进', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(NO_TAKE);
     fireEvent.blur(btn('提交复评').parentElement as HTMLElement);
   });
-  it('基线当天：第 1 天练完即可提交复评，记作完成第 1 天并排第 2 天，不覆盖基线评估', async () => {
+  it('基线当天：第 1 天练完即可提交复评，记作完成第 1 天并生成第 2 天，不覆盖基线评估', async () => {
     const user = userEvent.setup();
     renderPage(<AssessPage />);
     await recordTake(user);
@@ -359,7 +359,7 @@ describe('复评按训练日滚动推进', () => {
     expect(daysOf(plan)).toHaveLength(2);
     expect(daysOf(plan)[0]).toMatchObject({ dayIndex: 1, locked: true });
     expect(daysOf(plan)[1]).toMatchObject({ dayIndex: 2, date: '2026-01-06' });
-    await screen.findAllByText('复评已提交，明天的练习已按新分数重排');
+    await screen.findAllByText('复评已提交，下一天的练习已按新分数生成');
     // 不是同日覆盖：没有覆盖提示，也不删任何录音
     expect(screen.queryByText(/已覆盖当天复评记录/)).toBeNull();
     expect(screen.queryByText(/再次提交会覆盖当天记录/)).toBeNull();
@@ -402,7 +402,7 @@ describe('复评按训练日滚动推进', () => {
     expect(vt.rec.save).not.toHaveBeenCalled();
     expect(vtStore.state.assessments).toHaveLength(0);
   });
-  it('同一天再次提交：覆盖当天那条评估并只重排下一天，不新增记录', async () => {
+  it('同一天再次提交：覆盖当天那条评估并重新生成下一天，不新增记录', async () => {
     resetStores(stateWithDayDone());
     submitAssessment({
       self: { size: 50, pitch: 50, melody: 50, artic: 50, comfort: 60 },
@@ -419,7 +419,7 @@ describe('复评按训练日滚动推进', () => {
     expect(submit).toBeEnabled();
     await user.hover(submit);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '今天已提交过，再次提交会覆盖当天记录并重排下一天',
+      '今天已提交过，再次提交会覆盖当天记录并重新生成下一天',
     );
     fireEvent.blur(submit.parentElement as HTMLElement);
     await user.type(screen.getByRole('textbox'), '第二次');
@@ -439,9 +439,7 @@ describe('复评按训练日滚动推进', () => {
     expect(allDays(vtStore.state.plan)[1].locked).toBeUndefined();
     expect(vtStore.state.scores?.pitch).not.toBe(firstPitch);
     expect(allDays(vtStore.state.plan)[1].items.length).toBeGreaterThan(0);
-    expect(
-      await screen.findByText('已覆盖当天复评记录，下一天的练习已按新分数重排'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(OVERWRITE_TOAST)).toBeInTheDocument();
     await waitFor(() =>
       expect(vt.rec.remove).toHaveBeenCalledWith('R01/W01/D001-first.webm'),
     );

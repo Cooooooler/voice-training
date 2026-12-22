@@ -67,6 +67,11 @@ function addDayStats(
   }
 }
 
+/**
+ * 本轮截至今天的累计统计：只统计日期 <= 今天的训练日。
+ * 复评提交后会预先生成明天（或更晚）的训练日，那部分任务还没到期，
+ * 不能计入「练习项完成」「总进度」等总量（否则刚复评完总量就变大）。
+ */
 export function globalStats(state: VTState): {
   total: number;
   done: number;
@@ -74,7 +79,9 @@ export function globalStats(state: VTState): {
 } {
   const totals = { total: 0, done: 0, minutes: 0 };
   if (state.plan) {
+    const today = todayISO();
     for (const d of allDays(state.plan)) {
+      if (d.date > today) continue;
       addDayStats(d, state.checkins[d.date], totals);
     }
   }

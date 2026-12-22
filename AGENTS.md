@@ -1,6 +1,6 @@
 # voice-training
 
-跨性别嗓音女性化的 12 周自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19（React Compiler）+ Vite 8 + shadcn/ui（Radix）+ Tailwind 4 + TanStack Router/Store；图表用 AntV G2（rough.js 手绘渲染）与自绘 Canvas/SVG 声谱；控件与外壳的手绘笔触走 drawably 纯路径函数；动效用 View Transition API 与 @react-spring/web，音频分析用本地 essentia.js。pnpm + Turborepo monorepo。
+嗓音女性化、100 天训练日路线的自我训练桌面应用：**运行期全部本地**（无账号、无上传、不联网；开发服务器仅本机 8088），Electron + React 19（React Compiler）+ Vite 8 + shadcn/ui（Radix）+ Tailwind 4 + TanStack Router/Store；图表用 AntV G2（rough.js 手绘渲染）与自绘 Canvas/SVG 声谱；控件与外壳的手绘笔触走 drawably 纯路径函数；动效用 View Transition API 与 @react-spring/web，音频分析用本地 essentia.js。pnpm + Turborepo monorepo。
 
 本文件面向在本仓工作的 coding agent。加载顺序：`~/.dsh/AGENTS.md`（机器级：环境基线、常驻服务、路径、指令加载顺序、机器级硬规则）→ 本文件（仓库事实与约定）。**本文件每轮都会被注入，受字节预算约束**（注入机制见 `~/.dsh/AGENTS.md` 的「指令文件加载顺序」）。新增内容前先问「必须每轮可见吗」：不是就写进 `docs/`（设计契约 `docs/design-system.md`、组件层 `docs/components.md`、测试口径 `docs/testing.md`），正文只留一行指针与触发条件。同一件事只在一处写，跨节用「见 §x」；机器级坑只在全局文件里，不在此重复。
 
@@ -9,7 +9,7 @@
 | 包 | filter | 职责 |
 | --- | --- | --- |
 | `apps/desktop` | `@vt/desktop` | Electron 应用：`src/main`（窗口/自绘标题栏/生命周期/IPC/storage）、`src/preload`（唯一桥 `window.vt`）、`src/renderer/src`（React 页面、路由、主题、hooks、store、`lib/` 音频采集与分析、`workers/` essentia.js 分析线程）；测试在 `test/`（`test/main`、`test/renderer`、`test/support`） |
-| `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、12 周排程/重排、派生统计、谐波/音高统计纯函数；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
+| `packages/core` | `@vt/core` | 纯逻辑：47 个练习与五阶段课程、100 天滚动排程、派生统计、谐波/音高统计纯函数；tsup 出 ESM+dts 到 `dist/`；测试在 `test/` |
 | `packages/shared` | `@vt/shared` | 纯类型：数据模型与 IPC 契约（`VTState`、`VTApi`、`Res`），无运行时导出，只允许 `import type`；类型契约测试在 `test/contract.test-d.ts` |
 
 仓库级目录：`scripts/`（`clean.mjs`、`audit-tests.mjs`、`test-audit-baseline.json`、`commit-policy.cjs`、`check-pr-title.mjs`、`sonar-local.mjs`、`sonar-sync-cloud.mjs`）、`.github/`（`workflows/ci.yml` 与 composite setup action）、`docs/`（`testing.md`、`design-system.md`、`components.md`；`docs/ideas/` 放未定稿的想法与调研笔记）、`训练手册.md`（方法论、练习原理与安全红线）、`README.md`（用户视角说明）；运行期数据在 Electron userData `%APPDATA%\voice-training`（启动时迁移旧根，见 §8），仓库根已不含 `data/`、`recordings/`。

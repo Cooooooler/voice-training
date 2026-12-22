@@ -38,6 +38,7 @@ function Row({ a, player, available }: Readonly<RowProps>): ReactNode {
   const seek = useRecordingSeekHandlers(rel, player);
   return (
     <TableRow
+      className={active ? 'vt-rec-row-progress' : undefined}
       style={active ? recordingProgressStyle(player.state) : undefined}
       {...(active ? seek : {})}
     >

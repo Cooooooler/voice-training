@@ -9,6 +9,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
+      style={{ fontFamily: 'var(--vt-font-body)', ...props.style }}
       toastOptions={{
         style: {
           background: 'transparent',

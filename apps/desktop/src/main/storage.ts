@@ -1115,10 +1115,21 @@ export async function removeRecording(rel: string): Promise<void> {
 }
 
 export async function readRecording(rel: string): Promise<Uint8Array | null> {
-  const full = recordingPath(rel);
+  // 路径校验在 try 之外：bad path 必须原样抛出，不能吞成 null
+  const final = recordingPath(rel);
+  const staged = stagingPath(rel);
   try {
-    const buf = await fsp.readFile(full);
-    return new Uint8Array(buf);
+    return new Uint8Array(await fsp.readFile(final));
+  } catch {
+    // 正式路径读不到：评估已提交但 rec:commit 还没把暂存文件 rename 过来
+  }
+  try {
+    return new Uint8Array(await fsp.readFile(staged));
+  } catch {
+    // 暂存也读不到：可能是检查正式路径之后、读暂存之前 commit 刚好完成
+  }
+  try {
+    return new Uint8Array(await fsp.readFile(final));
   } catch {
     return null;
   }

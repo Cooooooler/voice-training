@@ -219,6 +219,15 @@ export interface VTApi {
     resetAll(): Promise<Res>;
   };
   window: {
-    setTitleBarTheme(mode: 'light' | 'dark'): Promise<Res>;
+    /** 最小化发送方所在窗口 */
+    minimize(): Promise<Res>;
+    /** 最大化 / 还原发送方所在窗口 */
+    toggleMaximize(): Promise<Res>;
+    /** 关闭发送方所在窗口（主进程 close 拦截会先 flush 再放行） */
+    close(): Promise<Res>;
+    /** 当前是否最大化（报头按钮据此决定图标与 aria-label） */
+    isMaximized(): Promise<Res<{ maximized: boolean }>>;
+    /** 订阅最大化状态变化；返回取消订阅函数 */
+    onMaximizedChange(listener: (maximized: boolean) => void): () => void;
   };
 }

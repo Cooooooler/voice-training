@@ -4,12 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { closeDb } from './db';
 import { registerIpc } from './ipc';
 import { ensureDirs, migrateLegacyData } from './storage';
-import {
-  applyTitleBarTheme,
-  TITLEBAR_COLORS,
-  TITLEBAR_HEIGHT,
-  WINDOW_BACKGROUND,
-} from './titlebar';
+import { notifyMaximized, WINDOW_BACKGROUND } from './titlebar';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -52,15 +47,15 @@ function createWindow(): void {
     autoHideMenuBar: true,
     backgroundColor: WINDOW_BACKGROUND,
     title: '声音训练 · 100 天',
-    titleBarStyle: 'hidden',
+    // Windows/Linux 走无边框窗口，最小化/最大化/关闭由渲染端报头自绘；
+    // macOS 保留原生红绿灯，只把标题栏内容让到红绿灯旁边。
+    frame: process.platform === 'darwin',
     ...(process.platform === 'darwin'
-      ? { trafficLightPosition: { x: 14, y: 12 } }
-      : {
-          titleBarOverlay: {
-            ...TITLEBAR_COLORS.light,
-            height: TITLEBAR_HEIGHT,
-          },
-        }),
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 14, y: 12 },
+        }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       // preload 只 require('electron') 的 contextBridge / ipcRenderer：沙箱下这两个仍可用，
@@ -72,15 +67,17 @@ function createWindow(): void {
     },
   });
 
-  applyTitleBarTheme(mainWindow, 'light');
-
   mainWindow.on('ready-to-show', () => mainWindow?.show());
+
+  // 最大化 / 还原后把状态推给渲染端，自绘按钮才能换图标与 aria-label
+  const win = mainWindow;
+  win.on('maximize', () => notifyMaximized(win));
+  win.on('unmaximize', () => notifyMaximized(win));
 
   let flushed = false;
   mainWindow.on('close', (event) => {
     if (flushed || !mainWindow) return;
     event.preventDefault();
-    const win = mainWindow;
     const flush = win.webContents.executeJavaScript(
       'window.__vtFlush ? window.__vtFlush() : undefined',
     );

@@ -143,19 +143,30 @@ describe('VTApi IPC 方法签名', () => {
     expectTypeOf(api.data.resetAll).returns.toEqualTypeOf<Promise<Res>>();
   });
 
-  it('window.setTitleBarTheme', () => {
-    expectTypeOf(api.window.setTitleBarTheme)
-      .parameter(0)
-      .toEqualTypeOf<'light' | 'dark'>();
-    expectTypeOf(api.window.setTitleBarTheme).parameters.toEqualTypeOf<
-      ['light' | 'dark']
-    >();
-    expectTypeOf(api.window.setTitleBarTheme).returns.toEqualTypeOf<
+  it('window 控制方法', () => {
+    expectTypeOf(api.window.minimize).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.window.minimize).returns.toEqualTypeOf<Promise<Res>>();
+
+    expectTypeOf(api.window.toggleMaximize).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.window.toggleMaximize).returns.toEqualTypeOf<
       Promise<Res>
     >();
-    expectTypeOf<'auto'>().not.toExtend<
-      Parameters<VTApi['window']['setTitleBarTheme']>[0]
+
+    expectTypeOf(api.window.close).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.window.close).returns.toEqualTypeOf<Promise<Res>>();
+
+    expectTypeOf(api.window.isMaximized).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.window.isMaximized).returns.toEqualTypeOf<
+      Promise<Res<{ maximized: boolean }>>
     >();
+
+    expectTypeOf(api.window.onMaximizedChange)
+      .parameter(0)
+      .toEqualTypeOf<(maximized: boolean) => void>();
+    expectTypeOf(api.window.onMaximizedChange).returns.toEqualTypeOf<
+      () => void
+    >();
+    expectTypeOf(api.window).not.toHaveProperty('setTitleBarTheme');
   });
 });
 
