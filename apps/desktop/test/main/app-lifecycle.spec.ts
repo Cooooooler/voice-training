@@ -25,6 +25,8 @@ interface FakeWin {
   isDestroyed: () => boolean;
   close: () => void;
   show: () => void;
+  appDetails: Array<Record<string, unknown>>;
+  setAppDetails: (options: Record<string, unknown>) => void;
 }
 
 type PermissionHandler = (
@@ -40,6 +42,7 @@ const h = vi.hoisted(() => ({
   permissionHandlers: [] as PermissionHandler[],
   opened: [] as string[],
   quit: vi.fn(),
+  userModelId: vi.fn(),
 }));
 
 vi.mock('electron', () => {
@@ -49,6 +52,7 @@ vi.mock('electron', () => {
     loaded: { url?: string; file?: string; opts?: unknown } = {};
     webContents: FakeWebContents;
     maximized = false;
+    appDetails: Array<Record<string, unknown>> = [];
 
     static getAllWindows(): FakeWin[] {
       return h.windows;
@@ -81,8 +85,7 @@ vi.mock('electron', () => {
       this.loaded.url = url;
     }
     loadFile(file: string, opts?: unknown): void {
-      this.loaded.file = file;
-      this.loaded.opts = opts;
+      this.loaded = { file, opts };
     }
     show(): void {}
     close(): void {}
@@ -99,11 +102,16 @@ vi.mock('electron', () => {
     isDestroyed(): boolean {
       return false;
     }
+    setAppDetails(o: Record<string, unknown>): void {
+      this.appDetails.push(o);
+    }
   }
 
   return {
     app: {
       whenReady: () => Promise.resolve(),
+      isPackaged: false,
+      setAppUserModelId: h.userModelId,
       on: (event: string, fn: (...args: unknown[]) => void) => {
         h.appEvents.set(event, fn);
       },
@@ -120,6 +128,7 @@ vi.mock('electron', () => {
       },
     },
     ipcMain: { handle: () => undefined },
+    Notification: { isSupported: () => false },
     dialog: { showSaveDialog: () => Promise.resolve({ canceled: true }) },
     shell: {
       openPath: () => Promise.resolve(''),
@@ -130,14 +139,12 @@ vi.mock('electron', () => {
     },
   };
 });
-
 /** import 一次 index.ts：模块顶层会挂 app 事件，whenReady 里走迁移/建目录/建窗口 */
 async function bootApp(): Promise<void> {
   vi.resetModules();
   await import('../../src/main/index');
   await expect.poll(() => h.windows.length).toBe(1);
 }
-
 /** 触发一次事件处理器，并回传它收到的 event 对象 */
 function fire(
   handler: ((...args: unknown[]) => void) | undefined,
@@ -154,13 +161,11 @@ it.beforeEach(() => {
   h.permissionHandlers.length = 0;
   h.opened.length = 0;
   h.quit.mockClear();
+  h.userModelId.mockClear();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
+afterEach(() => vi.useRealTimers());
 describe('createWindow 的进程边界', () => {
   it('生产加载：沙箱 + 上下文隔离，loadFile 带 #/today', async () => {
     await bootApp();
@@ -173,19 +178,16 @@ describe('createWindow 的进程边界', () => {
     expect(win.loaded.file).toContain('renderer');
     expect(win.loaded.opts).toEqual({ hash: '/today' });
   });
-
   it('开发加载：走 ELECTRON_RENDERER_URL 并保留 hash 落点', async () => {
     vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:8088');
     await bootApp();
     expect(h.windows[0].loaded.url).toBe('http://localhost:8088#/today');
     expect(h.windows[0].loaded.file).toBeUndefined();
   });
-
   it('新窗口一律 deny，只有 http(s) 交 shell.openExternal', async () => {
     await bootApp();
     const open = h.windows[0].webContents.openHandler;
     expect.assert(open, '未注册 setWindowOpenHandler');
-
     for (const url of [
       'https://example.com/a',
       'http://example.com/b',
@@ -198,13 +200,11 @@ describe('createWindow 的进程边界', () => {
     }
     expect(h.opened).toEqual(['https://example.com/a', 'http://example.com/b']);
   });
-
   it('will-navigate 只放行应用自己的入口 URL', async () => {
     await bootApp();
     const win = h.windows[0];
     const nav = win.webContents.events.get('will-navigate');
     const entry = pathToFileURL(win.loaded.file ?? '').toString();
-
     const allowed = { preventDefault: vi.fn() };
     fire(nav, allowed, entry + '#/progress');
     expect(allowed.preventDefault).not.toHaveBeenCalled();
@@ -213,7 +213,6 @@ describe('createWindow 的进程边界', () => {
     fire(nav, blocked, 'https://evil.example/');
     expect(blocked.preventDefault).toHaveBeenCalledTimes(1);
   });
-
   it('窗口选项：Windows/Linux 无边框自绘（frame:false、无 overlay），macOS 保留原生红绿灯', async () => {
     await bootApp();
     const win = h.windows[0];
@@ -228,6 +227,16 @@ describe('createWindow 的进程边界', () => {
     expect(win.options['title']).toBe('声音训练 · 100 天');
     expect(win.options['autoHideMenuBar']).toBe(true);
     expect(win.options['show']).toBe(false);
+    // Windows 任务栏身份：固定 AUMID + ico 图标 + 重启命令
+    expect(h.userModelId).toHaveBeenCalledWith('com.voicetraining.desktop');
+    expect(win.appDetails[0]?.['appId']).toBe('com.voicetraining.desktop');
+    expect(win.appDetails[0]?.['appIconPath']).toMatch(
+      /[\\/]resources[\\/]icon\.ico$/,
+    );
+    expect(win.appDetails[0]?.['appIconIndex']).toBe(0);
+    expect(win.appDetails[0]?.['relaunchCommand']).toContain(process.execPath);
+    expect(win.appDetails[0]?.['relaunchCommand']).toContain('/tmp/app-path');
+    expect(win.appDetails[0]?.['relaunchDisplayName']).toBe('声音训练');
 
     const original = Object.getOwnPropertyDescriptor(process, 'platform');
     try {
@@ -246,7 +255,6 @@ describe('createWindow 的进程边界', () => {
       if (original) Object.defineProperty(process, 'platform', original);
     }
   });
-
   it('最大化 / 还原时向渲染端推送最大化状态', async () => {
     await bootApp();
     const win = h.windows[0];
@@ -275,7 +283,6 @@ describe('createWindow 的进程边界', () => {
     expect(win.webContents.sent).toHaveLength(sent);
   });
 });
-
 describe('权限与 webview', () => {
   it('权限请求只放行 media，其余一律拒绝', async () => {
     await bootApp();
@@ -287,7 +294,6 @@ describe('权限与 webview', () => {
     handler({}, 'clipboard-read', (ok) => granted.push(ok));
     expect(granted).toEqual([true, false, false]);
   });
-
   it('web-contents-created 里拦掉任何 webview 附加', async () => {
     await bootApp();
     const handlers = new Map<string, (...args: unknown[]) => void>();
@@ -305,7 +311,6 @@ describe('权限与 webview', () => {
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
   });
 });
-
 describe('窗口关闭与生命周期', () => {
   it('close 先 flush 再关闭：成功路径只 close 一次', async () => {
     await bootApp();
@@ -334,7 +339,6 @@ describe('窗口关闭与生命周期', () => {
     expect(secondEvent.preventDefault).not.toHaveBeenCalled();
     expect(exec).toHaveBeenCalledTimes(1);
   });
-
   it('close 在 flush 超时 1500ms 后仍关闭，且只 close 一次', async () => {
     await bootApp();
     const win = h.windows[0];
@@ -359,7 +363,6 @@ describe('窗口关闭与生命周期', () => {
     expect(close).toHaveBeenCalledTimes(1);
     expect(secondEvent.preventDefault).not.toHaveBeenCalled();
   });
-
   it('close 在 flush 失败时立即放行关闭，且只 close 一次', async () => {
     await bootApp();
     const win = h.windows[0];
@@ -381,7 +384,6 @@ describe('窗口关闭与生命周期', () => {
     expect(close).toHaveBeenCalledTimes(1);
     expect(secondEvent.preventDefault).not.toHaveBeenCalled();
   });
-
   it('closed 后主窗口置空，activate 仅在无窗口时重建', async () => {
     await bootApp();
     const win = h.windows[0];
@@ -412,7 +414,6 @@ describe('窗口关闭与生命周期', () => {
     fire(h.appEvents.get('activate'));
     expect(h.windows).toHaveLength(1);
   });
-
   it('window-all-closed 非 darwin 退出，darwin 不退出', async () => {
     await bootApp();
     const handler = h.appEvents.get('window-all-closed');
@@ -437,7 +438,6 @@ describe('窗口关闭与生命周期', () => {
       if (original) Object.defineProperty(process, 'platform', original);
     }
   });
-
   it('will-quit 释放数据库连接：无连接时也安全，不抛错', async () => {
     await bootApp();
     const handler = h.appEvents.get('will-quit');

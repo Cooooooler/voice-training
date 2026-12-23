@@ -1,5 +1,12 @@
+import { FemininityWindowChart } from '@/components/analysis/FemininityWindowChart';
 import { Metric } from '@/components/ui/Metric';
 import { Section } from '@/components/ui/Section';
+import { SketchLayer } from '@/components/ui/sketch';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { FemininityAnalysisResult } from '@vt/core';
 import type { ReactNode } from 'react';
 
@@ -33,16 +40,31 @@ function formatSeconds(value: number): string {
   return value.toFixed(2) + ' s';
 }
 
+/** 区块标题统一的手绘下划线装饰：与 PageHeader 的标题笔触同款 */
+function UnderlinedTitle({
+  children,
+}: Readonly<{ children: ReactNode }>): ReactNode {
+  return (
+    <span className="vt-sketch-host vt-sketch-ink-accent inline-block pb-1">
+      {children}
+      <SketchLayer shape="line" at={1} inset={2} roughness={1.5} />
+    </span>
+  );
+}
+
 export function FemininityPanel({
   result,
 }: Readonly<FemininityPanelProps>): ReactNode {
   const { vfp, naturalness, f0, composite, vad } = result;
   return (
     <Section.Root>
-      <Section.Title>女性化参考分</Section.Title>
+      <Section.Title>
+        <UnderlinedTitle>女性化参考分</UnderlinedTitle>
+      </Section.Title>
       <Section.Content>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Metric.Root>
+          <Metric.Root className="vt-sketch-host vt-sketch-ink-border relative">
+            <SketchLayer shape="rect" radius={8} roughness={1.1} inset={1.5} />
             <Metric.Label>综合参考分</Metric.Label>
             <Metric.Value>
               {formatScore(composite.finalScore)}
@@ -50,17 +72,20 @@ export function FemininityPanel({
             </Metric.Value>
             <Metric.Hint>训练参考，非医学评估</Metric.Hint>
           </Metric.Root>
-          <Metric.Root>
+          <Metric.Root className="vt-sketch-host vt-sketch-ink-border relative">
+            <SketchLayer shape="rect" radius={8} roughness={1.1} inset={1.5} />
             <Metric.Label>音色分（VFP）</Metric.Label>
             <Metric.Value>{formatScore(vfp.standardScore)}</Metric.Value>
             <Metric.Hint>{vfp.windowCount} 个语音窗</Metric.Hint>
           </Metric.Root>
-          <Metric.Root>
+          <Metric.Root className="vt-sketch-host vt-sketch-ink-border relative">
+            <SketchLayer shape="rect" radius={8} roughness={1.1} inset={1.5} />
             <Metric.Label>自然度</Metric.Label>
             <Metric.Value>{formatScore(naturalness.score)}</Metric.Value>
             <Metric.Hint>越低越可能听起来偏挤或刻意</Metric.Hint>
           </Metric.Root>
-          <Metric.Root>
+          <Metric.Root className="vt-sketch-host vt-sketch-ink-border relative">
+            <SketchLayer shape="rect" radius={8} roughness={1.1} inset={1.5} />
             <Metric.Label>平均音高（F0）</Metric.Label>
             <Metric.Value>
               {f0.meanHz === null ? '—' : Math.round(f0.meanHz) + ' Hz'}
@@ -69,29 +94,33 @@ export function FemininityPanel({
           </Metric.Root>
         </div>
         <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-foreground">
-          {RULE_NOTES[composite.rule]}（规则{' '}
-          <span className="vt-num">{composite.rule}</span>）
-        </p>
-        <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
-          分析用语音时长{' '}
-          <span className="vt-num">{formatSeconds(vad.speechSeconds)}</span>
-          {'，共 '}
-          <span className="vt-num">{vfp.windowCount}</span> 个语音窗（每窗约
-          1.515 秒），检出 <span className="vt-num">{vad.segments.length}</span>{' '}
-          段语音；平均音高只统计{' '}
-          <span className="vt-num">{f0.voicedFrameCount}</span> 个浊音帧。
+          {RULE_NOTES[composite.rule]}
         </p>
         {vfp.windows.length > 0 ? (
           <div>
-            <h4 className="vt-display m-0 text-[calc(14px*var(--vt-font-scale,1))] font-semibold text-foreground">
-              逐窗音色分
-            </h4>
-            <ol className="flex flex-col gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <h3 className="vt-display mb-2 w-fit cursor-help text-[calc(16px*var(--vt-font-scale,1))] font-semibold text-foreground">
+                  <UnderlinedTitle>逐窗音色分</UnderlinedTitle>
+                </h3>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-[360px]">
+                分析用语音时长{' '}
+                <span className="vt-num">
+                  {formatSeconds(vad.speechSeconds)}
+                </span>
+                {'，共 '}
+                <span className="vt-num">{vfp.windowCount}</span>
+                {' 个语音窗（每窗约 1.515 秒），检出 '}
+                <span className="vt-num">{vad.segments.length}</span>{' '}
+                段语音；平均音高只统计{' '}
+                <span className="vt-num">{f0.voicedFrameCount}</span> 个浊音帧。
+              </TooltipContent>
+            </Tooltip>
+            <FemininityWindowChart windows={vfp.windows} />
+            <ol className="sr-only">
               {vfp.windows.map((window) => (
-                <li
-                  key={window.startSec + '-' + window.endSec}
-                  className="flex flex-wrap items-baseline gap-x-3 text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground"
-                >
+                <li key={window.startSec + '-' + window.endSec}>
                   <span className="vt-num">
                     {window.startSec.toFixed(2)}–{window.endSec.toFixed(2)} s
                   </span>
@@ -104,8 +133,7 @@ export function FemininityPanel({
           </div>
         ) : null}
         <p className="text-[calc(13px*var(--vt-font-scale,1))] leading-relaxed text-muted-foreground">
-          以上由本地 AI 模型（Pitchee
-          VFP：中文普通话语料训练、女声听感校准）在本机推理，不上传音频；
+          以上由本地 AI 模型在本机推理，不上传音频；
           它评估的是声音听起来偏女性化的倾向，不代表性别认同，也不构成医学诊断。建议用同一段固定朗读文本比较变化。
         </p>
       </Section.Content>

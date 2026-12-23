@@ -1,6 +1,7 @@
 import RecordPage from '@/pages/RecordPage';
 import {
   installVt,
+  makeAssessment,
   renderPage,
   resetStores,
   stateWithPlan,
@@ -15,6 +16,14 @@ import {
 import userEvent from '@testing-library/user-event';
 import type { RecordingItem } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/components/AiAnalysisDrawer', () => ({
+  AiAnalysisDrawer: () => null,
+}));
+
+vi.mock('@/lib/femininity-analysis', () => ({
+  analyzeFemininityRecording: vi.fn(),
+}));
 
 vi.mock('@/components/AudioAnalysisDrawer', () => ({
   AudioAnalysisDrawer: (props: {
@@ -48,6 +57,26 @@ function okRead() {
     mime: 'audio/webm',
   }));
 }
+
+async function openRowMenu(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<HTMLElement> {
+  await user.click(
+    screen.getByRole('button', { name: '更多操作 R01/W01/a.webm' }),
+  );
+  return screen.findByRole('menu');
+}
+
+async function chooseAction(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string | RegExp,
+): Promise<void> {
+  const menu = await openRowMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name }));
+}
+
+const IN_USE_HINT =
+  '录音 R01/W01/a.webm 已被评估记录（2026-01-10 09:30）引用，不能删除';
 
 let urlSeq = 0;
 const createObjectURL = vi.fn((blob: Blob) => {
@@ -161,7 +190,7 @@ describe('RecordPage', () => {
       screen.getByRole('button', { name: '试听 R01/W01/a.webm' }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /删除/ }));
+    await chooseAction(user, /删除/);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('R01/W01/a.webm'));
@@ -267,7 +296,7 @@ describe('RecordPage', () => {
     await screen.findByText('R01/W01/a.webm');
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
 
-    await user.click(screen.getByRole('button', { name: /删除/ }));
+    await chooseAction(user, /删除/);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getAllByText('删除录音').length).toBeGreaterThan(0);
     expect(
@@ -289,46 +318,39 @@ describe('RecordPage', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio/webm:1');
   });
 
-  it('已被评估记录引用的录音：删除按钮禁用，悬停/聚焦 tooltip 给出引用时间，不调 remove', async () => {
+  it('已被评估记录引用：删除项禁用，Tooltip 悬停给引用时间（非内联段落），不调 remove', async () => {
+    const at = new Date(2026, 0, 10, 9, 30).getTime();
     resetStores(
       stateWithPlan({
         assessments: [
-          {
-            kind: 'review',
-            at: new Date(2026, 0, 10, 9, 30).getTime(),
+          makeAssessment({
+            at,
             date: '2026-01-10',
-            round: 1,
-            dayIndex: 4,
-            week: 2,
-            self: { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 },
-            f0: 180,
-            goals: ['日常对话'],
-            note: '',
             recording: 'R01/W01/a.webm',
-          },
+          }),
         ],
       }),
     );
     const user = userEvent.setup();
-    const list = vi.fn(async () => ({
-      ok: true as const,
-      items: [item()],
-    }));
     const remove = vi.fn(async (_rel: string) => ({ ok: true as const }));
+    const list = vi.fn(async () => ({ ok: true as const, items: [item()] }));
     installVt({ rec: { list, remove, read: okRead() } });
 
     renderPage(<RecordPage />);
     await screen.findByText('R01/W01/a.webm');
-    const del = screen.getByRole('button', { name: /删除/ });
-    expect(del).toBeDisabled();
-    expect(del).toHaveClass('disabled:cursor-not-allowed');
-    await user.hover(del);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '录音 R01/W01/a.webm 已被评估记录（2026-01-10 09:30）引用，不能删除',
-    );
+    const menu = await openRowMenu(user);
+    const del = within(menu).getByRole('menuitem', { name: /删除/ });
+    expect(del).toHaveAttribute('data-disabled');
+    // 提示不再作为菜单内联段落出现，默认也不展示 tooltip
+    expect(within(menu).queryByText(IN_USE_HINT)).toBeNull();
+    await user.hover(del.parentElement as HTMLElement);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent(IN_USE_HINT);
+    expect(tip).toHaveAttribute('data-side', 'top');
     fireEvent.blur(del.parentElement as HTMLElement);
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     expect(remove).not.toHaveBeenCalled();
   });
 
@@ -347,7 +369,7 @@ describe('RecordPage', () => {
     renderPage(<RecordPage />);
     await screen.findByText('R01/W01/a.webm');
 
-    await user.click(screen.getByRole('button', { name: /删除/ }));
+    await chooseAction(user, /删除/);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
 
@@ -357,7 +379,7 @@ describe('RecordPage', () => {
     expect(screen.getByText('R01/W01/a.webm')).toBeInTheDocument();
   });
 
-  it('点击录音的“分析”按钮打开抽屉并可关闭', async () => {
+  it('点击行菜单的“分析”项打开抽屉并可关闭', async () => {
     const user = userEvent.setup();
     const list = vi.fn(async () => ({
       ok: true as const,
@@ -367,7 +389,7 @@ describe('RecordPage', () => {
     renderPage(<RecordPage />);
     expect(await screen.findByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(screen.queryByTestId('analysis-drawer')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /分析/ }));
+    await chooseAction(user, '分析');
     const drawer = await screen.findByTestId('analysis-drawer');
     expect(within(drawer).getByText('R01/W01/a.webm')).toBeInTheDocument();
     expect(within(drawer).queryByText(/blob:/)).not.toBeInTheDocument();
@@ -376,31 +398,13 @@ describe('RecordPage', () => {
   });
 
   it('录音库按「轮 + 周」分组：先轮号再周号升序展示，组内带 Dxxx 编号的文件按文件名排序', async () => {
-    const list = vi.fn(async () => ({
-      ok: true as const,
-      items: [
-        item({
-          rel: 'R02/W01/D006-复评-a.webm',
-          round: 'R02',
-          week: 'W01',
-        }),
-        item({
-          rel: 'R01/W02/D002-复评-b.webm',
-          round: 'R01',
-          week: 'W02',
-        }),
-        item({
-          rel: 'R01/W01/D002-复评-a.webm',
-          round: 'R01',
-          week: 'W01',
-        }),
-        item({
-          rel: 'R01/W01/D001-基线-a.webm',
-          round: 'R01',
-          week: 'W01',
-        }),
-      ],
-    }));
+    const items = [
+      ['R02/W01/D006-复评-a.webm', 'R02', 'W01'],
+      ['R01/W02/D002-复评-b.webm', 'R01', 'W02'],
+      ['R01/W01/D002-复评-a.webm', 'R01', 'W01'],
+      ['R01/W01/D001-基线-a.webm', 'R01', 'W01'],
+    ].map(([rel, round, week]) => item({ rel, round, week }));
+    const list = vi.fn(async () => ({ ok: true as const, items }));
     installVt({ rec: { list, read: okRead() } });
 
     renderPage(<RecordPage />);

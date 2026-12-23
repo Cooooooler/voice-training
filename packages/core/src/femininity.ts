@@ -7,6 +7,30 @@
  * 这里不碰 DOM / WASM：只接收已算好的 PCM 或模型输出，便于在 Worker 与单测里复用。
  */
 
+import type {
+  CompositeRule,
+  CompositeScore,
+  F0Summary,
+  FemininityAnalysisResult,
+  NaturalnessWindowScore,
+  SampleWindow,
+  TimeSegment,
+  VadResult,
+  VfpWindowScore,
+} from '@vt/shared';
+
+export type {
+  CompositeRule,
+  CompositeScore,
+  F0Summary,
+  FemininityAnalysisResult,
+  NaturalnessWindowScore,
+  SampleWindow,
+  TimeSegment,
+  VadResult,
+  VfpWindowScore,
+} from '@vt/shared';
+
 /** 采样率口径：VFP 链路固定 16 kHz 单声道 */
 export const VFP_SAMPLE_RATE = 16000;
 /** 语音窗长度 24_240 样本 = 1.515 s */
@@ -21,86 +45,6 @@ export const VFP_BATCH_SIZE = 8;
 export const VFP_FEATURE_FRAMES = 150;
 /** VFP 模型清单版本（models/manifest.json 的 modelVersion） */
 export const VFP_MODEL_VERSION = '2026-10-ncnn-fp16';
-
-export interface TimeSegment {
-  startSec: number;
-  endSec: number;
-}
-
-export interface SampleWindow {
-  start: number;
-  length: number;
-}
-
-export interface VadResult {
-  /** Silero VAD 触发并合并后的原始段数 */
-  sileroSegmentCount: number;
-  /** 经过周期性过滤后保留的段 */
-  segments: TimeSegment[];
-  /** 因周期性不足被丢弃的段数 */
-  discardedBreathLikeCount: number;
-  /** 首尾被裁剪过的段数 */
-  trimmedSegmentCount: number;
-  speechSeconds: number;
-}
-
-export interface VfpWindowScore {
-  startSec: number;
-  endSec: number;
-  score: number;
-}
-
-export interface NaturalnessWindowScore {
-  startSec: number;
-  endSec: number;
-  score: number;
-}
-
-export type CompositeRule =
-  | 'continuous'
-  | 'f0_unavailable'
-  | 'pass_boost'
-  | 'high_f0_stylized_cap'
-  | 'low_f0_natural_cap'
-  | 'low_f0_stylized_cap'
-  | 'high_f0_male_cap';
-
-export interface CompositeScore {
-  baseScore: number;
-  finalScore: number;
-  cap: number | null;
-  rule: CompositeRule;
-  limited: boolean;
-  boosted: boolean;
-}
-
-export interface F0Summary {
-  meanHz: number | null;
-  standardDeviationHz: number | null;
-  voicedFrameCount: number;
-  voicedWindowCount: number;
-  /** 每 50 ms 一个窗的浊音平均 F0，无声窗为 null */
-  windowHz: (number | null)[];
-}
-
-export interface FemininityAnalysisResult {
-  modelVersion: string;
-  vad: VadResult;
-  vfp: {
-    standardScore: number;
-    windowCount: number;
-    windowDurationSec: number;
-    windows: VfpWindowScore[];
-  };
-  naturalness: {
-    score: number;
-    windowCount: number;
-    windowDurationSec: number;
-    windows: NaturalnessWindowScore[];
-  };
-  f0: F0Summary;
-  composite: CompositeScore;
-}
 
 interface VfpVadThresholds {
   speechStartProbability: number;

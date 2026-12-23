@@ -5,11 +5,18 @@ import { closeDb } from './db';
 import { registerIpc } from './ipc';
 import { ensureDirs, migrateLegacyData } from './storage';
 import { notifyMaximized, WINDOW_BACKGROUND } from './titlebar';
+import {
+  APP_USER_MODEL_ID,
+  applyWindowsTaskbarIdentity,
+} from './window-identity';
 
 let mainWindow: BrowserWindow | null = null;
 
 /** 应用图标：源码运行（src/main）与构建产物（out/main）往上两级都是 apps/desktop */
 const APP_ICON = join(__dirname, '../../resources/icon.png');
+
+/** 任务栏/开始菜单图标：Windows 需要多尺寸 .ico 才不会回落到 electron.exe 的默认图标 */
+const APP_ICON_ICO = join(__dirname, '../../resources/icon.ico');
 
 /**
  * 只把 http(s) 交给系统浏览器：渲染进程能构造出任意 URL（file: / ms-*: / 自定义协议），
@@ -69,6 +76,14 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => mainWindow?.show());
 
+  // Windows 任务栏按钮按 AppUserModelID 取图标；不设会显示 Electron 默认原子图标
+  applyWindowsTaskbarIdentity(mainWindow, {
+    iconPath: APP_ICON_ICO,
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    packaged: app.isPackaged,
+  });
+
   // 最大化 / 还原后把状态推给渲染端，自绘按钮才能换图标与 aria-label
   const win = mainWindow;
   win.on('maximize', () => notifyMaximized(win));
@@ -120,6 +135,7 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
+  if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
   // 渲染进程只需要麦克风；通知、地理位置、剪贴板读、串口…一律拒绝
   session.defaultSession.setPermissionRequestHandler(
     (_wc, permission, callback) => {

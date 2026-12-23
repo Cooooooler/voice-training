@@ -31,7 +31,8 @@ export function NoteCard({
             id={fieldId}
             rows={3}
             value={note}
-            readOnly={readOnly}
+            disabled={readOnly}
+            className={readOnly ? 'cursor-not-allowed' : undefined}
             onChange={(e) => setNote(viewDate, e.target.value)}
             placeholder="疼或哑一定要写下来，下次训练前先看这行。"
           />

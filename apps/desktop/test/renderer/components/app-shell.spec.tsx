@@ -25,7 +25,38 @@ import {
 import type { ReactNode, Ref } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+const { navigate, router } = vi.hoisted(() => {
+  type Snapshot = {
+    location: { pathname: string };
+    resolvedLocation?: { pathname: string };
+  };
+  let snapshot: Snapshot = {
+    location: { pathname: '/today' },
+    resolvedLocation: { pathname: '/today' },
+  };
+  const listeners = new Set<() => void>();
+  return {
+    navigate: vi.fn(),
+    router: {
+      snapshot: () => snapshot,
+      subscribe: (fn: () => void) => {
+        listeners.add(fn);
+        return () => {
+          listeners.delete(fn);
+        };
+      },
+      set: (location: string, resolved: string | null) => {
+        snapshot = {
+          location: { pathname: location },
+          ...(resolved === null
+            ? {}
+            : { resolvedLocation: { pathname: resolved } }),
+        };
+        listeners.forEach((fn) => fn());
+      },
+    },
+  };
+});
 
 vi.mock('@/lib/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/store')>();
@@ -38,14 +69,11 @@ vi.mock('@/lib/store', async (importOriginal) => {
 });
 
 vi.mock('@tanstack/react-router', async () => {
-  const { createElement } = await import('react');
+  const { createElement, useSyncExternalStore } = await import('react');
   return {
     useNavigate: () => navigate,
-    useRouterState: ({
-      select,
-    }: {
-      select: (s: { location: { pathname: string } }) => unknown;
-    }) => select({ location: { pathname: '/today' } }),
+    useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+      select(useSyncExternalStore(router.subscribe, router.snapshot)),
     // shadcn SidebarMenuButton(asChild) 通过 Radix Slot 合并事件与 ref，mock 必须转发 ref
     // （React 19 中 ref 是普通 prop）。
     Link: ({
@@ -97,6 +125,7 @@ describe('AppShell', () => {
     vi.mocked(settleFailure).mockReturnValue({ failed: false });
     vi.mocked(acceptFailure).mockClear();
     navigate.mockReset();
+    router.set('/today', '/today');
   });
 
   afterEach(() => {
@@ -139,7 +168,7 @@ describe('AppShell', () => {
     expect(
       screen.getByText(phaseOf(current.dayIndex).name),
     ).toBeInTheDocument();
-    // 总进度 = 当前训练日序号 / 100；不再有单独的「训练日」百分号进度块
+    // 总进度 = 当前训练日序号 / 100（休息日不占 dayIndex）
     expect(statText('总进度')).toBe('总进度第' + current.dayIndex + '天/100');
     expect(screen.queryByTestId('stat-训练日')).toBeNull();
     expect(screen.queryByTestId('stat-周次')).toBeNull();
@@ -179,7 +208,9 @@ describe('AppShell', () => {
     );
     expect(statText('连续')).toBe('连续1');
     expect(statText('连续')).toBe('连续' + streak(state));
-    expect(statText('总进度')).toBe('总进度第1天/100');
+    expect(statText('总进度')).toBe(
+      '总进度第' + currentDay(state)?.dayIndex + '天/100',
+    );
   });
 
   it('shows the no-plan fallbacks when there is no plan', () => {
@@ -350,6 +381,22 @@ describe('AppShell', () => {
     } finally {
       if (state) Object.defineProperty(document, 'visibilityState', state);
     }
+  });
+
+  it('仅 location 变化（导航未提交）不复位 scrollTop；resolvedLocation 变化才复位', () => {
+    resetStores(stateWithPlanToday());
+    renderPage(<AppShell />);
+    const main = document.querySelector<HTMLElement>('.vt-main');
+    expect.assert(main, '.vt-main missing');
+
+    // 导航开始：location 先变，旧页仍应保留滚动位置，等 View Transition 取完旧快照
+    main.scrollTop = 240;
+    act(() => router.set('/progress', '/today'));
+    expect(main.scrollTop).toBe(240);
+
+    // 新路径提交后：view transition 的 update 回调里复位到顶部
+    act(() => router.set('/progress', '/progress'));
+    expect(main.scrollTop).toBe(0);
   });
 
   it('loading 期间定时器到点不提前结算，读盘结束（loading=false）后才结算', async () => {

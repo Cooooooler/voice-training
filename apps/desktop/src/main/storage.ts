@@ -2,15 +2,17 @@ import { calendarWeek } from '@vt/core';
 import type {
   Assessment,
   Checkin,
+  FemininityAnalysisResult,
   Plan,
   PlanDay,
   PlanWeek,
   Profile,
+  RecordingAiAnalysis,
   RecordingItem,
   Scores,
   VTState,
 } from '@vt/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { app } from 'electron';
 import type { Dirent } from 'node:fs';
 import { existsSync, promises as fsp } from 'node:fs';
@@ -37,6 +39,7 @@ import {
   planWeeksTable,
   profileGoalsTable,
   profileTable,
+  recordingAiTable,
   scoresTable,
   snapshotsTable,
   type AppDb,
@@ -1112,6 +1115,59 @@ async function removeOrphans(
 
 export async function removeRecording(rel: string): Promise<void> {
   await fsp.unlink(recordingPath(rel));
+  // 录音文件删掉后，对应的分析结果一并作废；没有库文件时绝不顺手建库
+  const { dbFile } = paths();
+  if (!existsSync(dbFile)) return;
+  const key = splitRel(rel).join('/');
+  getDb(dbFile)
+    .delete(recordingAiTable)
+    .where(
+      and(eq(recordingAiTable.slot, 'current'), eq(recordingAiTable.rel, key)),
+    )
+    .run();
+}
+
+/** 列出 current 槽位全部录音的 AI 分析结果；库文件不存在时返回空数组且不建库 */
+export async function listRecordingAi(): Promise<RecordingAiAnalysis[]> {
+  const { dbFile } = paths();
+  if (!existsSync(dbFile)) return [];
+  const rows = getDb(dbFile)
+    .select()
+    .from(recordingAiTable)
+    .where(eq(recordingAiTable.slot, 'current'))
+    .all();
+  return rows.map((row) => ({
+    rel: row.rel,
+    analyzedAt: row.analyzedAt,
+    result: JSON.parse(row.result) as FemininityAnalysisResult,
+  }));
+}
+
+/** 写入/覆盖一条录音的 AI 分析结果，返回落盘的 analyzedAt */
+export async function saveRecordingAi(
+  rel: string,
+  result: FemininityAnalysisResult,
+): Promise<number> {
+  const [round, week, file] = splitRel(rel);
+  const key = [round, week, file].join('/');
+  const analyzedAt = Date.now();
+  const text = JSON.stringify(result);
+  const p = paths();
+  await fsp.mkdir(p.dataDir, { recursive: true });
+  getDb(p.dbFile)
+    .insert(recordingAiTable)
+    .values({
+      slot: 'current',
+      rel: key,
+      analyzedAt,
+      result: text,
+    })
+    .onConflictDoUpdate({
+      target: [recordingAiTable.slot, recordingAiTable.rel],
+      set: { analyzedAt, result: text },
+    })
+    .run();
+  return analyzedAt;
 }
 
 export async function readRecording(rel: string): Promise<Uint8Array | null> {

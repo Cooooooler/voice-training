@@ -332,6 +332,8 @@ describe('RecordingLibraryCard 分页', () => {
         error={null}
         inUse={{}}
         onAnalyze={vi.fn()}
+        aiAnalyzingRel={null}
+        onAiAnalyze={vi.fn()}
         onDelete={vi.fn()}
       />,
     );

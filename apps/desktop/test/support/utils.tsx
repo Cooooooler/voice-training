@@ -121,6 +121,7 @@ interface VtOverrides {
   rec?: Partial<VTApi['rec']>;
   data?: Partial<VTApi['data']>;
   window?: Partial<VTApi['window']>;
+  notify?: Partial<VTApi['notify']>;
 }
 
 /** 构造一份完整的 window.vt 假实现，个别方法按需覆写。 */
@@ -162,6 +163,8 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
         ok: true as const,
         dir: '/recordings',
       })),
+      aiList: vi.fn(async () => ({ ok: true as const, items: [] })),
+      aiSave: vi.fn(async () => ({ ok: true as const, analyzedAt: 1 })),
       ...overrides.rec,
     },
     data: {
@@ -183,6 +186,10 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
       })),
       onMaximizedChange: vi.fn(() => () => undefined),
       ...overrides.window,
+    },
+    notify: {
+      aiDone: vi.fn(async () => ({ ok: true as const })),
+      ...overrides.notify,
     },
   };
   window.vt = api;

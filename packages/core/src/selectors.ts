@@ -136,6 +136,14 @@ export function currentDay(state: VTState): PlanDay | null {
   return pendingDay(state.plan);
 }
 
+/**
+ * 已完成的训练日数量：完成当天全部练习并提交复评后，该日被锁定（locked）。
+ * 复评后预生成的下一日尚未完成，不计入总进度。
+ */
+export function completedDays(state: VTState): number {
+  return allDays(state.plan).filter((d) => d.locked === true).length;
+}
+
 /** 本轮已完成（第 100 天已完成并复评） */
 export function roundFinished(state: VTState): boolean {
   const plan = state.plan;

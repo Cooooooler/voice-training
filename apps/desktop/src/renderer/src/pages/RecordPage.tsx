@@ -1,3 +1,7 @@
+import {
+  AiAnalysisDrawer,
+  type AiAnalysisState,
+} from '@/components/AiAnalysisDrawer';
 import { AudioAnalysisDrawer } from '@/components/AudioAnalysisDrawer';
 import { Button } from '@/components/ui/button';
 import { confirmDialog } from '@/components/ui/confirm';
@@ -5,17 +9,22 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { toast } from '@/components/ui/toast';
 import { recordingInUseByPath } from '@/lib/assessment-recordings';
+import { analyzeFemininityRecording } from '@/lib/femininity-analysis';
 import { loadRecordingSources } from '@/lib/recordings';
 import { vtStore } from '@/lib/store';
 import { RecordingLibraryCard } from '@/pages/record/RecordingLibraryCard';
 import { useSelector } from '@tanstack/react-store';
-import type { RecordingItem } from '@vt/shared';
+import type { RecordingAiAnalysis, RecordingItem } from '@vt/shared';
 import { useMemoizedFn, useRequest, useUnmount } from 'ahooks';
 import { FolderOpen } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 export default function RecordPage(): ReactNode {
   const [analyzing, setAnalyzing] = useState<RecordingItem | null>(null);
+  const [aiTarget, setAiTarget] = useState<RecordingItem | null>(null);
+  const [aiRecords, setAiRecords] = useState<
+    Record<string, RecordingAiAnalysis>
+  >({});
 
   const urlsRef = useRef<Record<string, string>>({});
   const runRef = useRef(0);
@@ -26,11 +35,17 @@ export default function RecordPage(): ReactNode {
       const run = ++runRef.current;
       const res = await window.vt.rec.list();
       if (!res.ok) throw new Error(res.error);
+      const aiRes = await window.vt.rec.aiList().catch(() => null);
+      const aiMap: Record<string, RecordingAiAnalysis> = {};
+      if (aiRes?.ok) {
+        for (const record of aiRes.items) aiMap[record.rel] = record;
+      }
       const sources = await loadRecordingSources(res.items);
       if (run !== runRef.current) {
         for (const u of Object.values(sources)) URL.revokeObjectURL(u);
         throw new Error('stale');
       }
+      setAiRecords(aiMap);
       return { items: res.items, sources };
     },
     {
@@ -52,8 +67,65 @@ export default function RecordPage(): ReactNode {
     for (const u of Object.values(urls)) URL.revokeObjectURL(u);
   });
 
+  const aiRequest = useRequest(
+    async (rel: string) => {
+      const result = await analyzeFemininityRecording(rel);
+      const saved = await window.vt.rec.aiSave({ rel, result });
+      if (!saved.ok) throw new Error(saved.error);
+      return { rel, result, analyzedAt: saved.analyzedAt };
+    },
+    {
+      manual: true,
+      onSuccess(next) {
+        setAiRecords((prev) => ({
+          ...prev,
+          [next.rel]: {
+            rel: next.rel,
+            analyzedAt: next.analyzedAt,
+            result: next.result,
+          },
+        }));
+        toast.success(`${next.rel} 已ai分析完成，请前往录音库查看。`);
+        // 同步访问放进 then：旧版 preload 缺 notify 时这里会抛 TypeError，
+        // 落到 onSuccess 外层的 catch 会被 ahooks 当成分析失败弹错，必须先转成 rejection
+        void Promise.resolve()
+          .then(() =>
+            window.vt.notify.aiDone({
+              rel: next.rel,
+              title: 'AI 分析完成',
+              body: `${next.rel} 已ai分析完成，请前往录音库查看。`,
+            }),
+          )
+          .catch(() => undefined);
+      },
+      onError(error) {
+        const message = error instanceof Error ? error.message : String(error);
+        toast.error('AI 分析失败：' + message);
+      },
+    },
+  );
+
+  const onAiAnalyze = useMemoizedFn((item: RecordingItem): void => {
+    if (aiRecords[item.rel]) {
+      setAiTarget(item);
+      return;
+    }
+    if (aiRequest.loading && aiRequest.params?.[0] === item.rel) return;
+    void aiRequest.runAsync(item.rel).catch(() => undefined);
+  });
+
+  const targetRel = aiTarget?.rel ?? null;
+  const stored = targetRel === null ? undefined : aiRecords[targetRel];
+  const aiState: AiAnalysisState = stored
+    ? { status: 'ready', result: stored.result }
+    : { status: 'loading' };
+
   const items = data?.items ?? [];
   const sources = data?.sources ?? {};
+  const aiAnalyzedRels = useMemo(
+    () => new Set(Object.keys(aiRecords)),
+    [aiRecords],
+  );
   const listing = loading;
   let listError: string | null = null;
   if (error) {
@@ -80,6 +152,13 @@ export default function RecordPage(): ReactNode {
           return;
         }
         toast.success('已删除 ' + rel);
+        setAiRecords((prev) => {
+          if (!(rel in prev)) return prev;
+          const next = { ...prev };
+          delete next[rel];
+          return next;
+        });
+        setAiTarget((prev) => (prev?.rel === rel ? null : prev));
         await refreshAsync().catch(() => undefined);
       },
     });
@@ -115,12 +194,23 @@ export default function RecordPage(): ReactNode {
           error={listError}
           inUse={inUse}
           onAnalyze={setAnalyzing}
+          aiAnalyzingRel={
+            aiRequest.loading ? (aiRequest.params?.[0] ?? null) : null
+          }
+          aiAnalyzedRels={aiAnalyzedRels}
+          onAiAnalyze={onAiAnalyze}
           onDelete={onDelete}
         />
         <AudioAnalysisDrawer
           open={analyzing !== null}
           rel={analyzing?.rel ?? null}
           onClose={() => setAnalyzing(null)}
+        />
+        <AiAnalysisDrawer
+          open={aiTarget !== null}
+          rel={aiTarget?.rel ?? null}
+          state={aiState}
+          onClose={() => setAiTarget(null)}
         />
       </SpringStagger>
     </>
