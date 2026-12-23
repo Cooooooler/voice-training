@@ -50,6 +50,7 @@ const EXPECTED_TABLES = [
   'plan_weeks',
   'profile',
   'profile_goals',
+  'recording_ai',
   'scores',
   'snapshots',
 ];

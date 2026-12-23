@@ -180,6 +180,93 @@ export interface RecordingItem {
   mtime: number;
 }
 
+export interface TimeSegment {
+  startSec: number;
+  endSec: number;
+}
+
+export interface SampleWindow {
+  start: number;
+  length: number;
+}
+
+export interface VadResult {
+  /** Silero VAD 触发并合并后的原始段数 */
+  sileroSegmentCount: number;
+  /** 经过周期性过滤后保留的段 */
+  segments: TimeSegment[];
+  /** 因周期性不足被丢弃的段数 */
+  discardedBreathLikeCount: number;
+  /** 首尾被裁剪过的段数 */
+  trimmedSegmentCount: number;
+  speechSeconds: number;
+}
+
+export interface VfpWindowScore {
+  startSec: number;
+  endSec: number;
+  score: number;
+}
+
+export interface NaturalnessWindowScore {
+  startSec: number;
+  endSec: number;
+  score: number;
+}
+
+export type CompositeRule =
+  | 'continuous'
+  | 'f0_unavailable'
+  | 'pass_boost'
+  | 'high_f0_stylized_cap'
+  | 'low_f0_natural_cap'
+  | 'low_f0_stylized_cap'
+  | 'high_f0_male_cap';
+
+export interface CompositeScore {
+  baseScore: number;
+  finalScore: number;
+  cap: number | null;
+  rule: CompositeRule;
+  limited: boolean;
+  boosted: boolean;
+}
+
+export interface F0Summary {
+  meanHz: number | null;
+  standardDeviationHz: number | null;
+  voicedFrameCount: number;
+  voicedWindowCount: number;
+  /** 每 50 ms 一个窗的浊音平均 F0，无声窗为 null */
+  windowHz: (number | null)[];
+}
+
+export interface FemininityAnalysisResult {
+  modelVersion: string;
+  vad: VadResult;
+  vfp: {
+    standardScore: number;
+    windowCount: number;
+    windowDurationSec: number;
+    windows: VfpWindowScore[];
+  };
+  naturalness: {
+    score: number;
+    windowCount: number;
+    windowDurationSec: number;
+    windows: NaturalnessWindowScore[];
+  };
+  f0: F0Summary;
+  composite: CompositeScore;
+}
+
+/** 一条录音对应的本地 AI 分析结果（持久化在 recording_ai 表） */
+export interface RecordingAiAnalysis {
+  rel: string;
+  analyzedAt: number;
+  result: FemininityAnalysisResult;
+}
+
 export type Done = { ok: true };
 export type Fail = { ok: false; error: string };
 /** 统一返回信封：成功携带 T 的字段，失败带 error 字符串（IPC 不抛异常跨进程） */
@@ -209,6 +296,11 @@ export interface VTApi {
     sweep(used: string[]): Promise<Res<{ removed: number; committed: number }>>;
     read(rel: string): Promise<Res<{ data: Uint8Array; mime: string }>>;
     openFolder(): Promise<Res<{ dir: string }>>;
+    aiList(): Promise<Res<{ items: RecordingAiAnalysis[] }>>;
+    aiSave(input: {
+      rel: string;
+      result: FemininityAnalysisResult;
+    }): Promise<Res<{ analyzedAt: number }>>;
   };
   data: {
     openFolder(): Promise<Res<{ dir: string }>>;
@@ -229,5 +321,8 @@ export interface VTApi {
     isMaximized(): Promise<Res<{ maximized: boolean }>>;
     /** 订阅最大化状态变化；返回取消订阅函数 */
     onMaximizedChange(listener: (maximized: boolean) => void): () => void;
+  };
+  notify: {
+    aiDone(input: { rel: string; title: string; body: string }): Promise<Res>;
   };
 }

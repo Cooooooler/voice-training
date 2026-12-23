@@ -1,11 +1,19 @@
-import type { RecordingItem, Res, VTState } from '@vt/shared';
+import type {
+  FemininityAnalysisResult,
+  RecordingAiAnalysis,
+  RecordingItem,
+  Res,
+  VTState,
+} from '@vt/shared';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { showAiDoneNotification } from './notify';
 import {
   commitRecording,
   discardRecording,
   ensureDirs,
+  listRecordingAi,
   listRecordings,
   mimeOf,
   paths,
@@ -14,6 +22,7 @@ import {
   removeRecording,
   resetAllData,
   saveRecording,
+  saveRecordingAi,
   sweepRecordings,
   writeState,
 } from './storage';
@@ -181,6 +190,35 @@ export function registerIpc(): void {
     }
   });
 
+  ipcMain.handle('rec:aiList', (): Res<{ items: RecordingAiAnalysis[] }> => {
+    try {
+      return { ok: true, items: listRecordingAi() };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle(
+    'rec:aiSave',
+    async (
+      _e,
+      input: { rel: string; result: FemininityAnalysisResult },
+    ): Promise<Res<{ analyzedAt: number }>> => {
+      try {
+        const raw = assertRecord(input, 'rec:aiSave 入参');
+        const rel = assertString(raw['rel'], 'rel');
+        const result = assertRecord(raw['result'], 'result');
+        const analyzedAt = await saveRecordingAi(
+          rel,
+          result as unknown as FemininityAnalysisResult,
+        );
+        return { ok: true, analyzedAt };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
   ipcMain.handle('data:openFolder', async (): Promise<Res<{ dir: string }>> => {
     try {
       const dir = paths().dataDir;
@@ -224,6 +262,19 @@ export function registerIpc(): void {
     root: paths().root,
     version: app.getVersion(),
   }));
+
+  ipcMain.handle('app:notify-ai-done', (_e, input: unknown): Res => {
+    try {
+      const raw = assertRecord(input, 'app:notify-ai-done 入参');
+      const rel = assertString(raw['rel'], 'rel');
+      const title = assertString(raw['title'], 'title');
+      const body = assertString(raw['body'], 'body');
+      showAiDoneNotification({ rel, title, body });
+      return { ok: true };
+    } catch (e) {
+      return fail(e);
+    }
+  });
 
   ipcMain.handle('data:reset', async (): Promise<Res> => {
     try {

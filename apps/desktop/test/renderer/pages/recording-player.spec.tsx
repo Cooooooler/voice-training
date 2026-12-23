@@ -23,13 +23,14 @@ const A = 'R01/W01/a.webm';
 const B = 'R01/W02/b.webm';
 const SOURCES: Record<string, string> = { [A]: 'blob:a', [B]: 'blob:b' };
 const RECT = DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 });
-const noop = vi.fn();
 const CARD = {
   loading: false,
   error: null,
   inUse: {},
-  onAnalyze: noop,
-  onDelete: noop,
+  onAnalyze: vi.fn(),
+  aiAnalyzingRel: null,
+  onAiAnalyze: vi.fn(),
+  onDelete: vi.fn(),
 };
 const item = (rel: string): RecordingItem => {
   const [round = '', week = ''] = rel.split('/');
@@ -44,9 +45,8 @@ function renderCard(items = ITEMS, sources: Record<string, string> = SOURCES) {
   if (!audio) throw new Error('缺少音频元素');
   return { ...view, audio };
 }
-const withDuration = (audio: HTMLAudioElement, value: number): void => {
-  Object.defineProperty(audio, 'duration', { configurable: true, value });
-};
+const withDuration = (a: HTMLAudioElement, value: number): void =>
+  void Object.defineProperty(a, 'duration', { configurable: true, value });
 const fire = (target: EventTarget, type: string): void => {
   fireEvent(target as Element, new Event(type));
 };

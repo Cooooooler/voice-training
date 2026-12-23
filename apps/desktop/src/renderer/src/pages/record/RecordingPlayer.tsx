@@ -404,6 +404,9 @@ export function useRecordingPlayer(
 }
 
 const SEEK_BAND_PX = 12;
+/** 行内交互控件：落在这类元素上的指针事件属于它们自己，行拖拽进度不得拦截 */
+const SEEK_EXCLUDE_SELECTOR =
+  'button, a, input, select, textarea, [role="slider"], [role="button"], [role="menuitem"], [role="menu"]';
 
 export interface RecordingSeekHandlers {
   onPointerDown: (e: PointerEvent<HTMLElement>) => void;
@@ -425,6 +428,10 @@ export function useRecordingSeekHandlers(
 
   const onPointerDown = useMemoizedFn((e: PointerEvent<HTMLElement>): void => {
     if (player.state.rel !== rel || e.button !== 0) return;
+    const target = e.target;
+    if (target instanceof Element && target.closest(SEEK_EXCLUDE_SELECTOR)) {
+      return;
+    }
     const el = e.currentTarget;
     const rect = el.getBoundingClientRect();
     const y = e.clientY;

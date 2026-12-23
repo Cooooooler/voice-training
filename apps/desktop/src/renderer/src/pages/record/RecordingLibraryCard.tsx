@@ -1,6 +1,15 @@
 import { PaginationBar } from '@/components/PaginationBar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -27,10 +36,22 @@ import {
 import { groupRecordingsByWeek } from '@/pages/record/helpers';
 import type { RecordingItem } from '@vt/shared';
 import dayjs from 'dayjs';
-import { LineChart, Trash2 } from 'lucide-react';
+import {
+  LineChart,
+  LoaderCircle,
+  MoreHorizontalIcon,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 const PAGE_SIZE = 10;
+const EMPTY_AI_RELS: ReadonlySet<string> = new Set();
+
+function aiActionLabel(analyzing: boolean, analyzed: boolean): string {
+  if (analyzing) return '正在ai分析';
+  return analyzed ? '查看ai分析' : '进行ai分析';
+}
 
 interface RecordingRowProps {
   it: RecordingItem;
@@ -39,6 +60,9 @@ interface RecordingRowProps {
   /** 被评估引用时的说明；有值就禁用删除 */
   inUse: string | undefined;
   onAnalyze: (item: RecordingItem) => void;
+  aiAnalyzingRel: string | null;
+  aiAnalyzed: boolean;
+  onAiAnalyze: (item: RecordingItem) => void;
   onDelete: (rel: string) => void;
 }
 
@@ -48,10 +72,14 @@ function RecordingRow({
   available,
   inUse,
   onAnalyze,
+  aiAnalyzingRel,
+  aiAnalyzed,
+  onAiAnalyze,
   onDelete,
 }: Readonly<RecordingRowProps>): ReactNode {
   const seek = useRecordingSeekHandlers(it.rel, player);
   const active = player.state.rel === it.rel;
+  const aiAnalyzing = aiAnalyzingRel === it.rel;
   return (
     <TableRow
       className={active ? 'vt-rec-row-progress' : undefined}
@@ -76,46 +104,63 @@ function RecordingRow({
         {active ? <RecordingSeekSlider rel={it.rel} player={player} /> : null}
       </TableCell>
       <TableCell>
-        <Button variant="ghost" size="sm" onClick={() => onAnalyze(it)}>
-          <LineChart
-            data-icon="inline-start"
-            aria-hidden="true"
-            className="size-4"
-          />
-          分析
-        </Button>
-      </TableCell>
-      <TableCell>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            {/* 禁用按钮不吃指针事件：由外层 span 承接悬停，并负责禁止光标 */}
-            <span
-              className={
-                inUse
-                  ? 'inline-flex cursor-not-allowed rounded-md [&>button:disabled]:pointer-events-none'
-                  : 'inline-flex'
-              }
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={'更多操作 ' + it.rel}
             >
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                disabled={Boolean(inUse)}
-                onClick={() => onDelete(it.rel)}
+              <MoreHorizontalIcon aria-hidden="true" className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>操作</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => onAnalyze(it)}>
+                <LineChart aria-hidden="true" />
+                分析
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                aria-busy={aiAnalyzing || undefined}
+                onSelect={() => onAiAnalyze(it)}
               >
-                <Trash2
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                  className="size-4"
-                />
-                删除
-              </Button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-[320px]">
-            {inUse ?? '删除这段录音'}
-          </TooltipContent>
-        </Tooltip>
+                {aiAnalyzing ? (
+                  <LoaderCircle aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Sparkles aria-hidden="true" />
+                )}
+                {aiActionLabel(aiAnalyzing, aiAnalyzed)}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  {/* 禁用菜单项不吃指针事件：由外层 span 承接悬停 */}
+                  <span
+                    className={
+                      inUse
+                        ? 'inline-flex w-full cursor-not-allowed rounded-sm [&>[role=menuitem]]:pointer-events-none'
+                        : 'inline-flex w-full'
+                    }
+                  >
+                    <DropdownMenuItem
+                      variant="destructive"
+                      className="w-full"
+                      disabled={Boolean(inUse)}
+                      onSelect={() => onDelete(it.rel)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      删除
+                    </DropdownMenuItem>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[320px]">
+                  {inUse ?? '删除这段录音'}
+                </TooltipContent>
+              </Tooltip>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </TableCell>
     </TableRow>
   );
@@ -129,6 +174,10 @@ export interface RecordingLibraryCardProps {
   /** 已被评估引用的录音：rel → 说明，对应行禁用删除 */
   inUse: Record<string, string>;
   onAnalyze: (item: RecordingItem) => void;
+  aiAnalyzingRel: string | null;
+  /** 已有 AI 分析结果的录音：对应行菜单显示「查看ai分析」 */
+  aiAnalyzedRels?: ReadonlySet<string>;
+  onAiAnalyze: (item: RecordingItem) => void;
   onDelete: (rel: string) => void;
 }
 
@@ -139,6 +188,9 @@ export function RecordingLibraryCard({
   error,
   inUse,
   onAnalyze,
+  aiAnalyzingRel,
+  aiAnalyzedRels = EMPTY_AI_RELS,
+  onAiAnalyze,
   onDelete,
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
   const [page, setPage] = useState(1);
@@ -206,7 +258,6 @@ export function RecordingLibraryCard({
                   <TableHead>时间</TableHead>
                   <TableHead>大小</TableHead>
                   <TableHead>试听</TableHead>
-                  <TableHead>分析</TableHead>
                   <TableHead>操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -219,6 +270,9 @@ export function RecordingLibraryCard({
                     available={Boolean(sources[it.rel])}
                     inUse={inUse[it.rel]}
                     onAnalyze={onAnalyze}
+                    aiAnalyzingRel={aiAnalyzingRel}
+                    aiAnalyzed={aiAnalyzedRels.has(it.rel)}
+                    onAiAnalyze={onAiAnalyze}
                     onDelete={onDelete}
                   />
                 ))}

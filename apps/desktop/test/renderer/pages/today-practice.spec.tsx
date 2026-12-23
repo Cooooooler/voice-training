@@ -35,14 +35,9 @@ beforeEach(() => {
   navigate.mockReset();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
+afterEach(() => vi.useRealTimers());
 
-function planNow(): Plan {
-  const plan = buildPlan({ startDate: todayISO(), restDays: 2 });
-  return plan;
-}
+const planNow = (): Plan => buildPlan({ startDate: todayISO(), restDays: 2 });
 
 /** 基线日=今天，第 1 天就是今天（滚动路线只排第 1 天）。 */
 function stateToday(overrides: Partial<VTState> = {}): VTState {
@@ -263,12 +258,16 @@ describe('TodayPage', () => {
     expect(vtStore.state.checkins['2026-01-04'].done).toEqual(['R1']);
     expect(screen.queryByRole('button', { name: /计\s*时/ })).toBeNull();
     expect(txt(/记录已锁定，只读查看/)).toBeInTheDocument();
-    expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
+    const note = screen.getByRole('textbox');
+    expect(note).toBeDisabled();
+    note.focus();
+    expect(note).not.toHaveFocus();
     expect(screen.queryByRole('button', { name: '全部完成' })).toBeNull();
     expect(screen.queryByRole('button', { name: '去做复评' })).toBeNull();
 
     await user.click(btn('后一天'));
     expect(screen.getAllByRole('checkbox')[0]).toBeEnabled();
+    expect(screen.getByRole('textbox')).toBeEnabled();
     expect(btn('去做复评')).toBeInTheDocument();
     // 从历史日往后最多回到今天（current），不能翻到未开始的未来日
     expect(btn('后一天')).toBeDisabled();

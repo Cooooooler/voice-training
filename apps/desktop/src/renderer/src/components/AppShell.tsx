@@ -98,11 +98,6 @@ function activeRoute(pathname: string): (typeof NAV)[number] {
 function HeaderStats(): ReactNode {
   const plan = useSelector(vtStore, (s) => s.plan);
   const checkins = useSelector(vtStore, (s) => s.checkins);
-  const current = useSelector(vtStore, (s) => currentDay(s));
-  const last = useSelector(vtStore, (s) => {
-    const days = allDays(s.plan);
-    return days.at(-1)?.dayIndex ?? null;
-  });
   const state = { plan, checkins } as Parameters<typeof dayOf>[0];
   const todayPlan = dayOf(state, todayISO());
   const forced = forcedRest(state, todayISO());
@@ -112,9 +107,14 @@ function HeaderStats(): ReactNode {
       ).length
     : 0;
 
-  let dayText = '第 — 天 / 100';
-  if (current !== null) dayText = `第 ${current.dayIndex} 天 / 100`;
-  else if (last !== null) dayText = `第 ${last} 天 / 100`;
+  // 总进度 = 当前训练日序号 / 100（休息日不占 dayIndex）；plan 为空时兜底
+  const dayIndex = useSelector(vtStore, (s) =>
+    s.plan
+      ? (currentDay(s)?.dayIndex ?? allDays(s.plan).at(-1)?.dayIndex)
+      : null,
+  );
+  const dayText =
+    dayIndex == null ? '第 — 天 / 100' : `第 ${dayIndex} 天 / 100`;
 
   const items = [
     // 总进度 = 当前训练日序号 / 100（休息日不占 dayIndex）
@@ -189,7 +189,12 @@ function SidebarToggle(): ReactNode {
 }
 
 export default function AppShell(): ReactNode {
+  // 侧栏高亮跟随导航目标；滚动复位跟随已解析/已提交的路径，避免 View Transition
+  // 在取旧快照前就把旧页滚到顶部。
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const committedPathname = useRouterState({
+    select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname,
+  });
   const navigate = useNavigate();
   const loading = useSelector(vtMeta, (m) => m.loading);
   const hasPlan = useSelector(vtStore, (s) => s.plan !== null);
@@ -242,7 +247,7 @@ export default function AppShell(): ReactNode {
   // 在提交阶段先回到顶部：路由的原生 View Transition 会在 update 回调后取新快照。
   useLayoutEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
-  }, [pathname]);
+  }, [committedPathname]);
 
   return (
     <SidebarProvider

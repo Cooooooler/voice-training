@@ -58,6 +58,50 @@ const recInput: Parameters<VTApi['rec']['save']>[0] = {
   data: new Uint8Array([1, 2, 3]),
 };
 
+const aiResult: Parameters<VTApi['rec']['aiSave']>[0]['result'] = {
+  modelVersion: 'm',
+  vad: {
+    sileroSegmentCount: 0,
+    segments: [],
+    discardedBreathLikeCount: 0,
+    trimmedSegmentCount: 0,
+    speechSeconds: 0,
+  },
+  vfp: { standardScore: 0, windowCount: 0, windowDurationSec: 0, windows: [] },
+  naturalness: {
+    score: 0,
+    windowCount: 0,
+    windowDurationSec: 0,
+    windows: [],
+  },
+  f0: {
+    meanHz: null,
+    standardDeviationHz: null,
+    voicedFrameCount: 0,
+    voicedWindowCount: 0,
+    windowHz: [],
+  },
+  composite: {
+    baseScore: 0,
+    finalScore: 0,
+    cap: null,
+    rule: 'continuous',
+    limited: false,
+    boosted: false,
+  },
+};
+
+const aiInput: Parameters<VTApi['rec']['aiSave']>[0] = {
+  rel: 'R01/W01/take.webm',
+  result: aiResult,
+};
+
+const notifyInput: Parameters<VTApi['notify']['aiDone']>[0] = {
+  rel: 'R01/W01/take.webm',
+  title: 'AI 分析完成',
+  body: 'R01/W01/take.webm 已ai分析完成，请前往录音库查看。',
+};
+
 interface Invocation {
   name: string;
   run: () => Promise<unknown>;
@@ -133,6 +177,18 @@ const invocations: Invocation[] = [
     args: [],
   },
   {
+    name: 'rec.aiList',
+    run: () => api.rec.aiList(),
+    channel: 'rec:aiList',
+    args: [],
+  },
+  {
+    name: 'rec.aiSave',
+    run: () => api.rec.aiSave(aiInput),
+    channel: 'rec:aiSave',
+    args: [aiInput],
+  },
+  {
     name: 'data.openFolder',
     run: () => api.data.openFolder(),
     channel: 'data:openFolder',
@@ -173,6 +229,12 @@ const invocations: Invocation[] = [
     run: () => api.window.isMaximized(),
     channel: 'window:is-maximized',
     args: [],
+  },
+  {
+    name: 'notify.aiDone',
+    run: () => api.notify.aiDone(notifyInput),
+    channel: 'app:notify-ai-done',
+    args: [notifyInput],
   },
 ];
 

@@ -111,7 +111,9 @@ describe('ProgressPage', () => {
     const totalItems = allDays(plan).reduce((n, d) => n + d.items.length, 0);
     const today = todayISO();
 
-    expect(screen.getByText('第 1 轮 · 第 1 天 / 100')).toBeInTheDocument();
+    expect(
+      screen.getByText('第 1 轮 · 已完成 0 天，还有 100 天课程哦'),
+    ).toBeInTheDocument();
     expect(statText('完整打卡天数')).toBe('完整打卡天数0/' + ROUND_DAYS);
     expect(statText('练习项完成')).toBe('练习项完成0/' + totalItems);
     expect(statText('累计训练分钟')).toBe('累计训练分钟0');
@@ -148,7 +150,10 @@ describe('ProgressPage', () => {
 
     const plan = initial.plan;
     expect.assert(plan, 'plan should exist');
-    expect(screen.getByText('第 2 轮 · 第 20 天 / 100')).toBeInTheDocument();
+    // rollingPlan 生成了 20 个训练日，但只有经 completeDay 锁定的前 19 天算完成
+    expect(
+      screen.getByText('第 2 轮 · 已完成 19 天，还有 81 天课程哦'),
+    ).toBeInTheDocument();
 
     expect(screen.getByText('逐日明细')).toBeInTheDocument();
     const headers = screen

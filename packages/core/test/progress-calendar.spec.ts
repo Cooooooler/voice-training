@@ -9,6 +9,7 @@ import {
   parseISO,
 } from '../src/curriculum';
 import {
+  completedDays,
   heatYear,
   missedInWeek,
   nextTrainingDate,
@@ -369,5 +370,32 @@ describe('nextTrainingDate', () => {
     expect(nextTrainingDate(WEEK_PLAN, '2026-1-9', 1)).toBeNull();
     expect(nextTrainingDate(WEEK_PLAN, '20260109', 1)).toBeNull();
     expect(nextTrainingDate(WEEK_PLAN, '', 1)).toBeNull();
+  });
+});
+
+describe('completedDays', () => {
+  it('只统计已完成练习并提交复评而锁定的训练日；预生成的下一日不计', () => {
+    const plan = buildPlan({ startDate: '2026-01-05', minutes: 20 });
+    const state = (p: Plan): VTState => ({
+      v: 1,
+      createdAt: 0,
+      profile: { startDate: '2026-01-05', restDays: 2, minutes: 20, goals: [] },
+      plan: p,
+      history: [],
+      round: 1,
+      checkins: {},
+      assessments: [],
+      scores: null,
+    });
+    expect(completedDays(state(plan))).toBe(0);
+    completeDay(plan, DEFAULT_SCORES, allDays(plan).at(-1)!.date);
+    // 完成第 1 天后预生成第 2 天（未锁定）：总进度仍是 1
+    expect(allDays(plan)).toHaveLength(2);
+    expect(completedDays(state(plan))).toBe(1);
+    completeDay(plan, DEFAULT_SCORES, allDays(plan).at(-1)!.date);
+    expect(completedDays(state(plan))).toBe(2);
+    expect(completedDays(state(buildPlan({ startDate: '2026-01-05' })))).toBe(
+      0,
+    );
   });
 });

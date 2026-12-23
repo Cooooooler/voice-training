@@ -30,7 +30,7 @@ import { useTheme } from '@/theme';
 import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
 import {
-  allDays,
+  completedDays,
   dayRatio,
   deriveScores,
   globalStats,
@@ -152,8 +152,7 @@ export default function ProgressPage(): ReactNode {
     };
   });
   const doneDays = dayRows.filter((r) => r.ratio >= 1).length;
-  const currentDay = allDays(plan).at(-1);
-  const currentIndex = currentDay?.dayIndex ?? 0;
+  const completedCount = completedDays(state);
   const allowance = weeklyAllowance(plan);
   const missed = missedInWeek(plan, weekOf(plan, today));
 
@@ -209,8 +208,14 @@ export default function ProgressPage(): ReactNode {
       <PageHeader
         title="进度"
         subTitle={
-          // 100 天只数训练日（休息日不占 dayIndex）；「第 N 天 / 100」取当前待完成日
-          '第 ' + plan.round + ' 轮 · 第 ' + currentIndex + ' 天 / 100'
+          // 100 天只数训练日（休息日不占 dayIndex）；只统计完成练习并提交复评的日子
+          '第 ' +
+          plan.round +
+          ' 轮 · 已完成 ' +
+          completedCount +
+          ' 天，还有 ' +
+          (ROUND_DAYS - completedCount) +
+          ' 天课程哦'
         }
       />
       <SpringStagger className="flex flex-col gap-4">

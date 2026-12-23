@@ -191,7 +191,7 @@ describe('TodayPage 今天已复评日', () => {
     await user.click(box);
     expect(vtStore.state.checkins[YESTERDAY].done).toEqual(['R1']);
     expect(timerButtons()).toHaveLength(0);
-    expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
+    expect(screen.getByRole('textbox')).toBeDisabled();
     expect(screen.queryByRole('button', { name: '全部完成' })).toBeNull();
     expect(screen.queryByRole('button', { name: '清空本日' })).toBeNull();
     expect(screen.queryByRole('button', { name: '去做复评' })).toBeNull();

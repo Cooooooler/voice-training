@@ -265,6 +265,18 @@ export const snapshotsTable = sqliteTable('snapshots', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/** 录音的本地 AI 分析结果：按 (slot='current', rel) 唯一，重分析覆盖写；不随状态备份槽位搬动 */
+export const recordingAiTable = sqliteTable(
+  'recording_ai',
+  {
+    slot: slot(),
+    rel: text('rel').notNull(),
+    analyzedAt: integer('analyzed_at').notNull(),
+    result: text('result').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.rel] })],
+);
+
 export const schema = {
   metaTable,
   profileTable,
@@ -287,6 +299,7 @@ export const schema = {
   assessmentGoalsTable,
   scoresTable,
   snapshotsTable,
+  recordingAiTable,
 };
 
 export type AppDb = BetterSQLite3Database<typeof schema>;
@@ -333,6 +346,7 @@ function createTables(raw: Database.Database): void {
       'CREATE TABLE IF NOT EXISTS assessment_goals (slot TEXT NOT NULL, at INTEGER NOT NULL, position INTEGER NOT NULL, goal TEXT NOT NULL, PRIMARY KEY (slot, at, position))',
       'CREATE TABLE IF NOT EXISTS scores (slot TEXT PRIMARY KEY, size INTEGER, pitch INTEGER, melody INTEGER, artic INTEGER, comfort INTEGER, pitch_measured INTEGER, f0 INTEGER)',
       'CREATE TABLE IF NOT EXISTS snapshots (slot TEXT PRIMARY KEY, updated_at INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS recording_ai (slot TEXT NOT NULL, rel TEXT NOT NULL, analyzed_at INTEGER NOT NULL, result TEXT NOT NULL, PRIMARY KEY (slot, rel))',
     ].join(';'),
   );
   ensureAssessmentKind(raw);

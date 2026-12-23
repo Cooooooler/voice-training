@@ -1,10 +1,10 @@
 import { AnalysisReport } from '@/components/analysis/AnalysisReport';
 import { FemininityPanel } from '@/components/analysis/FemininityPanel';
 import { renderPage } from '@test/support/utils';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FemininityAnalysisResult, VoiceAnalysisResult } from '@vt/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 type CompositeRule = FemininityAnalysisResult['composite']['rule'];
 type VfpWindows = FemininityAnalysisResult['vfp']['windows'];
@@ -122,10 +122,13 @@ function makeVoiceResult(): VoiceAnalysisResult {
 }
 
 describe('FemininityPanel', () => {
-  it('显示标题、四项读数、统计行与区块的可访问名称', () => {
+  it('显示标题、四项读数、结论文案与区块的可访问名称', () => {
     renderPage(<FemininityPanel result={makeFemininity()} />);
 
-    const heading = screen.getByText('女性化参考分');
+    const heading = screen.getByRole('heading', {
+      level: 3,
+      name: '女性化参考分',
+    });
     expect(heading.tagName).toBe('H3');
     const section = heading.closest('section');
     expect(section).not.toBeNull();
@@ -148,14 +151,8 @@ describe('FemininityPanel', () => {
       screen.getByText('专用音高模型，范围 75–600 Hz'),
     ).toBeInTheDocument();
 
-    expect(screen.getByText('3.46 s')).toBeInTheDocument();
-    const stats = screen.getByText(/分析用语音时长/);
-    expect(stats).toHaveTextContent('语音时长 3.46 s');
-    expect(stats).toHaveTextContent('共 2 个语音窗');
-    expect(stats).toHaveTextContent('检出 2 段语音');
-    expect(stats).toHaveTextContent('57 个浊音帧');
-
     const disclaimer = screen.getByText(/以上由本地 AI 模型/);
+    expect(disclaimer).not.toHaveTextContent('Pitchee');
     expect(disclaimer).toHaveTextContent('不代表性别认同');
     expect(disclaimer).toHaveTextContent('不构成医学诊断');
     expect(disclaimer).toHaveTextContent('不上传音频');
@@ -165,30 +162,119 @@ describe('FemininityPanel', () => {
     renderPage(<FemininityPanel result={makeFemininity({ meanHz: null })} />);
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.queryByText(/^\d+ Hz$/)).not.toBeInTheDocument();
-    expect(screen.getByText('57')).toBeInTheDocument();
   });
 
-  it('七种综合规则各有对应的说明文案与规则名', () => {
+  it('七种综合规则各有对应的说明文案，不再把规则 id 展示给用户', () => {
     for (const [rule, note] of RULE_CASES) {
       const { unmount } = renderPage(
         <FemininityPanel result={makeFemininity({ rule })} />,
       );
       const section = screen.getByText('女性化参考分').closest('section');
-      expect(section).toHaveTextContent(rule);
       expect(section).toHaveTextContent(note);
+      expect(section?.textContent ?? '').not.toContain(rule);
+      expect(section?.textContent ?? '').not.toContain('（规则');
       unmount();
     }
   });
 
-  it('逐窗音色分列出每个窗口的起止秒与分数，空列表不渲染该区块', () => {
+  it('逐窗音色分标题带手绘下划线，不进入焦点顺序，只在悬停时展示统计 tooltip', async () => {
+    const user = userEvent.setup();
+    renderPage(<FemininityPanel result={makeFemininity()} />);
+    const title = screen.getByRole('heading', { level: 3, name: '逐窗音色分' });
+    expect(title.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+    expect(title.className).toContain('mb-2');
+    expect(title).not.toHaveAttribute('tabindex');
+    expect(title.className).not.toContain('focus-visible:ring');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByText(/分析用语音时长/)).not.toBeInTheDocument();
+
+    // 程序化聚焦也不应触发 tooltip（抽屉打开时 Radix 会自动聚焦首个可聚焦元素）
+    title.focus();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    await user.hover(title);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('3.46 s');
+    expect(tip).toHaveTextContent('共 2 个语音窗');
+    expect(tip).toHaveTextContent('检出 2 段语音');
+    expect(tip).toHaveTextContent('57 个浊音帧');
+  });
+
+  it('悬停柱图的柱子展示该窗口时间与一位小数音色分，移出隐藏', async () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 400,
+        bottom: 240,
+        width: 400,
+        height: 240,
+        toJSON: () => ({}),
+      } as DOMRect);
+    try {
+      renderPage(<FemininityPanel result={makeFemininity()} />);
+      const figure = await screen.findByRole('figure', {
+        name: '逐窗音色分柱图',
+      });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+      // 第一根柱子的柱带内：显示第一窗时间与 42.5
+      fireEvent.pointerMove(figure, { clientX: 100, clientY: 120 });
+      const first = screen.getByRole('tooltip');
+      expect(first).toHaveClass('vt-sketch-tooltip');
+      expect(first).toHaveTextContent('0.50–2.02 s');
+      expect(first).toHaveTextContent('音色分');
+      expect(first).toHaveTextContent('42.5');
+      expect(first).not.toHaveTextContent('78.0');
+
+      // 第二根柱子：显示第二窗时间与 78.0（78.04 保留一位小数）
+      fireEvent.pointerMove(figure, { clientX: 280, clientY: 120 });
+      const second = screen.getByRole('tooltip');
+      expect(second).toHaveTextContent('2.10–3.63 s');
+      expect(second).toHaveTextContent('78.0');
+      expect(second).not.toHaveTextContent('42.5');
+
+      // 柱间留白与坐标轴左侧的 y 轴标签区不命中任何窗口
+      fireEvent.pointerMove(figure, { clientX: 200, clientY: 120 });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      fireEvent.pointerMove(figure, { clientX: 10, clientY: 120 });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+      // 指针离开图表或窗口失焦后隐藏
+      fireEvent.pointerMove(figure, { clientX: 100, clientY: 120 });
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      fireEvent.mouseLeave(figure);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      fireEvent.pointerMove(figure, { clientX: 100, clientY: 120 });
+      fireEvent.pointerLeave(figure);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      fireEvent.pointerMove(figure, { clientX: 100, clientY: 120 });
+      fireEvent.blur(window);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it('逐窗音色分渲染手绘柱图并保留读屏数据列表，空窗口不渲染图表', async () => {
     const { unmount } = renderPage(
       <FemininityPanel result={makeFemininity()} />,
     );
-    expect(screen.getByText('逐窗音色分')).toBeInTheDocument();
-    expect(screen.getByText('0.50–2.02 s')).toBeInTheDocument();
-    expect(screen.getByText('2.10–3.63 s')).toBeInTheDocument();
-    expect(screen.getByText('42.5')).toBeInTheDocument();
-    expect(screen.getByText('78.0')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: '逐窗音色分' }),
+    ).toBeInTheDocument();
+    const figure = await screen.findByRole('figure', {
+      name: '逐窗音色分柱图',
+    });
+    expect(figure).toBeInTheDocument();
+    const list = screen.getByRole('list');
+    expect(list).toHaveClass('sr-only');
+    expect(list).toHaveTextContent('0.50–2.02 s');
+    expect(list).toHaveTextContent('2.10–3.63 s');
+    expect(list).toHaveTextContent('42.5');
+    expect(list).toHaveTextContent('78.0');
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     unmount();
 
@@ -198,18 +284,49 @@ describe('FemininityPanel', () => {
       />,
     );
     expect(screen.queryByText('逐窗音色分')).not.toBeInTheDocument();
-    expect(screen.queryByText('0.50–2.02 s')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('figure', { name: '逐窗音色分柱图' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.getByText('0 个语音窗')).toBeInTheDocument();
   });
+
+  it('四张指标卡带手绘宿主与描边层', () => {
+    const { container } = renderPage(
+      <FemininityPanel result={makeFemininity()} />,
+    );
+    const metrics = container.querySelectorAll('[data-slot="metric"]');
+    expect(metrics).toHaveLength(4);
+    for (const metric of metrics) {
+      expect(metric).toHaveClass(
+        'vt-sketch-host',
+        'vt-sketch-ink-border',
+        'relative',
+      );
+      expect(metric.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+    }
+  });
 });
 
-describe('AnalysisReport 的女性化页签', () => {
-  it('不传或传 null 时显示未运行提示，其余四个页签仍正常', async () => {
+describe('AnalysisReport 的基础页签', () => {
+  it('只显示音高/谐波/音量/声谱图四个页签，不再包含女性化页签', async () => {
     const user = userEvent.setup();
-    const { unmount } = renderPage(
-      <AnalysisReport result={makeVoiceResult()} />,
-    );
+    renderPage(<AnalysisReport result={makeVoiceResult()} />);
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      '音高',
+      '谐波',
+      '音量',
+      '声谱图',
+    ]);
+    expect(
+      screen.queryByRole('tab', { name: '女性化' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('未运行本地 AI 女性化分析。'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('女性化参考分')).not.toBeInTheDocument();
 
     expect(screen.getByRole('tab', { name: '音高' })).toHaveAttribute(
       'aria-selected',
@@ -231,45 +348,6 @@ describe('AnalysisReport 的女性化页签', () => {
     expect(
       screen.getByRole('figure', { name: '实时声谱图' }),
     ).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: '女性化' }));
-    expect(screen.getByText('未运行本地 AI 女性化分析。')).toBeInTheDocument();
     expect(screen.queryByText('女性化参考分')).not.toBeInTheDocument();
-    unmount();
-
-    renderPage(<AnalysisReport result={makeVoiceResult()} femininity={null} />);
-    await user.click(screen.getByRole('tab', { name: '女性化' }));
-    expect(screen.getByText('未运行本地 AI 女性化分析。')).toBeInTheDocument();
-  });
-
-  it('错误态以 role=status 显示失败原因', async () => {
-    const user = userEvent.setup();
-    renderPage(
-      <AnalysisReport
-        result={makeVoiceResult()}
-        femininity={{ status: 'error', error: '模型加载失败' }}
-      />,
-    );
-    await user.click(screen.getByRole('tab', { name: '女性化' }));
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('女性化分析暂不可用：模型加载失败');
-    expect(screen.queryByText('女性化参考分')).not.toBeInTheDocument();
-  });
-
-  it('就绪态在页签内渲染 FemininityPanel 的标题与综合分', async () => {
-    const user = userEvent.setup();
-    renderPage(
-      <AnalysisReport
-        result={makeVoiceResult()}
-        femininity={{ status: 'ready', result: makeFemininity() }}
-      />,
-    );
-    expect(screen.queryByText('女性化参考分')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: '女性化' }));
-    expect(screen.getByText('女性化参考分')).toBeInTheDocument();
-    expect(screen.getByText('67.0')).toHaveTextContent('67.0 / 100');
-    expect(screen.getByText('185 Hz')).toBeInTheDocument();
-    expect(screen.getByText('逐窗音色分')).toBeInTheDocument();
   });
 });

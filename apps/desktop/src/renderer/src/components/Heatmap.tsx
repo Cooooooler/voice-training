@@ -1,3 +1,4 @@
+import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import { G2Chart } from '@/components/charts/G2Chart';
 import { ROUGH_STYLE } from '@/components/charts/rough';
 import { cellLabel } from '@/components/heatmap/cellLabel';
@@ -12,7 +13,12 @@ import {
 } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import type { HeatKind } from '@vt/core';
-import { useMemo, type ReactNode } from 'react';
+import {
+  useMemo,
+  useState,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 
 /** 一格：date 为 null 表示非训练日（缺格） */
 export interface HeatCell {
@@ -54,6 +60,7 @@ export interface HeatmapDatum {
 
 const R = 5;
 const TOP_LABEL_BAND = 24;
+const PLOT_BOTTOM_PAD = 0;
 /** 首尾周标签以列中心对齐，左右各留出半个标签宽度，窄卡片下文字也不溢出图框 */
 const SIDE_LABEL_GUTTER = 12;
 
@@ -171,6 +178,7 @@ export function buildHeatmapSpec(
           inset: 2.5,
           ...ROUGH_STYLE,
         },
+        tooltip: false,
         axis: {
           x: {
             position: 'top',
@@ -183,11 +191,6 @@ export function buildHeatmapSpec(
               columns.find((col) => col.key === key)?.label ?? '',
           },
           y: false,
-        },
-        tooltip: {
-          title: { field: 'label' },
-          // cell mark 的默认 tooltip 会回落到 encode 的 x/y 字段，必须用函数项走自定义分支
-          items: [(d: HeatmapDatum) => ({ name: '周次', value: d.weekLabel })],
         },
       },
     ],
@@ -218,13 +221,69 @@ export default function Heatmap({
   // 其余高度按行数等比分配，53×7 的格子在不同卡片宽度下都接近方形
   const aspectRatio = cols + ' / ' + (rows + 1.5);
 
+  // 自绘手绘 tooltip：按指针位置反查最近的、有日期的格子（与 G2 的 padding 几何一致）
+  const [hover, setHover] = useState<{
+    x: number;
+    y: number;
+    datum: HeatmapDatum;
+  } | null>(null);
+  const data = (spec as unknown as { data: HeatmapDatum[] }).data;
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const plotLeft = SIDE_LABEL_GUTTER;
+    const plotRight = rect.width - SIDE_LABEL_GUTTER;
+    const plotTop = TOP_LABEL_BAND;
+    const plotBottom = rect.height - PLOT_BOTTOM_PAD;
+    if (x < plotLeft || x > plotRight || y < plotTop || y > plotBottom) {
+      setHover(null);
+      return;
+    }
+    const colWidth = (plotRight - plotLeft) / columns.length;
+    const rowHeight = (plotBottom - plotTop) / rows;
+    const colIndex = Math.min(
+      columns.length - 1,
+      Math.max(0, Math.floor((x - plotLeft) / colWidth)),
+    );
+    const rowIndex = Math.min(
+      rows - 1,
+      Math.max(0, Math.floor((y - plotTop) / rowHeight)),
+    );
+    const date = columns[colIndex]?.cells[rowIndex]?.date;
+    const datum = data.find((d) => d.date === date);
+    if (!datum) {
+      setHover(null);
+      return;
+    }
+    setHover({ x, y, datum });
+  };
+  const hideTooltip = (): void => setHover(null);
+
   return (
     <div>
-      <G2Chart
-        spec={spec}
-        ariaLabel="最近一年打卡热力图"
-        style={{ aspectRatio }}
-      />
+      <div
+        className="relative"
+        onPointerMove={onPointerMove}
+        onPointerLeave={hideTooltip}
+        onPointerCancel={hideTooltip}
+        onMouseLeave={hideTooltip}
+      >
+        <G2Chart
+          spec={spec}
+          ariaLabel="最近一年打卡热力图"
+          style={{ aspectRatio }}
+        />
+        {hover ? (
+          <ChartTooltip
+            x={hover.x}
+            y={hover.y}
+            title={hover.datum.label}
+            rows={[{ label: '周次', value: hover.datum.weekLabel }]}
+          />
+        ) : null}
+      </div>
       <HeatmapScreenReader columns={columns} />
       <HeatmapLegend mode={mode} />
     </div>

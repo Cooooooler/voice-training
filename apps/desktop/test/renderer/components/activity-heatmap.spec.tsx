@@ -7,28 +7,29 @@ import { ROUGH_STYLE } from '@/components/charts/rough';
 import { HEAT, ThemeProvider, TOKENS, type ColorMode } from '@/theme';
 import type { G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { HeatKind } from '@vt/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-function cell(
+type HeatCell = HeatColumn['cells'][number];
+const cell = (
   id: string,
   date: string | null,
   done: number,
   total: number,
   today = false,
   kind?: HeatKind,
-) {
-  return {
-    id,
-    date,
-    done,
-    total,
-    ratio: total ? done / total : 0,
-    today,
-    kind,
-  };
-}
+): HeatCell => ({
+  id,
+  date,
+  done,
+  total,
+  ratio: total ? done / total : 0,
+  today,
+  kind,
+});
+/** 宿主 200×100：列宽 (200-24)/2=88，行高 (100-24)/4=19 */
+const RECT = { left: 0, top: 0, width: 200, height: 100 } as DOMRect;
 
 const COLUMNS: HeatColumn[] = [
   {
@@ -71,14 +72,8 @@ interface SpecMark {
   encode: Record<string, string>;
   scale: Record<string, { type: string; domain: unknown[]; padding: number }>;
   style: Record<string, unknown>;
-  axis: {
-    x: Record<string, unknown> & { labelFormatter: (k: string) => string };
-    y: false;
-  };
-  tooltip: {
-    title: { field: string };
-    items: Array<(d: HeatmapDatum) => { name: string; value: string }>;
-  };
+  axis: { x: { labelFormatter: (k: string) => string }; y: false };
+  tooltip: false;
 }
 
 interface SpecView {
@@ -221,13 +216,8 @@ describe('buildHeatmapSpec', () => {
     expect(mark.axis.x.labelFormatter('c1')).toBe('W1');
     expect(mark.axis.x.labelFormatter('c2')).toBe('W2');
     expect(mark.axis.x.labelFormatter('c0')).toBe('');
-    expect(mark.tooltip.title).toEqual({ field: 'label' });
-    // 必须是函数项：G2 的 cell tooltip 仅在存在自定义项时跳过 encode 的 x/y 回落
-    expect(mark.tooltip.items).toHaveLength(1);
-    const tooltipItem = mark.tooltip.items[0];
-    expect(typeof tooltipItem).toBe('function');
-    expect(tooltipItem(view.data[0])).toEqual({ name: '周次', value: 'W1' });
-    expect(tooltipItem(view.data[3])).toEqual({ name: '周次', value: 'W2' });
+    // 原生 tooltip 关闭，改由外层宿主自绘手绘气泡
+    expect(mark.tooltip).toBe(false);
   });
   it('maps each HeatKind to its own fill, stroke and dash', () => {
     const token = paletteOf('light');
@@ -372,7 +362,6 @@ describe('Heatmap', () => {
       '2026-03-05 未完成（休息日）',
     );
   }, 20000);
-
   it('renders the five legend items with matching swatches', () => {
     renderPage(<Heatmap columns={COLUMNS} mode="light" />);
     const heat = HEAT.light;
@@ -398,7 +387,6 @@ describe('Heatmap', () => {
       getComputedStyle(lastSwatch('未完成（休息日）')).borderStyle,
     ).not.toBe('dashed');
   });
-
   it('does not crash with empty columns and keeps the legend', async () => {
     renderPage(<Heatmap columns={[]} mode="light" />);
     const chart = host();
@@ -411,7 +399,6 @@ describe('Heatmap', () => {
     expect(cellPaths(chart)).toHaveLength(0);
     expect(within(chart).queryByText(/^W\d+$/)).toBeNull();
   });
-
   it('rebuilds colors and cells when columns or mode change', async () => {
     const view = renderPage(<Heatmap columns={COLUMNS} mode="light" />);
     const chart = host();
@@ -429,7 +416,6 @@ describe('Heatmap', () => {
         <Heatmap columns={next} mode="dark" />
       </ThemeProvider>,
     );
-
     const rebuilt = host();
     await waitFor(() => {
       expect(within(rebuilt).getByText('W3')).toBeInTheDocument();
@@ -439,5 +425,25 @@ describe('Heatmap', () => {
     expect(cellsOf(cellPaths(rebuilt), HEAT.light.full)).toHaveLength(0);
     expect(screen.getByText('2026-01-19 2/2')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '第 1 周' })).toBeNull();
+  });
+  it('悬停自绘 tooltip：命中格子、跳过空格、移出消失', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      RECT,
+    );
+    renderPage(<Heatmap columns={COLUMNS} mode="light" />);
+    const tipHost = host().parentElement as HTMLElement;
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerMove(tipHost, { clientX: 56, clientY: 33.5 });
+    const tip = screen.getByRole('tooltip');
+    expect(tip).toHaveTextContent('2026-01-05 1/2');
+    expect(tip).toHaveTextContent(/周次.*W1/);
+    expect(tip).toHaveStyle({ left: '56px', top: '33.5px' });
+    expect(tip.querySelector('svg.vt-sketch-svg')).not.toBeNull();
+    fireEvent.pointerMove(tipHost, { clientX: 56, clientY: 90.5 });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerMove(tipHost, { clientX: 144, clientY: 33.5 });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('2026-01-12 0/3');
+    fireEvent.pointerLeave(tipHost);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });

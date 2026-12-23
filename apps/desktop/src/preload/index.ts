@@ -1,4 +1,10 @@
-import type { RecordingItem, Res, VTApi, VTState } from '@vt/shared';
+import type {
+  RecordingAiAnalysis,
+  RecordingItem,
+  Res,
+  VTApi,
+  VTState,
+} from '@vt/shared';
 import { contextBridge, ipcRenderer } from 'electron';
 
 const api: VTApi = {
@@ -41,6 +47,14 @@ const api: VTApi = {
       >,
     openFolder: () =>
       ipcRenderer.invoke('rec:openFolder') as Promise<Res<{ dir: string }>>,
+    aiList: () =>
+      ipcRenderer.invoke('rec:aiList') as Promise<
+        Res<{ items: RecordingAiAnalysis[] }>
+      >,
+    aiSave: (input) =>
+      ipcRenderer.invoke('rec:aiSave', input) as Promise<
+        Res<{ analyzedAt: number }>
+      >,
   },
   data: {
     openFolder: () =>
@@ -69,6 +83,10 @@ const api: VTApi = {
         ipcRenderer.removeListener('window:maximized-changed', handler);
       };
     },
+  },
+  notify: {
+    aiDone: (input) =>
+      ipcRenderer.invoke('app:notify-ai-done', input) as Promise<Res>,
   },
 };
 

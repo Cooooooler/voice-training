@@ -4,19 +4,29 @@ import type {
   BaselineAssessment,
   CatKey,
   Checkin,
+  CompositeRule,
+  CompositeScore,
   DayItem,
   Done,
+  F0Summary,
   Fail,
+  FemininityAnalysisResult,
+  NaturalnessWindowScore,
   Phase,
   Plan,
   PlanDay,
   PlanWeek,
   Profile,
+  RecordingAiAnalysis,
   RecordingItem,
   Res,
   ReviewAssessment,
+  SampleWindow,
   ScoreKey,
   Scores,
+  TimeSegment,
+  VadResult,
+  VfpWindowScore,
   VTApi,
   VTState,
 } from '../src/index';
@@ -125,6 +135,21 @@ describe('VTApi IPC 方法签名', () => {
     >();
   });
 
+  it('rec.aiList / rec.aiSave', () => {
+    expectTypeOf(api.rec.aiList).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.rec.aiList).returns.toEqualTypeOf<
+      Promise<Res<{ items: RecordingAiAnalysis[] }>>
+    >();
+
+    expectTypeOf(api.rec.aiSave).parameter(0).toEqualTypeOf<{
+      rel: string;
+      result: FemininityAnalysisResult;
+    }>();
+    expectTypeOf(api.rec.aiSave).returns.toEqualTypeOf<
+      Promise<Res<{ analyzedAt: number }>>
+    >();
+  });
+
   it('data.openFolder / data.exportJson', () => {
     expectTypeOf(api.data.openFolder).parameters.toEqualTypeOf<[]>();
     expectTypeOf(api.data.openFolder).returns.toEqualTypeOf<
@@ -167,6 +192,15 @@ describe('VTApi IPC 方法签名', () => {
       () => void
     >();
     expectTypeOf(api.window).not.toHaveProperty('setTitleBarTheme');
+  });
+
+  it('notify.aiDone', () => {
+    expectTypeOf(api.notify.aiDone).parameter(0).toEqualTypeOf<{
+      rel: string;
+      title: string;
+      body: string;
+    }>();
+    expectTypeOf(api.notify.aiDone).returns.toEqualTypeOf<Promise<Res>>();
   });
 });
 
@@ -357,5 +391,80 @@ describe('VTState 与核心数据模型', () => {
     expectTypeOf<RecordingItem['round']>().toEqualTypeOf<string>();
     expectTypeOf<RecordingItem['week']>().toEqualTypeOf<string>();
     expectTypeOf<RecordingItem>().not.toHaveProperty('data');
+  });
+
+  it('RecordingAiAnalysis 与 VFP 分析结果类型形状', () => {
+    expectTypeOf<RecordingAiAnalysis>().toEqualTypeOf<{
+      rel: string;
+      analyzedAt: number;
+      result: FemininityAnalysisResult;
+    }>();
+    expectTypeOf<TimeSegment>().toEqualTypeOf<{
+      startSec: number;
+      endSec: number;
+    }>();
+    expectTypeOf<SampleWindow>().toEqualTypeOf<{
+      start: number;
+      length: number;
+    }>();
+    expectTypeOf<VadResult>().toEqualTypeOf<{
+      sileroSegmentCount: number;
+      segments: TimeSegment[];
+      discardedBreathLikeCount: number;
+      trimmedSegmentCount: number;
+      speechSeconds: number;
+    }>();
+    expectTypeOf<VfpWindowScore>().toEqualTypeOf<{
+      startSec: number;
+      endSec: number;
+      score: number;
+    }>();
+    expectTypeOf<NaturalnessWindowScore>().toEqualTypeOf<{
+      startSec: number;
+      endSec: number;
+      score: number;
+    }>();
+    expectTypeOf<CompositeRule>().toEqualTypeOf<
+      | 'continuous'
+      | 'f0_unavailable'
+      | 'pass_boost'
+      | 'high_f0_stylized_cap'
+      | 'low_f0_natural_cap'
+      | 'low_f0_stylized_cap'
+      | 'high_f0_male_cap'
+    >();
+    expectTypeOf<CompositeScore>().toEqualTypeOf<{
+      baseScore: number;
+      finalScore: number;
+      cap: number | null;
+      rule: CompositeRule;
+      limited: boolean;
+      boosted: boolean;
+    }>();
+    expectTypeOf<F0Summary>().toEqualTypeOf<{
+      meanHz: number | null;
+      standardDeviationHz: number | null;
+      voicedFrameCount: number;
+      voicedWindowCount: number;
+      windowHz: (number | null)[];
+    }>();
+    expectTypeOf<FemininityAnalysisResult>().toEqualTypeOf<{
+      modelVersion: string;
+      vad: VadResult;
+      vfp: {
+        standardScore: number;
+        windowCount: number;
+        windowDurationSec: number;
+        windows: VfpWindowScore[];
+      };
+      naturalness: {
+        score: number;
+        windowCount: number;
+        windowDurationSec: number;
+        windows: NaturalnessWindowScore[];
+      };
+      f0: F0Summary;
+      composite: CompositeScore;
+    }>();
   });
 });
