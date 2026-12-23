@@ -10,22 +10,21 @@ const DEDUPE_MS = 3000;
 /** rel -> 上一次真正弹出系统通知的时间（Date.now 毫秒） */
 const lastShown = new Map<string, number>();
 
-/** rel -> 当前活着的通知实例：不让 GC 在系统真正弹出前把它回收 */
-const active = new Map<string, Notification>();
+/** 最近弹出的通知实例：持有强引用，避免 GC 在系统真正弹出前回收 */
+const recent: Notification[] = [];
 
 export function showAiDoneNotification(input: {
   rel: string;
   title: string;
   body: string;
 }): void {
-  if (typeof Notification === 'undefined' || !Notification.isSupported()) {
+  if (Notification?.isSupported() !== true) {
     return;
   }
   const now = Date.now();
   for (const [rel, at] of lastShown) {
     if (now - at >= DEDUPE_MS) {
       lastShown.delete(rel);
-      active.delete(rel);
     }
   }
   const prev = lastShown.get(input.rel);
@@ -37,6 +36,7 @@ export function showAiDoneNotification(input: {
     icon: NOTIFY_ICON,
     silent: true,
   });
-  active.set(input.rel, n);
+  recent.push(n);
+  if (recent.length > 5) recent.shift();
   n.show();
 }

@@ -1128,7 +1128,7 @@ export async function removeRecording(rel: string): Promise<void> {
 }
 
 /** 列出 current 槽位全部录音的 AI 分析结果；库文件不存在时返回空数组且不建库 */
-export async function listRecordingAi(): Promise<RecordingAiAnalysis[]> {
+export function listRecordingAi(): RecordingAiAnalysis[] {
   const { dbFile } = paths();
   if (!existsSync(dbFile)) return [];
   const rows = getDb(dbFile)

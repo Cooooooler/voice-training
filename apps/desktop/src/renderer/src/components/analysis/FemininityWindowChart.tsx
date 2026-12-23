@@ -114,7 +114,7 @@ function buildWindowSpec(
         labelFill: token.colorTextTertiary,
         labelFontSize: token.fontSizeSM,
         labelFontFamily: FONT_MONO,
-        labelFormatter: (value: number) => String(value),
+        labelFormatter: String,
       },
     },
     scale: {

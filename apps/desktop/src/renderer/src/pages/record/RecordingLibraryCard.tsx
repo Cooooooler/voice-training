@@ -48,6 +48,11 @@ import { useMemo, useState, type ReactNode } from 'react';
 const PAGE_SIZE = 10;
 const EMPTY_AI_RELS: ReadonlySet<string> = new Set();
 
+function aiActionLabel(analyzing: boolean, analyzed: boolean): string {
+  if (analyzing) return '正在ai分析';
+  return analyzed ? '查看ai分析' : '进行ai分析';
+}
+
 interface RecordingRowProps {
   it: RecordingItem;
   player: RecordingPlayerController;
@@ -125,11 +130,7 @@ function RecordingRow({
                 ) : (
                   <Sparkles aria-hidden="true" />
                 )}
-                {aiAnalyzing
-                  ? '正在ai分析'
-                  : aiAnalyzed
-                    ? '查看ai分析'
-                    : '进行ai分析'}
+                {aiActionLabel(aiAnalyzing, aiAnalyzed)}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <Tooltip>
