@@ -190,16 +190,13 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle(
-    'rec:aiList',
-    async (): Promise<Res<{ items: RecordingAiAnalysis[] }>> => {
-      try {
-        return { ok: true, items: listRecordingAi() };
-      } catch (e) {
-        return fail(e);
-      }
-    },
-  );
+  ipcMain.handle('rec:aiList', (): Res<{ items: RecordingAiAnalysis[] }> => {
+    try {
+      return { ok: true, items: listRecordingAi() };
+    } catch (e) {
+      return fail(e);
+    }
+  });
 
   ipcMain.handle(
     'rec:aiSave',
