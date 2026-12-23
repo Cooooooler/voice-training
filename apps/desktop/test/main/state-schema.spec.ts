@@ -36,6 +36,7 @@ const EXPECTED_TABLES = [
   'assessments',
   'checkin_done',
   'checkins',
+  'course_recordings',
   'plan',
   'plan_day_items',
   'plan_days',
@@ -313,6 +314,17 @@ describe('规范化拆表', () => {
         )
         .all() as { name: string; sql: string }[];
       expect(tables.map((t) => t.name)).toEqual(EXPECTED_TABLES);
+      // course_recordings 的主键是四列自然复合键
+      const coursePk = (
+        raw.prepare('PRAGMA table_info(course_recordings)').all() as {
+          name: string;
+          pk: number;
+        }[]
+      )
+        .filter((c) => c.pk > 0)
+        .sort((a, b) => a.pk - b.pk)
+        .map((c) => c.name);
+      expect(coursePk).toEqual(['slot', 'round', 'date', 'item_id']);
       for (const t of tables) {
         expect(t.sql.toUpperCase()).not.toContain('AUTOINCREMENT');
         expect(t.sql).not.toContain('app_state');

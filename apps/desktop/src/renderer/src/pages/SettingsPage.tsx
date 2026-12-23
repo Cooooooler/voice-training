@@ -196,7 +196,7 @@ export default function SettingsPage(): ReactNode {
     confirmDialog({
       title: '初始化所有数据',
       description:
-        '将删除全部训练进度（打卡、评估、路线与个人训练设置）以及录音库里的所有录音，且无法恢复。建议先导出备份。',
+        '将删除全部训练进度（打卡、评估、路线与个人训练设置）以及录音页里的所有录音，且无法恢复。建议先导出备份。',
       confirmLabel: '清空并重新开始',
       cancelLabel: '取消',
       destructive: true,

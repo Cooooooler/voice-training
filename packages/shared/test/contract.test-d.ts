@@ -6,6 +6,7 @@ import type {
   Checkin,
   CompositeRule,
   CompositeScore,
+  CourseRecordingItem,
   DayItem,
   Done,
   F0Summary,
@@ -147,6 +148,26 @@ describe('VTApi IPC 方法签名', () => {
     }>();
     expectTypeOf(api.rec.aiSave).returns.toEqualTypeOf<
       Promise<Res<{ analyzedAt: number }>>
+    >();
+  });
+
+  it('rec.courseList / rec.courseSave', () => {
+    expectTypeOf(api.rec.courseList).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(api.rec.courseList).returns.toEqualTypeOf<
+      Promise<Res<{ items: CourseRecordingItem[] }>>
+    >();
+
+    expectTypeOf(api.rec.courseSave).parameter(0).toEqualTypeOf<{
+      round: string;
+      week: string;
+      date: string;
+      dayIndex: number;
+      itemId: string;
+      name: string;
+      data: Uint8Array;
+    }>();
+    expectTypeOf(api.rec.courseSave).returns.toEqualTypeOf<
+      Promise<Res<{ rel: string; bytes: number }>>
     >();
   });
 
@@ -391,6 +412,30 @@ describe('VTState 与核心数据模型', () => {
     expectTypeOf<RecordingItem['round']>().toEqualTypeOf<string>();
     expectTypeOf<RecordingItem['week']>().toEqualTypeOf<string>();
     expectTypeOf<RecordingItem>().not.toHaveProperty('data');
+  });
+
+  it('CourseRecordingItem 在 RecordingItem 上追加课程字段', () => {
+    expectTypeOf<CourseRecordingItem>().toEqualTypeOf<{
+      rel: string;
+      round: string;
+      week: string;
+      size: number;
+      mtime: number;
+      roundNo: number;
+      date: string;
+      dayIndex: number;
+      itemId: string;
+      savedAt: number;
+    }>();
+    expectTypeOf<CourseRecordingItem>().toExtend<RecordingItem>();
+    expectTypeOf<CourseRecordingItem['roundNo']>().toEqualTypeOf<number>();
+    expectTypeOf<CourseRecordingItem['date']>().toEqualTypeOf<string>();
+    expectTypeOf<CourseRecordingItem['dayIndex']>().toEqualTypeOf<number>();
+    expectTypeOf<CourseRecordingItem['itemId']>().toEqualTypeOf<string>();
+    expectTypeOf<CourseRecordingItem['savedAt']>().toEqualTypeOf<number>();
+    // round 仍是目录名（string），不是数字轮次号
+    expectTypeOf<CourseRecordingItem['round']>().toEqualTypeOf<string>();
+    expectTypeOf<CourseRecordingItem>().not.toHaveProperty('data');
   });
 
   it('RecordingAiAnalysis 与 VFP 分析结果类型形状', () => {

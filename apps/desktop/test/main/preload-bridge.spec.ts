@@ -91,6 +91,16 @@ const aiResult: Parameters<VTApi['rec']['aiSave']>[0]['result'] = {
   },
 };
 
+const courseInput: Parameters<VTApi['rec']['courseSave']>[0] = {
+  round: 'R01',
+  week: 'W01',
+  date: '2026-01-05',
+  dayIndex: 1,
+  itemId: 'R1',
+  name: 'D001-课程-R1-take',
+  data: new Uint8Array([1, 2, 3]),
+};
+
 const aiInput: Parameters<VTApi['rec']['aiSave']>[0] = {
   rel: 'R01/W01/take.webm',
   result: aiResult,
@@ -187,6 +197,18 @@ const invocations: Invocation[] = [
     run: () => api.rec.aiSave(aiInput),
     channel: 'rec:aiSave',
     args: [aiInput],
+  },
+  {
+    name: 'rec.courseList',
+    run: () => api.rec.courseList(),
+    channel: 'rec:courseList',
+    args: [],
+  },
+  {
+    name: 'rec.courseSave',
+    run: () => api.rec.courseSave(courseInput),
+    channel: 'rec:courseSave',
+    args: [courseInput],
   },
   {
     name: 'data.openFolder',

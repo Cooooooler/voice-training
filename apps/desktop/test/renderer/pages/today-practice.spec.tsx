@@ -6,7 +6,7 @@ import {
   resetStores,
   stateWithPlan,
 } from '@test/support/utils';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   allDays,
@@ -160,31 +160,7 @@ describe('TodayPage', () => {
     });
   });
 
-  it('勾选 Checkbox 更新 vtStore 并触发 save；全部勾完后复评入口解锁', async () => {
-    resetStores(stateToday());
-    const user = userEvent.setup();
-    renderPage(<TodayPage />);
-
-    const today = todayISO();
-    const day = findDay(vtStore.state.plan, today);
-    expect.assert(day, 'today should be the pending day');
-    expect(btn('去做复评')).toBeDisabled();
-    expect(txt('复评在全部勾完后解锁。')).toBeInTheDocument();
-
-    const box = '完成：' + EX_BY_ID[day.items[0].id].title;
-    await user.click(screen.getByRole('checkbox', { name: box }));
-    expect(vtStore.state.checkins[today].done).toEqual([day.items[0].id]);
-    await waitFor(() => expect(vt.state.save).toHaveBeenCalled());
-    // 只勾了一项、还没全部勾完：复评入口仍然禁用
-    expect(btn('去做复评')).toBeDisabled();
-
-    await user.click(btn('全部完成'));
-    await waitFor(() => expect(btn('去做复评')).toBeEnabled());
-    await user.click(btn('去做复评'));
-    expect(navigate).toHaveBeenCalledWith({ to: '/assess' });
-  });
-
-  it('点「全部完成」把当天所有练习打勾并落盘', async () => {
+  it('未完成项复选框禁用：点击不写 store、不落盘；全部勾完后复评入口解锁', async () => {
     const base = stateToday();
     const today = todayISO();
     const day = findDay(base.plan, today);
@@ -193,37 +169,38 @@ describe('TodayPage', () => {
     const user = userEvent.setup();
     renderPage(<TodayPage />);
 
-    await user.click(btn('全部完成'));
+    expect(btn('去做复评')).toBeDisabled();
+    expect(txt('复评在全部勾完后解锁。')).toBeInTheDocument();
 
-    expect(vtStore.state.checkins[today].done).toEqual(
-      day.items.map((i) => i.id),
-    );
-    expect(txt('当天练习已全部勾完，可以去做复评了。')).toBeInTheDocument();
-  });
+    const boxes = screen.getAllByRole('checkbox');
+    boxes.forEach((box) => {
+      expect(box).toBeDisabled();
+      expect(box).not.toBeChecked();
+    });
+    await user.click(boxes[0]);
+    expect(vtStore.state.checkins[today]).toBeUndefined();
+    expect(vt.state.save).not.toHaveBeenCalled();
 
-  it('「清空本日」经确认框清空勾选并保留备注', async () => {
-    const base = stateToday();
-    const today = todayISO();
-    const day = findDay(base.plan, today);
-    expect.assert(day, 'today should be the pending day');
+    // 勾选只能来自完整计时保存：夹具注入已完成态后，复评入口解锁
     resetStores({
       ...base,
       checkins: {
-        [today]: { done: day.items.map((i) => i.id), note: '嗓子有点干' },
+        [today]: { done: day.items.map((i) => i.id), note: '' },
       },
     });
-    const user = userEvent.setup();
+    await waitFor(() => expect(btn('去做复评')).toBeEnabled());
+    await user.click(btn('去做复评'));
+    expect(navigate).toHaveBeenCalledWith({ to: '/assess' });
+  });
+
+  it('今日页不再渲染「全部完成」「清空本日」批量入口', () => {
+    resetStores(stateToday());
     renderPage(<TodayPage />);
 
-    await user.click(btn('清空本日'));
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getByText(`清空 ${today} 的打卡？`),
-    ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: /清\s*空/ }));
-
-    await waitFor(() => expect(vtStore.state.checkins[today].done).toEqual([]));
-    expect(vtStore.state.checkins[today].note).toBe('嗓子有点干');
+    for (const name of ['全部完成', '清空本日']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(vtStore.state.checkins[todayISO()]).toBeUndefined();
   });
 
   it('拖欠日（待完成日日期早于今天）提示「今天补第 N 天」', () => {
@@ -266,7 +243,8 @@ describe('TodayPage', () => {
     expect(screen.queryByRole('button', { name: '去做复评' })).toBeNull();
 
     await user.click(btn('后一天'));
-    expect(screen.getAllByRole('checkbox')[0]).toBeEnabled();
+    // 回到今天：未完成项复选框仍禁用（只能通过完整计时勾选），备注可编辑
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled();
     expect(screen.getByRole('textbox')).toBeEnabled();
     expect(btn('去做复评')).toBeInTheDocument();
     // 从历史日往后最多回到今天（current），不能翻到未开始的未来日
@@ -293,9 +271,10 @@ describe('TodayPage', () => {
     });
   });
 
-  it('本周已练满 7 - 休息天数 天：提醒可以休息，但仍可正常练习打卡', async () => {
+  it('本周已练满 7 - 休息天数 天：提醒可以休息，未完成复选框仍禁用不可绕过录音', async () => {
     vi.setSystemTime(new Date(2026, 0, 10, 10, 0, 0));
-    resetStores(withPracticedLast(5));
+    const base = withPracticedLast(5);
+    resetStores(base);
     const user = userEvent.setup();
     renderPage(<TodayPage />);
 
@@ -306,8 +285,13 @@ describe('TodayPage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('连续练习 6 天了，今天必须休息')).toBeNull();
-    await user.click(screen.getAllByRole('checkbox')[0]);
-    expect(vtStore.state.checkins['2026-01-10'].done).toHaveLength(1);
+    const box = screen.getAllByRole('checkbox')[0];
+    expect(box).toBeDisabled();
+    await user.click(box);
+    expect(vtStore.state.checkins['2026-01-10']).toBeUndefined();
+    const timers = screen.getAllByRole('button', { name: '计时' });
+    expect(timers.length).toBeGreaterThan(0);
+    timers.forEach((timer) => expect(timer).toBeEnabled());
   });
 
   it('今天没有课、下一次训练在将来：显示休息卡片，不暴露未来训练日内容', () => {

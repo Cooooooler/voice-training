@@ -1,4 +1,9 @@
-import { defaultState, vtMeta, vtStore } from '@/lib/store';
+import {
+  courseRecordingsStore,
+  defaultState,
+  vtMeta,
+  vtStore,
+} from '@/lib/store';
 import { ThemeProvider } from '@/theme';
 import { render, type RenderResult } from '@testing-library/react';
 import { buildPlan, isDayDone, pendingDay, todayISO } from '@vt/core';
@@ -6,6 +11,7 @@ import type {
   Assessment,
   Checkin,
   Plan,
+  PlanDay,
   Scores,
   VTApi,
   VTState,
@@ -17,6 +23,7 @@ import { vi } from 'vitest';
 export function resetStores(overrides: Partial<VTState> = {}): void {
   vtStore.setState(() => ({ ...defaultState(), ...overrides }));
   vtMeta.setState(() => ({ loading: false, error: null }));
+  courseRecordingsStore.setState(() => []);
 }
 
 export const TEST_SCORES: Scores = {
@@ -87,6 +94,32 @@ export function pendingDone(state: VTState): boolean {
   const day = pendingDay(state.plan);
   return Boolean(
     day && isDayDone(day, day ? state.checkins[day.date] : undefined),
+  );
+}
+
+/** 直接注入「已完成」夹具：旧勾选项没有课程录音，只用于验证读取侧的展示与统计。 */
+export function seedCourseDone(
+  state: VTState,
+  date: string,
+  itemIds: string[],
+): VTState {
+  const ck: Checkin = state.checkins[date] ?? { done: [], note: '' };
+  const done = [...new Set([...ck.done, ...itemIds])];
+  return {
+    ...state,
+    checkins: {
+      ...state.checkins,
+      [date]: { ...ck, done, round: state.plan?.round ?? state.round },
+    },
+  };
+}
+
+/** 把某个训练日的全部练习项注入完成态（只用于页面读取侧夹具）。 */
+export function seedDayDone(state: VTState, day: PlanDay): VTState {
+  return seedCourseDone(
+    state,
+    day.date,
+    day.items.map((i) => i.id),
   );
 }
 
@@ -165,6 +198,12 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
       })),
       aiList: vi.fn(async () => ({ ok: true as const, items: [] })),
       aiSave: vi.fn(async () => ({ ok: true as const, analyzedAt: 1 })),
+      courseList: vi.fn(async () => ({ ok: true as const, items: [] })),
+      courseSave: vi.fn(async () => ({
+        ok: true as const,
+        rel: 'R01/W01/course.webm',
+        bytes: 1,
+      })),
       ...overrides.rec,
     },
     data: {

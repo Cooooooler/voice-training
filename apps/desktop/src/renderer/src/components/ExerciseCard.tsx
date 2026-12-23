@@ -5,18 +5,27 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SketchLayer } from '@/components/ui/sketch';
 import { SpringPop } from '@/components/ui/SpringMotion';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useCountdown } from '@/hooks/useCountdown';
 import { cn } from '@/lib/cn';
 import type { Exercise } from '@vt/shared';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 export { ExerciseGuide } from '@/components/exercise/ExerciseGuide';
 export { ExerciseMeta } from '@/components/exercise/ExerciseMeta';
 export { ExerciseTimerButton } from '@/components/exercise/ExerciseTimerButton';
 
-type CardState = 'idle' | 'done' | 'timing';
+/** 未勾选项复选框的悬停 / 读屏说明 */
+export const UNCHECKED_HINT = '完成一次完整的计时并保存录音后会自动勾选';
 
-function cardState(timing: boolean, done: boolean): CardState {
+type CardState = 'idle' | 'done' | 'timing' | 'saving';
+
+function cardState(timing: boolean, saving: boolean, done: boolean): CardState {
+  if (saving) return 'saving';
   if (timing) return 'timing';
   if (done) return 'done';
   return 'idle';
@@ -29,8 +38,13 @@ export interface ExerciseCardProps {
   done: boolean;
   /** 这张卡是当前正在计时的那一张 */
   timing: boolean;
+  /** 这一项计时已自然结束，正在落盘保存 */
+  saving?: boolean;
+  /** 其它项正在计时 / 保存：本卡按钮与复选框禁用（计时中的本卡除外） */
+  busy?: boolean;
+  /** 勾选已完成后再次点击（请求重新开始），由父级弹确认 */
   onDoneChange: (done: boolean) => void;
-  /** 开始 / 取消 / 收起「完成」都走这一个口子，由父级保证互斥 */
+  /** 开始 / 提前结束都走这一个口子，由父级保证互斥 */
   onTimerToggle: () => void;
   onTimerFinish: () => void;
 }
@@ -96,15 +110,21 @@ export default function ExerciseCard({
   minutes,
   done,
   timing,
+  saving = false,
+  busy = false,
   onDoneChange,
   onTimerToggle,
   onTimerFinish,
 }: Readonly<ExerciseCardProps>): ReactNode {
-  const { display, finished } = useCountdown({
+  const hintId = useId();
+  const { display } = useCountdown({
     minutes,
     active: timing,
     onFinish: onTimerFinish,
   });
+  const timerDisabled = !timing && (done || saving || busy);
+  const checkboxDisabled = !done || busy;
+  const timerTitle = busy && !timing && !done ? '另一项正在计时' : undefined;
 
   return (
     <ExerciseCardFrame
@@ -112,21 +132,48 @@ export default function ExerciseCard({
       minutes={minutes}
       done={done}
       timing={timing}
-      state={cardState(timing, done)}
+      state={cardState(timing, saving, done)}
       leading={
         <SpringPop active={done} className="mt-[3px] inline-flex">
-          <Checkbox
-            checked={done}
-            onCheckedChange={(checked) => onDoneChange(checked === true)}
-            aria-label={'完成：' + ex.title}
-          />
+          {done ? (
+            <Checkbox
+              checked
+              disabled={checkboxDisabled}
+              onCheckedChange={(checked) => {
+                if (checked !== true) onDoneChange(false);
+              }}
+              aria-label={'完成：' + ex.title}
+            />
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Checkbox
+                    checked={false}
+                    disabled
+                    aria-label={'完成：' + ex.title}
+                    aria-describedby={hintId}
+                  />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top">{UNCHECKED_HINT}</TooltipContent>
+            </Tooltip>
+          )}
+          {done ? null : (
+            <span id={hintId} className="sr-only">
+              {UNCHECKED_HINT}
+            </span>
+          )}
         </SpringPop>
       }
       trailing={
         <ExerciseTimerButton
           timing={timing}
-          finished={finished}
+          saving={saving}
+          completed={done && !saving}
           display={display}
+          title={timerTitle}
+          disabled={timerDisabled}
           onToggle={onTimerToggle}
         />
       }
@@ -152,7 +199,7 @@ export function ExerciseReadonlyCard({
       minutes={minutes}
       done={done}
       timing={false}
-      state={cardState(false, done)}
+      state={cardState(false, false, done)}
       leading={
         <Checkbox
           checked={done}

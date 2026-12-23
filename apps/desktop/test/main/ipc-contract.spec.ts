@@ -110,13 +110,13 @@ afterEach(() => {
 });
 
 describe('registerIpc', () => {
-  it('注册全部 21 条通道', () => {
+  it('注册全部 23 条通道', () => {
     const channels =
       'app:info app:notify-ai-done data:export data:openFolder data:reset ' +
-      'rec:aiList rec:aiSave rec:commit rec:discard rec:list rec:openFolder ' +
-      'rec:read rec:remove rec:save rec:sweep state:load state:save ' +
-      'window:minimize window:toggle-maximize window:close ' +
-      'window:is-maximized';
+      'rec:aiList rec:aiSave rec:commit rec:courseList rec:courseSave ' +
+      'rec:discard rec:list rec:openFolder rec:read rec:remove rec:save ' +
+      'rec:sweep state:load state:save window:minimize window:toggle-maximize ' +
+      'window:close window:is-maximized';
     expect([...electronMock.handlers.keys()].sort()).toEqual(
       channels.split(' ').sort(),
     );

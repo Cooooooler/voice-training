@@ -1,4 +1,5 @@
 import type {
+  CourseRecordingItem,
   FemininityAnalysisResult,
   RecordingAiAnalysis,
   RecordingItem,
@@ -13,6 +14,7 @@ import {
   commitRecording,
   discardRecording,
   ensureDirs,
+  listCourseRecordings,
   listRecordingAi,
   listRecordings,
   mimeOf,
@@ -21,6 +23,7 @@ import {
   readState,
   removeRecording,
   resetAllData,
+  saveCourseRecording,
   saveRecording,
   saveRecordingAi,
   sweepRecordings,
@@ -213,6 +216,62 @@ export function registerIpc(): void {
           result as unknown as FemininityAnalysisResult,
         );
         return { ok: true, analyzedAt };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'rec:courseList',
+    async (): Promise<Res<{ items: CourseRecordingItem[] }>> => {
+      try {
+        return { ok: true, items: await listCourseRecordings() };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'rec:courseSave',
+    async (
+      _e,
+      input: {
+        round: string;
+        week: string;
+        date: string;
+        dayIndex: number;
+        itemId: string;
+        name: string;
+        data: Uint8Array;
+      },
+    ): Promise<Res<{ rel: string; bytes: number }>> => {
+      try {
+        const raw = assertRecord(input, 'rec:courseSave 入参');
+        const round = assertString(raw['round'], 'round');
+        const week = assertString(raw['week'], 'week');
+        const date = assertString(raw['date'], 'date');
+        const dayIndex = raw['dayIndex'];
+        if (typeof dayIndex !== 'number' || !Number.isInteger(dayIndex)) {
+          throw new Error('dayIndex 必须是整数');
+        }
+        const itemId = assertString(raw['itemId'], 'itemId');
+        const name = assertString(raw['name'], 'name');
+        const data = raw['data'];
+        if (!(data instanceof Uint8Array))
+          throw new Error('data 必须是 Uint8Array');
+        if (data.length > MAX_RECORDING_BYTES) throw new Error('录音体积超限');
+        const saved = await saveCourseRecording({
+          round,
+          week,
+          date,
+          dayIndex,
+          itemId,
+          name,
+          data,
+        });
+        return { ok: true, ...saved };
       } catch (e) {
         return fail(e);
       }

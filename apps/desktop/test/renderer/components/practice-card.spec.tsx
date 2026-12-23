@@ -1,5 +1,6 @@
 import ExerciseCard, {
   ExerciseReadonlyCard,
+  UNCHECKED_HINT,
   type ExerciseCardProps,
 } from '@/components/ExerciseCard';
 import { renderPage } from '@test/support/utils';
@@ -55,9 +56,10 @@ describe('ExerciseCard', () => {
     expect(screen.getByText('紧张会压回胸腔位。')).toBeInTheDocument();
     expect(screen.getByText('7′')).toBeInTheDocument();
     expect(screen.getByText('放松与热身')).toBeInTheDocument();
-    expect(
-      screen.getByRole('checkbox', { name: '完成：颈肩释放' }),
-    ).not.toBeChecked();
+    const box = screen.getByRole('checkbox', { name: '完成：颈肩释放' });
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled();
+    expect(box).toHaveAccessibleDescription(UNCHECKED_HINT);
     expect(container.querySelector('[data-state]')).toHaveAttribute(
       'data-state',
       'idle',
@@ -69,12 +71,15 @@ describe('ExerciseCard', () => {
     expect(onTimerToggle).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onDoneChange with the new checked state', async () => {
+  it('未勾选项复选框禁用并带说明，点击不会发起打勾', async () => {
     const user = userEvent.setup();
     const onDoneChange = vi.fn();
     renderCard({ onDoneChange });
-    await user.click(screen.getByRole('checkbox'));
-    expect(onDoneChange).toHaveBeenCalledWith(true);
+    const box = screen.getByRole('checkbox', { name: '完成：颈肩释放' });
+    expect(box).toBeDisabled();
+    expect(screen.getByText(UNCHECKED_HINT)).toBeInTheDocument();
+    await user.click(box);
+    expect(onDoneChange).not.toHaveBeenCalled();
   });
 
   it('calls onDoneChange(false) when unchecking a done card', async () => {
@@ -83,12 +88,58 @@ describe('ExerciseCard', () => {
     const { container } = renderCard({ done: true, onDoneChange });
     const box = screen.getByRole('checkbox');
     expect(box).toBeChecked();
+    expect(box).toBeEnabled();
     expect(container.querySelector('[data-state]')).toHaveAttribute(
       'data-state',
       'done',
     );
     await user.click(box);
     expect(onDoneChange).toHaveBeenCalledWith(false);
+  });
+
+  it('已完成项计时按钮显示「已完成」并禁用，点击不会开始', async () => {
+    const user = userEvent.setup();
+    const onTimerToggle = vi.fn();
+    renderCard({ done: true, onTimerToggle });
+    const timer = screen.getByRole('button', { name: '已完成' });
+    expect(timer).toBeDisabled();
+    await user.click(timer);
+    expect(onTimerToggle).not.toHaveBeenCalled();
+  });
+
+  it('其它项占用时本卡计时按钮禁用并说明，复选框也不可操作', async () => {
+    const user = userEvent.setup();
+    const onTimerToggle = vi.fn();
+    const onDoneChange = vi.fn();
+    renderCard({ busy: true, onTimerToggle, onDoneChange });
+    const timer = screen.getByRole('button', { name: '计时' });
+    expect(timer).toBeDisabled();
+    expect(timer).toHaveAttribute('title', '另一项正在计时');
+    await user.click(timer);
+    expect(onTimerToggle).not.toHaveBeenCalled();
+    const box = screen.getByRole('checkbox');
+    expect(box).toBeDisabled();
+    await user.click(box);
+    expect(onDoneChange).not.toHaveBeenCalled();
+  });
+
+  it('保存中卡片 data-state=saving，按钮显示「保存中…」且禁用', async () => {
+    const user = userEvent.setup();
+    const onTimerToggle = vi.fn();
+    const { container } = renderCard({
+      timing: true,
+      saving: true,
+      onTimerToggle,
+    });
+    expect(container.querySelector('[data-state]')).toHaveAttribute(
+      'data-state',
+      'saving',
+    );
+    const timer = screen.getByRole('button', { name: '保存中…' });
+    expect(timer).toBeDisabled();
+    await user.click(timer);
+    expect(onTimerToggle).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox')).toBeDisabled();
   });
 
   describe('countdown', () => {
@@ -102,7 +153,7 @@ describe('ExerciseCard', () => {
       vi.useRealTimers();
     });
 
-    it('shows countdown, finishes to 完成 and calls onTimerFinish once', () => {
+    it('shows countdown and calls onTimerFinish once when it reaches zero', () => {
       const onTimerFinish = vi.fn();
       const { container } = renderCard({
         minutes: 1,
@@ -112,6 +163,7 @@ describe('ExerciseCard', () => {
 
       const running = screen.getByRole('button', { name: '01:00' });
       expect(running).toHaveAttribute('aria-pressed', 'true');
+      expect(running).toBeEnabled();
       expect(container.querySelector('[data-state]')).toHaveAttribute(
         'data-state',
         'timing',
@@ -124,9 +176,7 @@ describe('ExerciseCard', () => {
       act(() => {
         vi.advanceTimersByTime(59000);
       });
-      expect(
-        screen.getByRole('button', { name: /^完\s*成$/ }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '00:00' })).toBeInTheDocument();
       expect(onTimerFinish).toHaveBeenCalledTimes(1);
 
       act(() => {

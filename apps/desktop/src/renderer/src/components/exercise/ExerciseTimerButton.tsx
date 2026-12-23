@@ -6,41 +6,51 @@ export type ExerciseTimerButtonProps = Omit<
   ComponentProps<typeof Button>,
   'children' | 'onClick' | 'size' | 'variant'
 > & {
+  /** 本卡正在计时录音中 */
   timing: boolean;
-  finished: boolean;
+  /** 计时已结束、正在落盘保存 */
+  saving?: boolean;
+  /** 本项已有课程录音（已勾选）：显示「已完成」并禁用 */
+  completed?: boolean;
   display: string;
   onToggle: () => void;
 };
 
 function timerLabel(
-  finished: boolean,
+  saving: boolean,
+  completed: boolean,
   timing: boolean,
   display: string,
 ): string {
-  if (finished) return '完成';
+  if (saving) return '保存中…';
+  if (completed) return '已完成';
   if (timing) return display;
   return '计时';
 }
 
-/** 计时按钮：空闲显示「计时」，计时中显示读数，结束时显示「完成」 */
+/** 计时按钮：空闲「计时」、计时中显示读数（可点=提前结束）、保存中、已完成 */
 export function ExerciseTimerButton({
   timing,
-  finished,
+  saving = false,
+  completed = false,
   display,
   onToggle,
   className,
+  disabled,
   ...props
 }: Readonly<ExerciseTimerButtonProps>): ReactNode {
+  const busy = saving || completed;
   return (
     <Button
       {...props}
       size="sm"
-      variant={timing ? 'default' : 'outline'}
+      variant={timing || saving ? 'default' : 'outline'}
       onClick={onToggle}
-      aria-pressed={timing}
+      disabled={disabled || busy}
+      aria-pressed={timing || saving}
       className={cn('min-w-[68px] tabular-nums', className)}
     >
-      {timerLabel(finished, timing, display)}
+      {timerLabel(saving, completed, timing, display)}
     </Button>
   );
 }

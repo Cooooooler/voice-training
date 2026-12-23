@@ -1,10 +1,11 @@
 import DimBars from '@/components/DimBars';
-import { markAll } from '@/lib/store';
+import { flushNow, vtStore } from '@/lib/store';
 import ProgressPage from '@/pages/ProgressPage';
 import {
   installVt,
   renderPage,
   resetStores,
+  seedDayDone,
   stateWithPlan,
 } from '@test/support/utils';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -329,8 +330,9 @@ describe('ProgressPage', () => {
     expect(statText('当前连续天数')).toBe('当前连续天数0');
     expect(screen.getByText(`${today} 0/${n} 未开始`)).toBeInTheDocument();
 
-    act(() => {
-      markAll(day);
+    await act(async () => {
+      vtStore.setState((s) => seedDayDone(s, day));
+      await flushNow();
     });
 
     await waitFor(() =>

@@ -1,11 +1,12 @@
 import type { PitchStats } from '@/hooks/usePitchMeter';
-import { markAll, submitAssessment, toggleItem, vtStore } from '@/lib/store';
+import { submitAssessment, vtStore } from '@/lib/store';
 import AssessPage from '@/pages/AssessPage';
 import {
   installVt,
   makeAssessment,
   renderPage,
   resetStores,
+  seedCourseDone,
   stateWithDayDone,
   stateWithPlan,
 } from '@test/support/utils';
@@ -51,6 +52,24 @@ class FakeMediaRecorder {
 
 const NOT_DONE = '请先完成今天的全部练习，再回来录音、提交复评。';
 const SCORES = { size: 50, pitch: 50, melody: 50, artic: 50, comfort: 60 };
+
+/** 直接注入完成态：勾选只能由完整计时保存改变，页面测试不再走动作层 */
+function markDone(date: string, ids: string[]): void {
+  vtStore.setState((s) => seedCourseDone(s, date, ids));
+}
+
+function unmark(date: string, id: string): void {
+  vtStore.setState((s) => ({
+    ...s,
+    checkins: {
+      ...s.checkins,
+      [date]: {
+        ...(s.checkins[date] ?? { done: [], note: '' }),
+        done: (s.checkins[date]?.done ?? []).filter((x) => x !== id),
+      },
+    },
+  }));
+}
 
 /** 今天已复评并锁定（下一天排在明天），今天这一天练习全部勾完 */
 function reviewedTodayLocked(): VTState {
@@ -151,10 +170,13 @@ describe('复评解锁条件：练习必须真的全部勾完', () => {
     renderPage(<AssessPage />);
     const day = allDays(vtStore.state.plan)[0];
 
-    toggleItem(day.date, day.items[0].id, true);
+    markDone(day.date, [day.items[0].id]);
     await waitFor(async () => expect(await tooltipOf()).toBe(NOT_DONE));
 
-    markAll(allDays(vtStore.state.plan)[0]);
+    markDone(
+      day.date,
+      day.items.map((i) => i.id),
+    );
     await waitFor(async () =>
       expect(await tooltipOf()).toContain('还不能提交：请先完成一段录音'),
     );
@@ -175,7 +197,10 @@ describe('复评解锁条件：练习必须真的全部勾完', () => {
     ).toThrow('当天练习还没全部完成，完成后再提交复评');
     expect(vtStore.state.assessments[0].note).toBe('测试评估');
 
-    markAll(allDays(vtStore.state.plan)[0]);
+    markDone(
+      day.date,
+      day.items.map((i) => i.id),
+    );
     submitAssessment({
       self: SCORES,
       f0: 200,
@@ -212,7 +237,7 @@ describe('练习未完成时整张复评表单禁用', () => {
     expect(save).not.toHaveBeenCalled();
     const day = allDays(vtStore.state.plan)[0];
 
-    toggleItem(day.date, day.items[0].id, false);
+    unmark(day.date, day.items[0].id);
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(NOT_DONE),
     );
@@ -249,7 +274,11 @@ describe('练习未完成时整张复评表单禁用', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(NOT_DONE);
     expect(screen.getByRole('button', { name: '开始录音' })).toBeDisabled();
 
-    markAll(allDays(vtStore.state.plan)[0]);
+    const day = allDays(vtStore.state.plan)[0];
+    markDone(
+      day.date,
+      day.items.map((i) => i.id),
+    );
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
         '提交后会自动保存本次录音并绑定评估，并按新分数生成下一天的练习',
@@ -321,7 +350,7 @@ describe('练习未完成时整张复评表单禁用', () => {
     expect(screen.getByRole('textbox')).toBeDisabled();
 
     const day = allDays(vtStore.state.plan)[0];
-    toggleItem(today, day.items[0].id, false);
+    unmark(today, day.items[0].id);
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(NOT_DONE),
     );
@@ -341,7 +370,7 @@ describe('练习未完成时整张复评表单禁用', () => {
     expect(submit).toBeDisabled();
     expect(await tooltipOf()).toBe(NOT_DONE);
 
-    toggleItem(today, day.items[0].id, true);
+    markDone(today, [day.items[0].id]);
     await waitFor(() =>
       expect(screen.getByRole('alert')).not.toHaveTextContent(NOT_DONE),
     );

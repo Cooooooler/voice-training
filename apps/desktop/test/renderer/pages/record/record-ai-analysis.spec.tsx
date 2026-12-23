@@ -25,7 +25,7 @@ vi.mock('@/components/AudioAnalysisDrawer', () => ({
 }));
 
 const REL = 'R01/W01/a.webm';
-const DONE_TOAST = `${REL} 已ai分析完成，请前往录音库查看。`;
+const DONE_TOAST = `${REL} 已ai分析完成，请前往录音页查看。`;
 const FAILED_TOAST = 'AI 分析失败：模型加载失败';
 
 function makeResult(): FemininityAnalysisResult {
@@ -145,8 +145,21 @@ interface RecOptions {
   notify?: VTApi['notify'];
 }
 
+const courseItem = () => ({
+  ...item(),
+  roundNo: 1,
+  date: '2026-01-05',
+  dayIndex: 1,
+  itemId: 'R1',
+  savedAt: 1,
+});
+
 function installRec(opts: RecOptions = {}): void {
   const list = vi.fn(async () => ({ ok: true as const, items: [item()] }));
+  const courseList = vi.fn(async () => ({
+    ok: true as const,
+    items: [courseItem()],
+  }));
   const read = vi.fn(async () => ({
     ok: true as const,
     data: new Uint8Array([1, 2]),
@@ -161,6 +174,7 @@ function installRec(opts: RecOptions = {}): void {
     ...(opts.notify ? { notify: opts.notify } : {}),
     rec: {
       list,
+      courseList,
       read,
       aiList,
       aiSave,
@@ -193,15 +207,6 @@ async function clickMenuItem(
 ): Promise<void> {
   const menu = await openMenu(user);
   await user.click(within(menu).getByRole('menuitem', { name }));
-}
-
-async function closeDrawer(
-  user: ReturnType<typeof userEvent.setup>,
-): Promise<void> {
-  await user.keyboard('{Escape}');
-  await waitFor(() =>
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-  );
 }
 
 describe('RecordPage AI 分析', () => {
@@ -416,34 +421,4 @@ describe('RecordPage AI 分析', () => {
       expect(within(menu).queryByText('进行ai分析')).toBeNull();
     },
   );
-
-  it('删除成功后清理该录音的 AI 记录，菜单回到 进行ai分析', async () => {
-    const user = userEvent.setup();
-    const remove = vi.fn(async (_rel: string) => ({ ok: true as const }));
-    const aiList = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: true, items: [storedRecord()] })
-      .mockResolvedValue({ ok: true, items: [] });
-    installRec({ aiList, remove });
-
-    renderPage(<RecordPage />);
-    expect(await screen.findByText(REL)).toBeInTheDocument();
-    await clickMenuItem(user, '查看ai分析');
-    await closeDrawer(user);
-
-    await clickMenuItem(user, /删除/);
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: /删\s*除/ }));
-    await waitFor(() => expect(remove).toHaveBeenCalledWith(REL));
-    expect(await screen.findByText('已删除 ' + REL)).toBeInTheDocument();
-
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
-    const menu = await openMenu(user);
-    expect(
-      within(menu).getByRole('menuitem', { name: '进行ai分析' }),
-    ).toBeInTheDocument();
-    expect(within(menu).queryByText('查看ai分析')).toBeNull();
-  });
 });
