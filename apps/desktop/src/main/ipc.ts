@@ -194,7 +194,7 @@ export function registerIpc(): void {
     'rec:aiList',
     async (): Promise<Res<{ items: RecordingAiAnalysis[] }>> => {
       try {
-        return { ok: true, items: await listRecordingAi() };
+        return { ok: true, items: listRecordingAi() };
       } catch (e) {
         return fail(e);
       }
