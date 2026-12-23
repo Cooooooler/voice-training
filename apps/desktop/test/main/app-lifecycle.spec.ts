@@ -208,42 +208,42 @@ describe('createWindow 的进程边界', () => {
     const allowed = { preventDefault: vi.fn() };
     fire(nav, allowed, entry + '#/progress');
     expect(allowed.preventDefault).not.toHaveBeenCalled();
-
     const blocked = { preventDefault: vi.fn() };
     fire(nav, blocked, 'https://evil.example/');
     expect(blocked.preventDefault).toHaveBeenCalledTimes(1);
   });
-  it('窗口选项：Windows/Linux 无边框自绘（frame:false、无 overlay），macOS 保留原生红绿灯', async () => {
-    await bootApp();
-    const win = h.windows[0];
-    expect(win.options['icon']).toBe(
-      fileURLToPath(new URL('../../resources/icon.png', import.meta.url)),
-    );
-    expect(win.options['frame']).toBe(false);
-    expect(win.options['titleBarStyle']).toBeUndefined();
-    expect(win.options['titleBarOverlay']).toBeUndefined();
-    expect(win.options['trafficLightPosition']).toBeUndefined();
-    expect(win.options['backgroundColor']).toBe('#F4EFE6');
-    expect(win.options['title']).toBe('声音训练 · 100 天');
-    expect(win.options['autoHideMenuBar']).toBe(true);
-    expect(win.options['show']).toBe(false);
-    // Windows 任务栏身份：固定 AUMID + ico 图标 + 重启命令
-    expect(h.userModelId).toHaveBeenCalledWith('com.voicetraining.desktop');
-    expect(win.appDetails[0]?.['appId']).toBe('com.voicetraining.desktop');
-    expect(win.appDetails[0]?.['appIconPath']).toMatch(
-      /[\\/]resources[\\/]icon\.ico$/,
-    );
-    expect(win.appDetails[0]?.['appIconIndex']).toBe(0);
-    expect(win.appDetails[0]?.['relaunchCommand']).toContain(process.execPath);
-    expect(win.appDetails[0]?.['relaunchCommand']).toContain('/tmp/app-path');
-    expect(win.appDetails[0]?.['relaunchDisplayName']).toBe('声音训练');
-
+  it('窗口选项：Windows 无边框自绘 + 任务栏身份，macOS 保留原生红绿灯', async () => {
     const original = Object.getOwnPropertyDescriptor(process, 'platform');
+    const setPlatform = (value: string): void => {
+      Object.defineProperty(process, 'platform', { value, configurable: true });
+    };
     try {
-      Object.defineProperty(process, 'platform', {
-        value: 'darwin',
-        configurable: true,
-      });
+      setPlatform('win32');
+      await bootApp();
+      const win = h.windows[0];
+      expect(win.options['icon']).toBe(
+        fileURLToPath(new URL('../../resources/icon.png', import.meta.url)),
+      );
+      expect(win.options['frame']).toBe(false);
+      expect(win.options['titleBarStyle']).toBeUndefined();
+      expect(win.options['titleBarOverlay']).toBeUndefined();
+      expect(win.options['trafficLightPosition']).toBeUndefined();
+      expect(win.options['backgroundColor']).toBe('#F4EFE6');
+      expect(win.options['title']).toBe('声音训练 · 100 天');
+      expect(win.options['autoHideMenuBar']).toBe(true);
+      expect(win.options['show']).toBe(false);
+      // Windows 任务栏身份：固定 AUMID + ico 图标 + 重启命令
+      expect(h.userModelId).toHaveBeenCalledWith('com.voicetraining.desktop');
+      expect(win.appDetails[0]?.['appId']).toBe('com.voicetraining.desktop');
+      expect(win.appDetails[0]?.['appIconPath']).toMatch(
+        /[\\/]resources[\\/]icon\.ico$/,
+      );
+      expect(win.appDetails[0]?.['appIconIndex']).toBe(0);
+      const cmd = win.appDetails[0]?.['relaunchCommand'] as string;
+      expect(cmd).toContain(process.execPath);
+      expect(cmd).toContain('/tmp/app-path');
+      expect(win.appDetails[0]?.['relaunchDisplayName']).toBe('声音训练');
+      setPlatform('darwin');
       h.windows.length = 0;
       await bootApp();
       const mac = h.windows[0];
