@@ -167,6 +167,10 @@ function RecordingRow({
 }
 
 export interface RecordingLibraryCardProps {
+  /** 卡片标题（三张录音表各自注入） */
+  title?: string;
+  /** 无录音时的空态文案 */
+  emptyText?: string;
   items: RecordingItem[];
   sources: Record<string, string>;
   loading: boolean;
@@ -182,6 +186,8 @@ export interface RecordingLibraryCardProps {
 }
 
 export function RecordingLibraryCard({
+  title = '录音',
+  emptyText = '还没有录音。',
   items,
   sources,
   loading,
@@ -215,7 +221,7 @@ export function RecordingLibraryCard({
   if (error) {
     content = (
       <p className="m-0 text-[calc(13px*var(--vt-font-scale,1))] text-destructive">
-        读取录音列表失败：{error}
+        {error}
       </p>
     );
   } else if (loading && items.length === 0) {
@@ -234,7 +240,7 @@ export function RecordingLibraryCard({
       <Empty className="border-0 p-6 md:p-8">
         <EmptyHeader>
           <EmptyDescription className="text-[calc(13px*var(--vt-font-scale,1))]">
-            还没有录音。录第一段基线会存到 recordings/R01/W01/ 下。
+            {emptyText}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -293,7 +299,7 @@ export function RecordingLibraryCard({
     <Card className="gap-4 py-5">
       <CardHeader>
         <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
-          录音库
+          {title}
         </CardTitle>
       </CardHeader>
       <CardContent>

@@ -17,6 +17,8 @@ export interface DateNavProps {
   today: string;
   prevDate: string | null;
   nextDate: string | null;
+  /** 计时录音 / 保存中：禁止切换日期，避免录音被切日丢弃 */
+  disabled?: boolean;
   onDate: (d: string) => void;
 }
 
@@ -26,6 +28,7 @@ export function DateNav({
   today,
   prevDate,
   nextDate,
+  disabled = false,
   onDate,
 }: Readonly<DateNavProps>): ReactNode {
   const doneN = day.items.filter((it) => isDone(state, day.date, it.id)).length;
@@ -90,8 +93,10 @@ export function DateNav({
                     variant="outline"
                     size="icon"
                     aria-label="前一天"
-                    disabled={!prevDate}
-                    onClick={prevDate ? () => onDate(prevDate) : undefined}
+                    disabled={disabled || !prevDate}
+                    onClick={
+                      prevDate && !disabled ? () => onDate(prevDate) : undefined
+                    }
                   >
                     <ChevronLeft className="size-4" aria-hidden="true" />
                   </Button>
@@ -106,8 +111,10 @@ export function DateNav({
                     variant="outline"
                     size="icon"
                     aria-label="后一天"
-                    disabled={!nextDate}
-                    onClick={nextDate ? () => onDate(nextDate) : undefined}
+                    disabled={disabled || !nextDate}
+                    onClick={
+                      nextDate && !disabled ? () => onDate(nextDate) : undefined
+                    }
                   >
                     <ChevronRight className="size-4" aria-hidden="true" />
                   </Button>

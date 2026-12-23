@@ -390,7 +390,9 @@ describe('SettingsPage', () => {
   it('初始化所有数据：弹确认框，取消不调用 resetAll 且保留 plan', async () => {
     const { user, resetAll, dialog } = await openReset();
     expect(within(dialog).getByText(RESET)).toBeInTheDocument();
-    expect(within(dialog).getByText(/将删除全部训练进度/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/以及录音页里的所有录音，且无法恢复/),
+    ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(resetAll).not.toHaveBeenCalled();
     expect(vtStore.state.plan).not.toBeNull();

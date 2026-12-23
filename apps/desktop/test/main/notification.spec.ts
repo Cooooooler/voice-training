@@ -39,7 +39,7 @@ async function freshNotify() {
 const input = (rel: string) => ({
   rel,
   title: 'AI 分析完成',
-  body: `${rel} 已ai分析完成，请前往录音库查看。`,
+  body: `${rel} 已ai分析完成，请前往录音页查看。`,
 });
 
 beforeEach(() => {
@@ -63,7 +63,7 @@ describe('showAiDoneNotification', () => {
     expect(h.constructed).toEqual([
       {
         title: 'AI 分析完成',
-        body: 'R01/W01/a.webm 已ai分析完成，请前往录音库查看。',
+        body: 'R01/W01/a.webm 已ai分析完成，请前往录音页查看。',
         icon: expect.stringMatching(/[\\/]resources[\\/]icon\.png$/),
         silent: true,
       },
@@ -95,8 +95,8 @@ describe('showAiDoneNotification', () => {
     notify(input('R01/W01/c.webm'));
     expect(h.show).toHaveBeenCalledTimes(2);
     expect(h.constructed.map((o) => o.body)).toEqual([
-      'R01/W01/c.webm 已ai分析完成，请前往录音库查看。',
-      'R01/W01/d.webm 已ai分析完成，请前往录音库查看。',
+      'R01/W01/c.webm 已ai分析完成，请前往录音页查看。',
+      'R01/W01/d.webm 已ai分析完成，请前往录音页查看。',
     ]);
   });
 

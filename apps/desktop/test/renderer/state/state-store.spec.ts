@@ -1,5 +1,7 @@
 import {
   clearDay,
+  completeCourseRecording,
+  courseRecordingsStore,
   defaultState,
   flushNow,
   markAll,
@@ -12,6 +14,7 @@ import {
   vtMeta,
   vtStore,
 } from '@/lib/store';
+import { seedCourseDone } from '@test/support/utils';
 import { allDays, buildPlan, todayISO } from '@vt/core';
 import type { Plan, VTState } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +22,18 @@ import { withDays } from '../plan-fixtures';
 
 const SCORES = { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 };
 const DAY = '2026-01-05';
+const CourseItem = {
+  rel: 'R01/W01/D001-课程-a.webm',
+  round: 'R01',
+  week: 'W01',
+  size: 1,
+  mtime: 1,
+  roundNo: 1,
+  date: DAY,
+  dayIndex: 1,
+  itemId: 'a',
+  savedAt: 1,
+};
 
 describe('store 持久化与动作', () => {
   type SaveResult =
@@ -29,6 +44,10 @@ describe('store 持久化与动作', () => {
   const resetAll = vi.fn<
     () => Promise<{ ok: true } | { ok: false; error: string }>
   >(async () => ({ ok: true }));
+  const courseList = vi.fn(async () => ({
+    ok: true as const,
+    items: [CourseItem],
+  }));
 
   function savedSnapshot(index: number): VTState {
     const call = save.mock.calls[index] as unknown as [VTState];
@@ -59,6 +78,15 @@ describe('store 持久化与动作', () => {
           save,
           load: vi.fn(async () => ({ ok: true as const, state: null })),
         },
+        rec: {
+          courseList,
+          remove: vi.fn(async () => ({ ok: true as const })),
+          sweep: vi.fn(async () => ({
+            ok: true as const,
+            removed: 0,
+            committed: 0,
+          })),
+        },
       },
     });
     vi.useFakeTimers();
@@ -66,6 +94,8 @@ describe('store 持久化与动作', () => {
     save.mockResolvedValue({ ok: true });
     resetAll.mockReset();
     resetAll.mockResolvedValue({ ok: true });
+    courseList.mockClear();
+    courseRecordingsStore.setState(() => [CourseItem]);
     reset();
   });
 
@@ -128,53 +158,74 @@ describe('store 持久化与动作', () => {
   });
 
   describe('打卡动作', () => {
-    it('勾选写入 checkins 带当前轮次并立即落盘', async () => {
-      toggleItem(DAY, 'w1d1-1', true);
+    it('完成课程录音写入 checkins 带当前轮次并立即落盘', async () => {
+      await completeCourseRecording(DAY, 'w1d1-1', CourseItem.rel);
       expect(vtStore.state.checkins[DAY]).toMatchObject({
         done: ['w1d1-1'],
         round: 1,
       });
+      expect(vtStore.state.checkins[DAY].at).toBeTypeOf('number');
       await vi.advanceTimersByTimeAsync(0);
       expect(save).toHaveBeenCalledTimes(1);
       expect(savedSnapshot(0).checkins[DAY].done).toEqual(['w1d1-1']);
     });
 
-    it('有 plan 时 round 取 plan.round；取消勾选只摘对应项', () => {
+    it('有 plan 时 round 取 plan.round；重复完成不去重丢失其它项', async () => {
       reset({ ...defaultState(), plan: planWith({ round: 2 }) });
-      toggleItem(DAY, 'a', true);
-      toggleItem(DAY, 'b', true);
-      toggleItem(DAY, 'a', false);
+      const second = { ...CourseItem, itemId: 'b', rel: 'R01/W01/b.webm' };
+      courseRecordingsStore.setState(() => [CourseItem, second]);
+      await completeCourseRecording(DAY, 'a', CourseItem.rel);
+      await completeCourseRecording(DAY, 'b', second.rel);
+      await completeCourseRecording(DAY, 'a', CourseItem.rel);
       expect(vtStore.state.checkins[DAY]).toMatchObject({
-        done: ['b'],
+        done: ['a', 'b'],
         round: 2,
       });
     });
 
-    it('markAll 与已有勾选去重并带 round 字段', () => {
-      toggleItem(DAY, 'x', true);
-      markAll({
-        date: DAY,
-        dayIndex: 1,
-        items: [
-          { id: 'x', min: 5 },
-          { id: 'y', min: 5 },
-        ],
-      });
-      expect(vtStore.state.checkins[DAY]).toMatchObject({
-        done: ['x', 'y'],
-        round: 1,
-      });
+    it('toggleItem 无论勾选还是取消都抛错且状态与落盘不变', async () => {
+      reset({ ...defaultState(), plan: planWith({ round: 2 }) });
+      courseList.mockClear();
+      expect(() => toggleItem(DAY, 'x', true)).toThrow(Error);
+      expect(() => toggleItem(DAY, 'x', false)).toThrow(Error);
+      expect(vtStore.state.checkins[DAY]).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(save).not.toHaveBeenCalled();
     });
 
-    it('clearDay 清空勾选保留备注并写 round', () => {
-      toggleItem(DAY, 'x', true);
-      setNote(DAY, '今天嗓子有点干');
-      clearDay(DAY);
+    it('markAll 被拒绝且不写 checkins', async () => {
+      expect(() =>
+        markAll({
+          date: DAY,
+          dayIndex: 1,
+          items: [
+            { id: 'x', min: 5 },
+            { id: 'y', min: 5 },
+          ],
+        }),
+      ).toThrow(Error);
+      expect(vtStore.state.checkins[DAY]).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('clearDay 被拒绝：已有勾选与备注保持不变', async () => {
+      reset(seedCourseDone(defaultState(), DAY, ['x', 'y']));
+      vtStore.setState((s) => ({
+        ...s,
+        checkins: {
+          ...s.checkins,
+          [DAY]: { ...s.checkins[DAY], note: '嗓子干' },
+        },
+      }));
+      expect(() => clearDay(DAY)).toThrow(Error);
       expect(vtStore.state.checkins[DAY]).toMatchObject({
-        done: [],
-        note: '今天嗓子有点干',
+        done: ['x', 'y'],
+        note: '嗓子干',
         round: 1,
       });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(save).not.toHaveBeenCalled();
     });
   });
 
@@ -328,7 +379,10 @@ describe('store 持久化与动作', () => {
   describe('resetAllData 与持久化错误', () => {
     it('resetAllData 恢复默认状态并落盘一次', async () => {
       reset({ ...defaultState(), plan: planWith() });
-      toggleItem(DAY, 'x', true);
+      vtStore.setState((s) => ({
+        ...s,
+        checkins: { [DAY]: { done: ['x'], note: '', round: 1 } },
+      }));
       save.mockClear();
       await resetAllData();
       expect(resetAll).toHaveBeenCalledTimes(1);

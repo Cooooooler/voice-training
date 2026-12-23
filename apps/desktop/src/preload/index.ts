@@ -1,4 +1,5 @@
 import type {
+  CourseRecordingItem,
   RecordingAiAnalysis,
   RecordingItem,
   Res,
@@ -54,6 +55,14 @@ const api: VTApi = {
     aiSave: (input) =>
       ipcRenderer.invoke('rec:aiSave', input) as Promise<
         Res<{ analyzedAt: number }>
+      >,
+    courseList: () =>
+      ipcRenderer.invoke('rec:courseList') as Promise<
+        Res<{ items: CourseRecordingItem[] }>
+      >,
+    courseSave: (input) =>
+      ipcRenderer.invoke('rec:courseSave', input) as Promise<
+        Res<{ rel: string; bytes: number }>
       >,
   },
   data: {

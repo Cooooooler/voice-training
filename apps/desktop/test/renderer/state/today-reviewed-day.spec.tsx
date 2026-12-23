@@ -1,4 +1,4 @@
-import { vtStore } from '@/lib/store';
+import { courseRecordingsStore, vtStore } from '@/lib/store';
 import TodayPage from '@/pages/TodayPage';
 import {
   installVt,
@@ -7,7 +7,13 @@ import {
   resetStores,
   stateWithPlan,
 } from '@test/support/utils';
-import { act, fireEvent, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { buildPlan, EX_BY_ID } from '@vt/core';
 import type { PlanDay, VTState } from '@vt/shared';
@@ -77,11 +83,48 @@ const btn = (name: string | RegExp): HTMLElement =>
 const timerButtons = (): HTMLElement[] =>
   screen.queryAllByRole('button', { name: /计\s*时/ });
 
+/** 最小 MediaRecorder / 麦克风替身：recorded=true 的流带 stop 计数 */
+class FakeMediaRecorder {
+  static instances: FakeMediaRecorder[] = [];
+  static isTypeSupported = (): boolean => true;
+  state: 'inactive' | 'recording' = 'inactive';
+  ondataavailable: ((e: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  start = vi.fn((timeslice?: number) => {
+    this.timeslice = timeslice;
+    this.state = 'recording';
+  });
+  stop = vi.fn(() => {
+    if (this.state !== 'recording') return;
+    this.state = 'inactive';
+    this.onstop?.();
+  });
+  timeslice?: number;
+  stream: MediaStream;
+  constructor(stream: MediaStream) {
+    this.stream = stream;
+    FakeMediaRecorder.instances.push(this);
+  }
+}
+const trackStop = vi.fn();
+const getUserMedia = vi.fn();
 beforeEach(() => {
   localStorage.clear();
   resetStores();
   vt = installVt();
   navigate.mockReset();
+  FakeMediaRecorder.instances = [];
+  trackStop.mockReset();
+  getUserMedia.mockReset();
+  getUserMedia.mockResolvedValue({
+    getTracks: () => [{ stop: trackStop }],
+  });
+  vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    value: { getUserMedia },
+    configurable: true,
+  });
 });
 
 afterEach(() => {
@@ -89,7 +132,7 @@ afterEach(() => {
 });
 
 describe('TodayPage 今天已复评日', () => {
-  it('默认展示今天第 2 天：可勾选、可计时、有日操作，全勾时复评可用并跳 /assess', async () => {
+  it('默认展示今天第 2 天：已勾选项按钮为「已完成」、无批量入口，全勾时复评可用并跳 /assess', async () => {
     resetStores(reviewedState());
     const user = userEvent.setup();
     renderPage(<TodayPage />);
@@ -108,11 +151,13 @@ describe('TodayPage 今天已复评日', () => {
     for (const id of ['R1', 'R2', 'R3']) {
       expect(screen.getAllByText(EX_BY_ID[id].title).length).toBeTruthy();
     }
-    expect(timerButtons()).toHaveLength(3);
-    timerButtons().forEach((b) => expect(b).toBeEnabled());
+    const doneButtons = screen.getAllByRole('button', { name: '已完成' });
+    expect(doneButtons).toHaveLength(3);
+    doneButtons.forEach((b) => expect(b).toBeDisabled());
+    expect(timerButtons()).toHaveLength(0);
 
-    expect(btn('全部完成')).toBeEnabled();
-    expect(btn('清空本日')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '全部完成' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '清空本日' })).toBeNull();
     expect(txt('当天练习已全部勾完，可以去做复评了。')).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('今天练完了');
     expect(screen.getByRole('textbox')).not.toHaveAttribute('readonly');
@@ -122,8 +167,23 @@ describe('TodayPage 今天已复评日', () => {
     expect(vt.state.save).not.toHaveBeenCalled();
   });
 
-  it('取消勾选一项后复评禁用且仍停留在今天，全部勾回后恢复可用', async () => {
+  it('取消勾选需确认：取消保持勾选与录音，确认后删除录音、取消勾选且可重新计时', async () => {
     resetStores(reviewedState());
+    const rel = 'R01/W01/D002-课程-R2-x.webm';
+    courseRecordingsStore.setState(() => [
+      {
+        rel,
+        round: 'R01',
+        week: 'W01',
+        size: 10,
+        mtime: 1,
+        roundNo: 1,
+        date: TODAY,
+        dayIndex: 2,
+        itemId: 'R2',
+        savedAt: 1,
+      },
+    ]);
     const user = userEvent.setup();
     renderPage(<TodayPage />);
 
@@ -133,33 +193,72 @@ describe('TodayPage 今天已复评日', () => {
     expect(btn('去做复评')).toBeEnabled();
 
     await user.click(box);
-    expect(box).not.toBeChecked();
+    let dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(
+        `已完成（${EX_BY_ID.R2.title}），要重新开始嘛？`,
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(box).toBeChecked();
+    expect(vt.rec.remove).not.toHaveBeenCalled();
+    expect(btn('去做复评')).toBeEnabled();
+
+    await user.click(box);
+    dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '重新开始' }));
+    await waitFor(() => expect(vt.rec.remove).toHaveBeenCalledWith(rel));
+    // 取消勾选后复选框换成禁用态节点，重新查询
+    const boxAfter = screen.getByRole('checkbox', {
+      name: '完成：' + EX_BY_ID.R2.title,
+    });
+    await waitFor(() => expect(boxAfter).not.toBeChecked());
+    expect(boxAfter).toBeDisabled();
     expect(btn('去做复评')).toBeDisabled();
     expect(txt('复评在全部勾完后解锁。')).toBeInTheDocument();
     expect(txt('第 2 天 / 100 · 第一阶段 · 放松与感知')).toBeInTheDocument();
-    expect(btn('全部完成')).toBeEnabled();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-
-    await user.click(box);
-    expect(box).toBeChecked();
-    expect(btn('去做复评')).toBeEnabled();
-    expect(txt('当天练习已全部勾完，可以去做复评了。')).toBeInTheDocument();
+    expect(vtStore.state.checkins[TODAY].done).toEqual(['R1', 'R3']);
+    // 取消后回到可计时状态，但不自动开始
+    const timers = screen.getAllByRole('button', { name: '计时' });
+    expect(timers).toHaveLength(1);
+    expect(timers[0]).toBeEnabled();
+    expect(getUserMedia).not.toHaveBeenCalled();
   });
 
-  it('点击计时按钮进入计时状态：aria-pressed 为 true 且读数随时间变化', () => {
-    resetStores(reviewedState());
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  it('点击计时按钮进入计时录音：读数随时间变化，再点提前结束释放麦克风', async () => {
+    const base = reviewedState();
+    resetStores({
+      ...base,
+      checkins: {
+        ...base.checkins,
+        [TODAY]: { done: ['R1', 'R3'], note: '今天练完了', round: 1 },
+      },
+    });
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'Date'],
+    });
     vi.setSystemTime(new Date(2026, 0, 5, 10, 0, 0));
     renderPage(<TodayPage />);
 
-    const timer = timerButtons()[0];
-    expect(timer).toHaveAttribute('aria-pressed', 'false');
+    const timers = screen.getAllByRole('button', { name: '计时' });
+    expect(timers).toHaveLength(1);
+    expect(timers[0]).toHaveAttribute('aria-pressed', 'false');
     act(() => {
-      fireEvent.click(timer);
+      fireEvent.click(timers[0]);
+    });
+    await act(async () => {
+      await Promise.resolve();
     });
     const running = btn('03:00');
     expect(running).toHaveAttribute('aria-pressed', 'true');
-    expect(timerButtons()).toHaveLength(2);
+    // 同一时刻仅一项在计时：其余已完成项仍为「已完成」，另外两项未勾选项被占用禁用
+    expect(screen.queryAllByRole('button', { name: '计时' })).toHaveLength(0);
+    const occupied = screen.getAllByRole('button', { name: '已完成' });
+    expect(occupied).toHaveLength(2);
+    occupied.forEach((b) => expect(b).toBeDisabled());
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(FakeMediaRecorder.instances).toHaveLength(1);
+    expect(FakeMediaRecorder.instances[0].start).toHaveBeenCalledWith(250);
     act(() => {
       vi.advanceTimersByTime(1000);
     });
@@ -167,10 +266,12 @@ describe('TodayPage 今天已复评日', () => {
     act(() => {
       fireEvent.click(btn('02:59'));
     });
-    expect(timerButtons()).toHaveLength(3);
-    timerButtons().forEach((b) =>
-      expect(b).toHaveAttribute('aria-pressed', 'false'),
-    );
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    expect(vt.rec.courseSave).not.toHaveBeenCalled();
+    const idle = screen.getAllByRole('button', { name: '计时' });
+    expect(idle).toHaveLength(1);
+    expect(idle[0]).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: '已完成' })).toHaveLength(2);
   });
 
   it('翻到过去已锁定的历史日仍只读：复选框禁用、无计时、无复评入口，可返回今天', async () => {
@@ -247,7 +348,7 @@ describe('TodayPage 今天已复评日', () => {
     expect(screen.queryByText(/今天必须休息/)).toBeNull();
     expect(screen.queryByText('今天强制休息')).toBeNull();
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-    expect(timerButtons()).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: '已完成' })).toHaveLength(3);
     expect(btn('去做复评')).toBeEnabled();
     expect(txt('2026-01-05 周一 · 今天')).toBeInTheDocument();
   });

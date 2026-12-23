@@ -277,6 +277,24 @@ export const recordingAiTable = sqliteTable(
   (t) => [primaryKey({ columns: [t.slot, t.rel] })],
 );
 
+/**
+ * 课程录音：今日页完整计时后保存的录音，与 recording_ai 同为旁表。
+ * slot 固定 'current'，不随状态备份槽位搬运；同一轮同一天同一练习只保留一条当前有效录音。
+ */
+export const courseRecordingsTable = sqliteTable(
+  'course_recordings',
+  {
+    slot: slot(),
+    round: integer('round').notNull(),
+    date: text('date').notNull(),
+    dayIndex: integer('day_index').notNull(),
+    itemId: text('item_id').notNull(),
+    rel: text('rel').notNull().unique(),
+    savedAt: integer('saved_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.round, t.date, t.itemId] })],
+);
+
 export const schema = {
   metaTable,
   profileTable,
@@ -300,6 +318,7 @@ export const schema = {
   scoresTable,
   snapshotsTable,
   recordingAiTable,
+  courseRecordingsTable,
 };
 
 export type AppDb = BetterSQLite3Database<typeof schema>;
@@ -347,6 +366,7 @@ function createTables(raw: Database.Database): void {
       'CREATE TABLE IF NOT EXISTS scores (slot TEXT PRIMARY KEY, size INTEGER, pitch INTEGER, melody INTEGER, artic INTEGER, comfort INTEGER, pitch_measured INTEGER, f0 INTEGER)',
       'CREATE TABLE IF NOT EXISTS snapshots (slot TEXT PRIMARY KEY, updated_at INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS recording_ai (slot TEXT NOT NULL, rel TEXT NOT NULL, analyzed_at INTEGER NOT NULL, result TEXT NOT NULL, PRIMARY KEY (slot, rel))',
+      'CREATE TABLE IF NOT EXISTS course_recordings (slot TEXT NOT NULL, round INTEGER NOT NULL, date TEXT NOT NULL, day_index INTEGER NOT NULL, item_id TEXT NOT NULL, rel TEXT NOT NULL UNIQUE, saved_at INTEGER NOT NULL, PRIMARY KEY (slot, round, date, item_id))',
     ].join(';'),
   );
   ensureAssessmentKind(raw);

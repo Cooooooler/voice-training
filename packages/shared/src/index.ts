@@ -180,6 +180,20 @@ export interface RecordingItem {
   mtime: number;
 }
 
+/** 一条课程录音（今日页完整计时后保存，持久化在 course_recordings 表） */
+export interface CourseRecordingItem extends RecordingItem {
+  /** 轮次号（由 round 目录名解析，如 R01 → 1） */
+  roundNo: number;
+  /** 训练日所在日历日（'YYYY-MM-DD'） */
+  date: string;
+  /** 训练日编号 1..100 */
+  dayIndex: number;
+  /** 练习 id（DayItem.id） */
+  itemId: string;
+  /** 保存时间（毫秒时间戳） */
+  savedAt: number;
+}
+
 export interface TimeSegment {
   startSec: number;
   endSec: number;
@@ -301,6 +315,18 @@ export interface VTApi {
       rel: string;
       result: FemininityAnalysisResult;
     }): Promise<Res<{ analyzedAt: number }>>;
+    /** 列出 course_recordings 中有对应磁盘文件的课程录音 */
+    courseList(): Promise<Res<{ items: CourseRecordingItem[] }>>;
+    /** 保存一条课程录音：round/week 为目录名（'R01'/'W01'），name 为不带 .webm 的文件主名 */
+    courseSave(input: {
+      round: string;
+      week: string;
+      date: string;
+      dayIndex: number;
+      itemId: string;
+      name: string;
+      data: Uint8Array;
+    }): Promise<Res<{ rel: string; bytes: number }>>;
   };
   data: {
     openFolder(): Promise<Res<{ dir: string }>>;

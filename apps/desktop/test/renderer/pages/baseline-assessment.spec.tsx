@@ -1,11 +1,12 @@
 import type { PitchStats } from '@/hooks/usePitchMeter';
-import { markAll, submitAssessment, vtStore } from '@/lib/store';
+import { submitAssessment, vtStore } from '@/lib/store';
 import AssessPage from '@/pages/AssessPage';
 import {
   installVt,
   makeAssessment,
   renderPage,
   resetStores,
+  seedDayDone,
   stateWithDayDone,
   stateWithPlan,
 } from '@test/support/utils';
@@ -334,7 +335,8 @@ describe('复评按训练日滚动推进', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(NOT_DONE);
     fireEvent.blur(btn('提交复评').parentElement as HTMLElement);
     // 把第 1 天全部勾完；录音是新的复评片段
-    markAll(allDays(vtStore.state.plan)[0]);
+    const cur = allDays(vtStore.state.plan)[0];
+    vtStore.setState((s) => seedDayDone(s, cur));
     vi.mocked(vt.rec.save).mockResolvedValueOnce({
       ok: true,
       rel: 'R01/W01/D001-eval.webm',

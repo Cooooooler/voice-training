@@ -71,16 +71,17 @@ describe('store 边界与分支', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it('markAll 与 clearDay 在当天无 checkin 时用空记录起步', () => {
-    markAll({
-      date: DAY,
-      dayIndex: 1,
-      items: [{ id: 'a', min: 5 }],
-    });
-    expect(vtStore.state.checkins[DAY].done).toEqual(['a']);
-    vtStore.setState((s) => ({ ...s, checkins: {} }));
-    clearDay(DAY);
-    expect(vtStore.state.checkins[DAY]).toMatchObject({ done: [], note: '' });
+  it('markAll 与 clearDay 在当天无 checkin 时也被拒绝，且不凭空建记录', () => {
+    expect(() =>
+      markAll({
+        date: DAY,
+        dayIndex: 1,
+        items: [{ id: 'a', min: 5 }],
+      }),
+    ).toThrow(Error);
+    expect(vtStore.state.checkins[DAY]).toBeUndefined();
+    expect(() => clearDay(DAY)).toThrow(Error);
+    expect(vtStore.state.checkins[DAY]).toBeUndefined();
   });
 
   it('submitAssessment 在 f0 为 0 时按无测量处理', () => {

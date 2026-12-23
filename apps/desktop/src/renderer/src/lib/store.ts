@@ -21,6 +21,7 @@ import {
 import type {
   Assessment,
   Checkin,
+  CourseRecordingItem,
   Plan,
   PlanDay,
   Profile,
@@ -82,6 +83,30 @@ export const vtMeta = new Store<{ loading: boolean; error: string | null }>({
   error: null,
 });
 
+/** 课程录音账本（旁表 course_recordings 的镜像，不进 VTState 备份槽位） */
+export const courseRecordingsStore = new Store<CourseRecordingItem[]>([]);
+
+/** 读课程录音列表；失败（含旧 preload 缺方法）返回 null，由调用方决定回退 */
+async function fetchCourseRecordings(): Promise<CourseRecordingItem[] | null> {
+  try {
+    const res = await window.vt.rec?.courseList?.();
+    if (res?.ok) return res.items;
+  } catch {
+    // 读取失败时退回已有账本，不打断调用方
+  }
+  return null;
+}
+
+/** 刷新课程录音账本；失败时保持当前值并返回它，调用方无需 try/catch */
+export async function refreshCourseRecordings(): Promise<
+  CourseRecordingItem[]
+> {
+  const items = await fetchCourseRecordings();
+  if (!items) return courseRecordingsStore.state;
+  courseRecordingsStore.setState(() => items);
+  return items;
+}
+
 export interface AssessInput {
   self: Scores;
   f0: number | null;
@@ -131,9 +156,12 @@ async function persist(snapshot: VTState): Promise<void> {
 
 /** 启动/失败重置后的孤儿清扫：先把被引用却还在暂存区的录音归档，再删掉没人引用的 */
 async function sweepOrphans(): Promise<void> {
-  const used = vtStore.state.assessments.map((a) => a.recording);
+  const used = new Set(vtStore.state.assessments.map((a) => a.recording));
+  // 课程录音同样是正式文件，必须进保留集合；读不到最新列表时用已有账本兜底
+  const course = (await fetchCourseRecordings()) ?? courseRecordingsStore.state;
+  for (const item of course) used.add(item.rel);
   try {
-    await window.vt.rec?.sweep?.(used);
+    await window.vt.rec?.sweep?.([...used]);
   } catch {
     // 清扫失败不影响启动与使用
   }
@@ -210,16 +238,31 @@ export async function initFromDisk(): Promise<void> {
   if (res.ok) vtStore.setState(() => normalize(res.state));
   else vtMeta.setState((m) => ({ ...m, error: res.error }));
   vtMeta.setState((m) => ({ ...m, loading: false }));
+  // 先取课程录音账本，清扫才知道哪些课程录音要保留
+  await refreshCourseRecordings();
   await sweepOrphans();
 }
 
-export function toggleItem(date: string, id: string, done: boolean): void {
+/** 勾选状态只能由完整计时保存与重新开始确认改变；保留导出以免旧 import 崩 */
+export function toggleItem(_date: string, _id: string, _done: boolean): void {
+  throw new Error('勾选状态只能由完整计时保存与重新开始确认改变');
+}
+
+export function markAll(_day: PlanDay): void {
+  throw new Error('勾选状态只能由完整计时保存与重新开始确认改变');
+}
+
+export function clearDay(_date: string): void {
+  throw new Error('勾选状态只能由完整计时保存与重新开始确认改变');
+}
+
+/** 把训练项写入 checkins[date].done（去重）并立即落盘 */
+function markDone(date: string, id: string): void {
   update(
     (draft) => {
       const ck: Checkin = draft.checkins[date] ?? { done: [], note: '' };
       const set = new Set(ck.done);
-      if (done) set.add(id);
-      else set.delete(id);
+      set.add(id);
       draft.checkins[date] = {
         ...ck,
         done: [...set],
@@ -231,32 +274,45 @@ export function toggleItem(date: string, id: string, done: boolean): void {
   );
 }
 
-export function markAll(day: PlanDay): void {
+/** 完成课程录音后的唯一勾选入口：账本里没有这条录音就拒绝 */
+export async function completeCourseRecording(
+  date: string,
+  id: string,
+  rel: string,
+): Promise<void> {
+  const has = (): boolean =>
+    courseRecordingsStore.state.some((r) => r.rel === rel);
+  if (!has()) await refreshCourseRecordings();
+  if (!has()) throw new Error('没有找到对应的课程录音，不能打勾');
+  markDone(date, id);
+}
+
+/** 重新开始：先删该训练项的课程录音（失败则状态不动），再取消勾选并刷新账本 */
+export async function restartCourseItem(
+  date: string,
+  id: string,
+): Promise<void> {
+  const rel = courseRecordingsStore.state.find(
+    (r) => r.date === date && r.itemId === id,
+  )?.rel;
+  if (rel) {
+    const res = await window.vt.rec.remove(rel).catch(() => null);
+    if (!res) throw new Error('删除课程录音失败');
+    if (!res.ok) throw new Error(res.error);
+  }
   update(
     (draft) => {
-      const ck = draft.checkins[day.date] ?? { done: [], note: '' };
-      draft.checkins[day.date] = {
+      const ck = draft.checkins[date] ?? { done: [], note: '' };
+      draft.checkins[date] = {
         ...ck,
-        done: [...new Set([...ck.done, ...day.items.map((i) => i.id)])],
+        done: ck.done.filter((x) => x !== id),
         at: Date.now(),
         round: roundOf(draft),
       };
     },
     { saveNow: true },
   );
-}
-
-export function clearDay(date: string): void {
-  update(
-    (draft) => {
-      draft.checkins[date] = {
-        done: [],
-        note: draft.checkins[date]?.note ?? '',
-        round: roundOf(draft),
-      };
-    },
-    { saveNow: true },
-  );
+  if (rel) await refreshCourseRecordings();
 }
 
 export function setNote(date: string, note: string): void {
@@ -531,6 +587,20 @@ export async function acceptFailure(): Promise<void> {
   const plan = state.plan;
   if (!plan) return;
   const round = plan.round;
+  // 本轮课程录音随本轮数据一起删除，其它轮次保留
+  const course = (await fetchCourseRecordings()) ?? courseRecordingsStore.state;
+  const courseRels = course
+    .filter((r) => r.roundNo === round)
+    .map((r) => r.rel);
+  await Promise.all(
+    courseRels.map(async (rel) => {
+      try {
+        await window.vt.rec.remove(rel);
+      } catch {
+        // 删除失败忽略：状态清空优先，残留文件由后续清扫兜底
+      }
+    }),
+  );
   const recordings = new Set(
     state.assessments
       .filter((a) => a.round === round && a.recording)
@@ -568,4 +638,5 @@ export async function acceptFailure(): Promise<void> {
   );
   // 本轮清空后，暂存区与正式目录里不再被引用（包括本轮账本里没认领）的录音一并清掉
   await sweepOrphans();
+  await refreshCourseRecordings();
 }

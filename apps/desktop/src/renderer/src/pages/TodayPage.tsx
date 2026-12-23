@@ -5,9 +5,21 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { newRound, vtMeta, vtStore } from '@/lib/store';
+import { toast } from '@/components/ui/toast';
+import { useCourseRecorder } from '@/hooks/useCourseRecorder';
+import {
+  courseRecordingNaming,
+  errorText,
+  type CourseSession,
+} from '@/lib/course-recording';
+import {
+  completeCourseRecording,
+  newRound,
+  refreshCourseRecordings,
+  vtMeta,
+  vtStore,
+} from '@/lib/store';
 import { DateNav } from '@/pages/today/DateNav';
-import { DayActions } from '@/pages/today/DayActions';
 import { DayExercises } from '@/pages/today/DayExercises';
 import { ErrorBar } from '@/pages/today/ErrorBar';
 import { ForcedRestCard } from '@/pages/today/ForcedRestCard';
@@ -27,6 +39,7 @@ import {
 } from '@/pages/today/plan';
 import { useSelector } from '@tanstack/react-store';
 import {
+  EX_BY_ID,
   currentDay,
   dayDone,
   forcedRest,
@@ -36,20 +49,16 @@ import {
   weeklyAllowance,
 } from '@vt/core';
 import type { Plan, PlanDay, VTState } from '@vt/shared';
-import {
-  useState,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 interface DayBodyProps {
   state: VTState;
   day: PlanDay | null;
   locked: boolean;
   forcedView: boolean;
-  timingId: string | null;
-  setTimingId: Dispatch<SetStateAction<string | null>>;
+  session: CourseSession | null;
+  onTimerToggle: (id: string) => void;
+  onTimerFinish: (id: string) => void;
   next?: { dayIndex: number; date: string };
 }
 
@@ -59,8 +68,9 @@ function DayBody({
   day,
   locked,
   forcedView,
-  timingId,
-  setTimingId,
+  session,
+  onTimerToggle,
+  onTimerFinish,
   next,
 }: Readonly<DayBodyProps>): ReactNode {
   if (!day) return <NoTaskCard next={next} />;
@@ -70,8 +80,9 @@ function DayBody({
     <DayExercises
       state={state}
       day={day}
-      timingId={timingId}
-      onToggleTimer={(id) => setTimingId((cur) => (cur === id ? null : id))}
+      session={session}
+      onTimerToggle={onTimerToggle}
+      onTimerFinish={onTimerFinish}
     />
   );
 }
@@ -161,7 +172,31 @@ export default function TodayPage(): ReactNode {
   const today = todayISO();
   // null 表示跟随「今天该做的那一天」；非 null 表示用户翻到了某个可见的历史/当前日
   const [picked, setPicked] = useState<string | null>(null);
-  const [timingId, setTimingId] = useState<string | null>(null);
+  // 今日页唯一计时会话：同一时刻只允许一项处于 starting / recording / saving
+  const [session, setSession] = useState<CourseSession | null>(null);
+  // 同步镜像：异步回调与防重入判断读它，避免闭包里的旧 state
+  const sessionRef = useRef<CourseSession | null>(null);
+  const finishHandledRef = useRef(false);
+  const unmountedRef = useRef(false);
+  const startedRef = useRef<{
+    date: string;
+    dayIndex: number;
+    itemId: string;
+    title: string;
+    plan: Plan;
+  } | null>(null);
+  const recorder = useCourseRecorder({
+    onError: (error) => {
+      // 录音器异常：与提前结束同样丢弃，不能留着倒计时空跑
+      sessionRef.current = null;
+      startedRef.current = null;
+      finishHandledRef.current = false;
+      setSession(null);
+      toast.error('录音器出错：' + errorText(error) + '，本次录音未保存');
+    },
+  });
+  const recorderRef = useRef(recorder);
+  recorderRef.current = recorder;
 
   const plan = state.plan;
   const { day, future, pending, todayReviewed } = pickDay(
@@ -171,10 +206,154 @@ export default function TodayPage(): ReactNode {
     today,
   );
 
+  const readSession = (): CourseSession | null => sessionRef.current;
+  const updateSession = (next: CourseSession | null): void => {
+    sessionRef.current = next;
+    setSession(next);
+  };
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      // 离开今日页按提前结束处理：停 recorder、丢弃切片与麦克风（不弹确认、不落盘）
+      recorderRef.current.discard();
+      sessionRef.current = null;
+      finishHandledRef.current = false;
+    };
+  }, []);
+
+  // 窗口关闭 / 刷新同样丢弃正在录的音频，不产生保存请求
+  useEffect(() => {
+    const onUnload = (): void => {
+      recorderRef.current.discard();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
+
+  /** 自然结束：等 recorder 交齐 Blob → 落盘 → 课程录音账本确认后打勾 */
+  const finishSave = async (itemId: string, blob: Blob): Promise<void> => {
+    const info = startedRef.current;
+    try {
+      if (!info) throw new Error('缺少本次计时的训练日信息');
+      if (blob.size === 0) {
+        toast.error('没有录到声音，本次未保存');
+        return;
+      }
+      const data = new Uint8Array(await blob.arrayBuffer());
+      if (data.byteLength === 0) {
+        toast.error('没有录到声音，本次未保存');
+        return;
+      }
+      if (unmountedRef.current) return;
+      const naming = courseRecordingNaming(
+        info.plan,
+        info.date,
+        info.dayIndex,
+        itemId,
+        info.title,
+        new Date(),
+      );
+      const saved = await window.vt.rec.courseSave({
+        round: naming.round,
+        week: naming.week,
+        date: info.date,
+        dayIndex: info.dayIndex,
+        itemId,
+        name: naming.name,
+        data,
+      });
+      if (!saved.ok) {
+        toast.error('录音保存失败：' + saved.error + '，这一项未打勾');
+        return;
+      }
+      if (unmountedRef.current) return;
+      await completeCourseRecording(info.date, itemId, saved.rel);
+      await refreshCourseRecordings();
+      if (unmountedRef.current) return;
+      toast.success('计时结束，录音已保存，并已自动打勾');
+    } catch (error) {
+      if (!unmountedRef.current) {
+        toast.error('录音保存失败：' + errorText(error) + '，这一项未打勾');
+      }
+    } finally {
+      finishHandledRef.current = false;
+      startedRef.current = null;
+      if (!unmountedRef.current) updateSession(null);
+      else sessionRef.current = null;
+    }
+  };
+
+  /** 开始一项：先申请麦克风并启动 recorder，成功后才让倒计时开始 */
+  const startSession = async (
+    itemId: string,
+    target: PlanDay,
+  ): Promise<void> => {
+    if (sessionRef.current || !plan) return;
+    finishHandledRef.current = false;
+    updateSession({ itemId, phase: 'starting' });
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const cur = readSession();
+      if (unmountedRef.current || cur?.itemId !== itemId) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      recorderRef.current.start(stream);
+      startedRef.current = {
+        date: target.date,
+        dayIndex: target.dayIndex,
+        itemId,
+        title: EX_BY_ID[itemId]?.title ?? itemId,
+        plan,
+      };
+      updateSession({ itemId, phase: 'recording' });
+    } catch (error) {
+      if (stream) for (const track of stream.getTracks()) track.stop();
+      recorderRef.current.discard();
+      updateSession(null);
+      if (!unmountedRef.current) {
+        toast.error('拿不到麦克风：' + errorText(error) + '，无法开始计时');
+      }
+    }
+  };
+
+  /** 提前结束：丢弃全部切片与 Blob、释放麦克风，不落盘、不勾选 */
+  const endEarly = (): void => {
+    recorderRef.current.discard();
+    startedRef.current = null;
+    finishHandledRef.current = false;
+    updateSession(null);
+    toast.info('已提前结束，本次录音未保存');
+  };
+
+  const onTimerToggle = (itemId: string): void => {
+    const cur = readSession();
+    if (cur) {
+      if (cur.itemId === itemId && cur.phase === 'recording') endEarly();
+      return;
+    }
+    if (day) void startSession(itemId, day);
+  };
+
+  /** 倒计时自然归零：只处理一次，进入 saving 并等待 recorder 的最后一片数据 */
+  const onTimerFinish = (itemId: string): void => {
+    const cur = readSession();
+    if (!cur || cur.itemId !== itemId || cur.phase !== 'recording') return;
+    if (finishHandledRef.current) return;
+    finishHandledRef.current = true;
+    updateSession({ itemId, phase: 'saving' });
+    recorderRef.current.save((blob) => {
+      void finishSave(itemId, blob);
+    });
+  };
+
   const goDate = (d: string): void => {
+    if (readSession()) return;
     const direction = day && d < day.date ? 'nav-back' : 'nav-forward';
     startDirectionalTransition(direction, () => {
-      setTimingId(null);
       setPicked(d);
     });
   };
@@ -201,13 +380,7 @@ export default function TodayPage(): ReactNode {
 
   return (
     <div>
-      <PageHeader
-        title="今日"
-        subTitle={subTitle}
-        extra={
-          day && !locked && !forcedView ? <DayActions day={day} /> : undefined
-        }
-      />
+      <PageHeader title="今日" subTitle={subTitle} />
       <SpringStagger className="flex flex-col gap-4">
         <ErrorBar error={error} />
         {backlog ? (
@@ -233,6 +406,7 @@ export default function TodayPage(): ReactNode {
             today={today}
             prevDate={neighbors.prev}
             nextDate={neighbors.next}
+            disabled={session !== null}
             onDate={goDate}
           />
         ) : null}
@@ -243,8 +417,9 @@ export default function TodayPage(): ReactNode {
               day={day}
               locked={locked}
               forcedView={forcedView}
-              timingId={timingId}
-              setTimingId={setTimingId}
+              session={session}
+              onTimerToggle={onTimerToggle}
+              onTimerFinish={onTimerFinish}
               next={
                 future && pending
                   ? { dayIndex: pending.dayIndex, date: pending.date }

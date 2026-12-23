@@ -2,6 +2,7 @@ import { calendarWeek } from '@vt/core';
 import type {
   Assessment,
   Checkin,
+  CourseRecordingItem,
   FemininityAnalysisResult,
   Plan,
   PlanDay,
@@ -23,6 +24,7 @@ import {
   checkinDoneTable,
   checkinsTable,
   closeDb,
+  courseRecordingsTable,
   getDb,
   metaTable,
   planDayItemsTable,
@@ -1034,9 +1036,9 @@ function splitRel(rel: string): [string, string, string] {
 
 /**
  * 孤儿清扫 + 暂存区收口（启动时 / 失败重置后调用）：
- * - 暂存区里的文件：被评估引用 → 归档到正式路径；没被引用 → 删除。
- * - 正式目录里的文件：没有任何评估引用 → 删除（历史残留的孤儿录音）。
- * used 是全部评估引用到的相对路径。
+ * - 暂存区里的文件：被引用 → 归档到正式路径；没被引用 → 删除。
+ * - 正式目录里的文件：没有任何引用 → 删除（历史残留的孤儿录音）。
+ * used 是调用方传入的保留集合：评估引用 ∪ 课程录音 rel（本函数不查表）。
  */
 export async function sweepRecordings(
   used: string[],
@@ -1115,16 +1117,217 @@ async function removeOrphans(
 
 export async function removeRecording(rel: string): Promise<void> {
   await fsp.unlink(recordingPath(rel));
-  // 录音文件删掉后，对应的分析结果一并作废；没有库文件时绝不顺手建库
+  // 录音文件删掉后，对应的分析结果与课程录音行一并作废；没有库文件时绝不顺手建库
   const { dbFile } = paths();
   if (!existsSync(dbFile)) return;
   const key = splitRel(rel).join('/');
-  getDb(dbFile)
-    .delete(recordingAiTable)
+  const db = getDb(dbFile);
+  db.delete(recordingAiTable)
     .where(
       and(eq(recordingAiTable.slot, 'current'), eq(recordingAiTable.rel, key)),
     )
     .run();
+  db.delete(courseRecordingsTable)
+    .where(
+      and(
+        eq(courseRecordingsTable.slot, 'current'),
+        eq(courseRecordingsTable.rel, key),
+      ),
+    )
+    .run();
+}
+
+/** 一条课程录音的保存入参（IPC 与渲染端共用同一形状） */
+export interface CourseRecordingInput {
+  round: string;
+  week: string;
+  date: string;
+  dayIndex: number;
+  itemId: string;
+  name: string;
+  data: Uint8Array;
+}
+
+/** 单条课程录音的体积上限，与 IPC 层一致 */
+const MAX_COURSE_RECORDING_BYTES = 128 * 1024 * 1024;
+
+/** 从轮目录名（'R01'）解析轮次号（1） */
+function parseRoundNo(round: string): number {
+  const m = /^R(\d+)$/.exec(round);
+  const n = m ? Number(m[1]) : NaN;
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error('round 必须是 Rxx 目录名');
+  }
+  return n;
+}
+
+/** 校验日期是真实存在的 YYYY-MM-DD 日历日 */
+function assertCourseDate(date: string): void {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('date 必须是 YYYY-MM-DD');
+  }
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const dt = new Date(0);
+  dt.setUTCFullYear(y, m - 1, d);
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    throw new Error('date 必须是 YYYY-MM-DD');
+  }
+}
+
+/** 列出 course_recordings 中 current 槽位的课程录音；磁盘文件不存在的行不返回 */
+export async function listCourseRecordings(): Promise<CourseRecordingItem[]> {
+  const { dbFile } = paths();
+  if (!existsSync(dbFile)) return [];
+  const rows = getDb(dbFile)
+    .select()
+    .from(courseRecordingsTable)
+    .where(eq(courseRecordingsTable.slot, 'current'))
+    .all();
+  const out: CourseRecordingItem[] = [];
+  for (const row of rows) {
+    try {
+      const [round, week] = splitRel(row.rel);
+      const st = await fsp.stat(recordingPath(row.rel));
+      if (!st.isFile()) continue;
+      out.push({
+        rel: row.rel,
+        round,
+        week,
+        size: st.size,
+        mtime: st.mtimeMs,
+        roundNo: row.round,
+        date: row.date,
+        dayIndex: row.dayIndex,
+        itemId: row.itemId,
+        savedAt: row.savedAt,
+      });
+    } catch {
+      // 非法路径或文件已经不在磁盘上的行不返回
+    }
+  }
+  return out;
+}
+
+/**
+ * 保存一条课程录音：直接写正式路径（不是 .staging），再 upsert course_recordings。
+ * 同一 (slot, round, date, itemId) 的旧行被覆盖；若旧 rel 与新 rel 不同，
+ * 写表成功后删除旧文件与旧 recording_ai 行。写表失败则回滚刚写的新文件。
+ */
+export async function saveCourseRecording(
+  input: CourseRecordingInput,
+): Promise<{ rel: string; bytes: number }> {
+  const { round, week, date, dayIndex, itemId, name, data } = input;
+  if (!data || !data.length) throw new Error('empty body');
+  if (data.length > MAX_COURSE_RECORDING_BYTES) throw new Error('录音体积超限');
+  if (typeof round !== 'string' || !round) {
+    throw new Error('round 必须是非空字符串');
+  }
+  if (typeof week !== 'string' || !week) {
+    throw new Error('week 必须是非空字符串');
+  }
+  if (typeof itemId !== 'string' || !itemId) {
+    throw new Error('itemId 必须是非空字符串');
+  }
+  if (typeof name !== 'string' || !name) {
+    throw new Error('name 必须是非空字符串');
+  }
+  assertCourseDate(date);
+  if (!Number.isInteger(dayIndex) || dayIndex < 0) {
+    throw new Error('dayIndex 必须是非负整数');
+  }
+
+  const r = safeName(round);
+  const w = safeName(week);
+  const file = safeName(name) + '.webm';
+  const rel = r + '/' + w + '/' + file;
+  const roundNo = parseRoundNo(r);
+  const [rDir, wDir] = splitRel(rel);
+  const final = recordingPath(rel);
+
+  const { recDir } = paths();
+  await fsp.mkdir(join(recDir, rDir, wDir), { recursive: true });
+  await fsp.writeFile(final, data);
+
+  const p = paths();
+  let oldRel: string | null = null;
+  let db: AppDb;
+  try {
+    await fsp.mkdir(p.dataDir, { recursive: true });
+    db = getDb(p.dbFile);
+    const old = db
+      .select()
+      .from(courseRecordingsTable)
+      .where(
+        and(
+          eq(courseRecordingsTable.slot, 'current'),
+          eq(courseRecordingsTable.round, roundNo),
+          eq(courseRecordingsTable.date, date),
+          eq(courseRecordingsTable.itemId, itemId),
+        ),
+      )
+      .get();
+    oldRel = old ? old.rel : null;
+    const savedAt = Date.now();
+    db.insert(courseRecordingsTable)
+      .values({
+        slot: 'current',
+        round: roundNo,
+        date,
+        dayIndex,
+        itemId,
+        rel,
+        savedAt,
+      })
+      .onConflictDoUpdate({
+        target: [
+          courseRecordingsTable.slot,
+          courseRecordingsTable.round,
+          courseRecordingsTable.date,
+          courseRecordingsTable.itemId,
+        ],
+        set: { dayIndex, rel, savedAt },
+      })
+      .run();
+  } catch (err) {
+    // 写表失败回滚刚写的新文件；新旧 rel 相同说明文件本就由旧行引用，不能删
+    if (oldRel !== rel) {
+      try {
+        await fsp.unlink(final);
+      } catch {
+        // 回滚删除失败不覆盖原始错误
+      }
+    }
+    throw err;
+  }
+
+  if (oldRel !== null) {
+    if (oldRel !== rel) {
+      // 新 rel 不同：删旧文件（失败留给启动清扫兜底）
+      try {
+        await fsp.unlink(recordingPath(oldRel));
+      } catch {
+        // 旧文件已不在或被占用：清扫兜底，不影响本次保存成功
+      }
+    }
+    // 替换发生时旧 AI 结果一律作废：即使 rel 相同，音频内容也已变
+    try {
+      db.delete(recordingAiTable)
+        .where(
+          and(
+            eq(recordingAiTable.slot, 'current'),
+            eq(recordingAiTable.rel, oldRel),
+          ),
+        )
+        .run();
+    } catch {
+      // 旧 AI 结果清理失败不影响本次保存：旧 rel 已无引用
+    }
+  }
+  return { rel, bytes: data.length };
 }
 
 /** 列出 current 槽位全部录音的 AI 分析结果；库文件不存在时返回空数组且不建库 */
