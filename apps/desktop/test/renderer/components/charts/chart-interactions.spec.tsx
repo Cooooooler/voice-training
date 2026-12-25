@@ -282,7 +282,7 @@ describe('enableRoughStyles', () => {
       },
     };
     const roughRoot = {
-      getAttribute: (name: string) => (name === 'data-wrapgroup' ? '1' : null),
+      dataset: { wrapgroup: '1' },
       children: [roughPath, textNode],
     };
     const plainRoot = {
@@ -344,9 +344,7 @@ describe('enableRoughStyles', () => {
   it('跳过无子节点、非 path 与缺少 d 的 rough 节点，并保留非有限数字', () => {
     expect(roundSvgPathData('M1e999 2.345 Z')).toBe('M1e999 2.3 Z');
     let mixedD = 'M1.234 2.345';
-    const noChildren = {
-      getAttribute: (name: string) => (name === 'data-wrapgroup' ? '1' : null),
-    };
+    const noChildren = { dataset: { wrapgroup: '1' } };
     const mixedPath = {
       nodeName: 'path',
       getAttribute: (name: string) => (name === 'd' ? mixedD : null),
@@ -360,7 +358,7 @@ describe('enableRoughStyles', () => {
       setAttribute: () => undefined,
     };
     const mixedRoot = {
-      getAttribute: (name: string) => (name === 'data-wrapgroup' ? '1' : null),
+      dataset: { wrapgroup: '1' },
       children: [{}, missingD, mixedPath],
     };
     const root = fakeNode({

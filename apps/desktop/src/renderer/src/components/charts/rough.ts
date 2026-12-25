@@ -73,6 +73,7 @@ interface StyleNode {
 interface SvgDomNode {
   nodeName?: string;
   children?: ArrayLike<SvgDomNode>;
+  dataset?: { wrapgroup?: string };
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
 }
@@ -82,12 +83,11 @@ interface ChartDocument {
 }
 
 const AXIS_PART = /(^|\s)(grid-line|axis-line|axis-tick-item)(\s|$)/;
-const PATH_NUMBER_TOKEN = /[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
+const PATH_NUMBER_TOKEN = /[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/g;
 
 /** 坐标四舍五入到 1 位小数；命令字母原样保留，数字（含科学计数法）整体解析后重写。 */
 export function roundSvgPathData(d: string): string {
   return d.replace(PATH_NUMBER_TOKEN, (token) => {
-    if (/^[a-zA-Z]$/.test(token)) return token;
     const value = Number(token);
     if (!Number.isFinite(value)) return token;
     return String(Number(value.toFixed(1)));
@@ -113,7 +113,7 @@ function collectStyleNodes(root: StyleNode): {
 function roundRoughPaths(node: StyleNode): void {
   const element = node.elementSVG?.$el;
   // 只有 rough.js 生成的形状被包在 data-wrapgroup 里，普通 text/非 rough path 不动
-  if (!element || element.getAttribute('data-wrapgroup') !== '1') return;
+  if (element?.dataset?.wrapgroup !== '1') return;
   if (!element.children) return;
   for (const child of Array.from(element.children)) {
     if ((child.nodeName ?? '').toLowerCase() !== 'path') continue;
