@@ -106,6 +106,9 @@ describe('录音筛选与模糊匹配', () => {
       filterReviewRecordings(items, '课程 滑音').map((i) => i.rel),
     ).toEqual([items[1].rel]);
     expect(filterReviewRecordings(items, '不存在')).toEqual([]);
+    expect(filterReviewRecordings(items, '  ')).toEqual(items);
+    expect(filterReviewRecordings(items, '\t课程\n滑音 ')).toEqual([items[1]]);
+    expect(filterReviewRecordings(items, '课程\u3000滑音')).toEqual([items[1]]);
   });
   it('课程按周 + 天 + 关键字同时筛选', () => {
     const items = [
@@ -387,7 +390,7 @@ describe('RecordPage 筛选、分页、高亮与 tooltip', () => {
     expect(within(card).queryByText(/W0\d/)).toBeNull();
     expect(within(card).queryByText(/共鸣\/音色/)).toBeNull();
     expect(
-      within(card).getByRole('button', { name: '试听 ' + rel }),
+      await within(card).findByRole('button', { name: '试听 ' + rel }),
     ).toBeInTheDocument();
     expect(
       within(card).getByRole('button', { name: '分析' }),

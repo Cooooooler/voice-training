@@ -23,7 +23,6 @@ import {
   clearPendingRecordFocus,
   peekPendingRecordFocus,
 } from '@/lib/record-focus';
-import { loadRecordingSources } from '@/lib/recordings';
 import { vtStore } from '@/lib/store';
 import { BaselineRecordingCard } from '@/pages/record/BaselineRecordingCard';
 import {
@@ -42,7 +41,7 @@ import type {
   RecordingAiAnalysis,
   RecordingItem,
 } from '@vt/shared';
-import { useLatest, useMemoizedFn, useRequest, useUnmount } from 'ahooks';
+import { useLatest, useMemoizedFn, useRequest } from 'ahooks';
 import { FolderOpen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -85,23 +84,10 @@ interface RecordLists {
   reviewItems: RecordingItem[];
   baselineItems: RecordingItem[];
   listError: string | null;
-  sources: Record<string, string>;
 }
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** 按 rel 去重，避免同一段录音被多个来源重复读取 */
-function uniqueByRel(items: RecordingItem[]): RecordingItem[] {
-  const seen = new Set<string>();
-  const out: RecordingItem[] = [];
-  for (const it of items) {
-    if (seen.has(it.rel)) continue;
-    seen.add(it.rel);
-    out.push(it);
-  }
-  return out;
 }
 
 export interface RecordPageProps {
@@ -135,16 +121,11 @@ export default function RecordPage({
     Record<string, RecordingAiAnalysis>
   >({});
 
-  const urlsRef = useRef<Record<string, string>>({});
-  const runRef = useRef(0);
-
   const assessments = useSelector(vtStore, (s) => s.assessments);
   const assessmentsRef = useLatest(assessments);
 
   const { data, loading, refreshAsync } = useRequest(
     async (): Promise<RecordLists> => {
-      // runRef 只用于过期时回收 objectURL，与 useRequest 的取消计数无关
-      const run = ++runRef.current;
       const [res, aiRes, courseRes] = await Promise.all([
         window.vt.rec.list(),
         window.vt.rec.aiList().catch(() => null),
@@ -177,16 +158,6 @@ export default function RecordPage({
       const baselineItems = listed.filter(
         (it) => baselineRels.has(it.rel) && !courseRels.has(it.rel),
       );
-      const shown = uniqueByRel([
-        ...courseItems,
-        ...reviewItems,
-        ...baselineItems,
-      ]);
-      const sources = await loadRecordingSources(shown);
-      if (run !== runRef.current) {
-        for (const u of Object.values(sources)) URL.revokeObjectURL(u);
-        throw new Error('stale');
-      }
       setAiRecords(aiMap);
       return {
         courseItems,
@@ -194,27 +165,14 @@ export default function RecordPage({
         reviewItems,
         baselineItems,
         listError,
-        sources,
       };
     },
     {
       onError() {
         // 错误已由 error state 交给列表区展示，这里不再重复打印
       },
-      onSuccess(next) {
-        const old = urlsRef.current;
-        urlsRef.current = next.sources;
-        for (const u of Object.values(old)) URL.revokeObjectURL(u);
-      },
     },
   );
-
-  useUnmount(() => {
-    runRef.current += 1;
-    const urls = urlsRef.current;
-    urlsRef.current = {};
-    for (const u of Object.values(urls)) URL.revokeObjectURL(u);
-  });
 
   const aiRequest = useRequest(
     async (rel: string) => {
@@ -272,7 +230,6 @@ export default function RecordPage({
   const courseItems = useMemo(() => data?.courseItems ?? [], [data]);
   const reviewItems = useMemo(() => data?.reviewItems ?? [], [data]);
   const baselineItems = useMemo(() => data?.baselineItems ?? [], [data]);
-  const sources = data?.sources ?? {};
 
   // 从「去查看」进入：把录音信息填进筛选（周/日/关键字），并记下要高亮的卡片
   useEffect(() => {
@@ -377,12 +334,11 @@ export default function RecordPage({
 
   const shared: Pick<
     RecordingLibraryCardProps,
-    'sources' | 'loading' | 'inUse' | 'onAnalyze' | 'onAiAnalyze' | 'onDelete'
+    'loading' | 'inUse' | 'onAnalyze' | 'onAiAnalyze' | 'onDelete'
   > & {
     aiAnalyzingRel: string | null;
     aiAnalyzedRels: ReadonlySet<string>;
   } = {
-    sources,
     loading: listing,
     inUse,
     onAnalyze: setAnalyzing,
@@ -414,7 +370,6 @@ export default function RecordPage({
           emptyText={BASELINE_EMPTY}
           items={baselineItems}
           assessmentsByRel={baselineAssessmentsByRel}
-          sources={sources}
           loading={listing}
           error={data?.listError ?? null}
           onAnalyze={setAnalyzing}
@@ -427,7 +382,7 @@ export default function RecordPage({
         />
         <RecordingLibraryCard
           {...shared}
-          key={'review:' + reviewKeyword}
+          filterKey={reviewKeyword}
           title="复评录音"
           emptyText={reviewFiltered ? NO_MATCH : REVIEW_EMPTY}
           items={shownReview}
@@ -448,8 +403,7 @@ export default function RecordPage({
         />
         <RecordingLibraryCard
           {...shared}
-          key={
-            'course:' +
+          filterKey={
             courseFilter.week +
             ':' +
             courseFilter.day +

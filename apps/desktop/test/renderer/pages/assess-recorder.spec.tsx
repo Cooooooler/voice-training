@@ -366,8 +366,7 @@ describe('AssessPage 音高测量分与评估表单', () => {
   it('音高不用输入框：悬停/聚焦给出测量分规则 tooltip，没有「去测」按钮', async () => {
     renderPage(<AssessPage />);
     const value = screen.getByText('0 Hz');
-    const user = userEvent.setup();
-    await user.hover(value);
+    await userEvent.setup().hover(value);
     const tip = await screen.findByRole('tooltip');
     expect(tip).toHaveTextContent('音高分由录音测量得到');
     expect(tip).toHaveTextContent('按 (F0−100)/(250−100)×100 折算并夹到 0–100');
@@ -377,7 +376,8 @@ describe('AssessPage 音高测量分与评估表单', () => {
     fireEvent.focus(value);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/不能手调/);
     fireEvent.blur(value);
-    expect(screen.getByText(/音高由录音自动测得，不能手调/)).toBeVisible();
+    const hint = screen.getByText(/音高由录音自动测得，不能手调/);
+    await waitFor(() => expect(hint).toBeVisible());
   });
   it('基线与复评共用一个播放器：先后试听只保留一条 src，底边样式跟着换行', async () => {
     const rev = makeAssessment({ recording: 'R01/W02/review.webm' });

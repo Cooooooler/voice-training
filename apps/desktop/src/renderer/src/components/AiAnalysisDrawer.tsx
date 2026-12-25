@@ -1,4 +1,3 @@
-import { FemininityPanel } from '@/components/analysis/FemininityPanel';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Sheet,
@@ -8,9 +7,15 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { SketchLayer } from '@/components/ui/sketch';
-import type { FemininityAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult } from '@vt/core/femininity';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
+
+const FemininityPanel = lazy(() =>
+  import('@/components/analysis/FemininityPanel').then((module) => ({
+    default: module.FemininityPanel,
+  })),
+);
 
 export type AiAnalysisState =
   | { readonly status: 'loading' }
@@ -22,6 +27,26 @@ export interface AiAnalysisDrawerProps {
   readonly rel: string | null;
   readonly state: AiAnalysisState;
   readonly onClose: () => void;
+}
+
+function ResultLoading(): ReactNode {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[240px] flex-col items-center justify-center gap-3 py-10"
+    >
+      <span aria-hidden="true" className="inline-flex animate-spin">
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-5 text-muted-foreground"
+        />
+      </span>
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
+        正在加载分析结果…
+      </p>
+    </div>
+  );
 }
 
 export function AiAnalysisDrawer({
@@ -38,10 +63,12 @@ export function AiAnalysisDrawer({
         aria-live="polite"
         className="flex flex-col items-center gap-3 py-10"
       >
-        <LoaderCircle
-          aria-hidden="true"
-          className="size-5 animate-spin text-muted-foreground"
-        />
+        <span aria-hidden="true" className="inline-flex animate-spin">
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          />
+        </span>
         <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
           正在运行 AI 分析…
         </p>
@@ -56,7 +83,11 @@ export function AiAnalysisDrawer({
       </Alert>
     );
   } else {
-    content = <FemininityPanel result={state.result} />;
+    content = (
+      <Suspense fallback={<ResultLoading />}>
+        <FemininityPanel result={state.result} />
+      </Suspense>
+    );
   }
 
   return (

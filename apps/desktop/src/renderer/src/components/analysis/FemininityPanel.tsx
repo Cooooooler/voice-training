@@ -7,7 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import type { FemininityAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult } from '@vt/core/femininity';
 import type { ReactNode } from 'react';
 
 export interface FemininityPanelProps {
@@ -118,7 +118,7 @@ export function FemininityPanel({
               </TooltipContent>
             </Tooltip>
             <FemininityWindowChart windows={vfp.windows} />
-            <ol className="sr-only">
+            <ol className="vt-vfp-window-list sr-only">
               {vfp.windows.map((window) => (
                 <li key={window.startSec + '-' + window.endSec}>
                   <span className="vt-num">

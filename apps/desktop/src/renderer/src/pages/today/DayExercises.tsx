@@ -4,7 +4,8 @@ import { confirmDialog } from '@/components/ui/confirm';
 import { toast } from '@/components/ui/toast';
 import { errorText, type CourseSession } from '@/lib/course-recording';
 import { restartCourseItem } from '@/lib/store';
-import { EX_BY_ID, isDone } from '@vt/core';
+import { EX_BY_ID } from '@vt/core/curriculum';
+import { isDone } from '@vt/core/selectors';
 import type { PlanDay, VTState } from '@vt/shared';
 import type { ReactNode } from 'react';
 

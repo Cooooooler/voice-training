@@ -7,7 +7,7 @@ import {
   vtStore,
 } from '@/lib/store';
 import { allDays, buildPlan, todayISO } from '@vt/core';
-import type { Plan, VTState } from '@vt/shared';
+import type { CourseRecordingItem, Plan, VTState } from '@vt/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SCORES = { size: 60, pitch: 70, melody: 50, artic: 55, comfort: 65 };
@@ -144,6 +144,34 @@ describe('录音账本：提交后归档、失败保留、启动与重置后清�
     ]);
   });
 
+  it('settlePendingRecordings 并行 commit：逐条容错，成功项从账本移除', async () => {
+    const a = 'R01/W01/D001-a.webm';
+    const b = 'R01/W01/D001-b.webm';
+    const c = 'R01/W01/D001-c.webm';
+    reset(stateWith({ ...planWith(), pendingRecordings: [a, b, c] }));
+    const pending = new Map<
+      string,
+      { resolve: (v: { ok: true }) => void; reject: (e: Error) => void }
+    >();
+    commit.mockImplementation(
+      (rel) =>
+        new Promise<{ ok: true }>((resolve, reject) => {
+          pending.set(rel, { resolve, reject });
+        }),
+    );
+    const flushing = flushNow();
+    for (let i = 0; i < 20 && pending.size < 3; i += 1) {
+      await Promise.resolve();
+    }
+    // 三个 commit 都已发起（串行实现此时只会有一个）
+    expect(pending.size).toBe(3);
+    pending.get(b)?.resolve({ ok: false } as unknown as { ok: true });
+    pending.get(c)?.reject(new Error('busy'));
+    pending.get(a)?.resolve({ ok: true });
+    await flushing;
+    expect(vtStore.state.plan?.pendingRecordings).toEqual([b, c]);
+  });
+
   it('initFromDisk 读盘后按全部评估引用清扫孤儿，sweep 失败不影响加载', async () => {
     const state = stateWith(planWith(), {
       assessments: [
@@ -172,6 +200,65 @@ describe('录音账本：提交后归档、失败保留、启动与重置后清�
     await mod.initFromDisk();
     expect(sweep).toHaveBeenCalledWith(['R01/W01/D000-a.webm']);
     expect(mod.vtMeta.state).toEqual({ loading: false, error: null });
+  });
+
+  it('initFromDisk 并行取 state 与课程账本，清扫复用这一次 courseList', async () => {
+    vi.resetModules();
+    const course: CourseRecordingItem[] = [
+      {
+        rel: 'R01/W01/D001-课程-a.webm',
+        round: 'R01',
+        week: 'W01',
+        size: 10,
+        mtime: 1,
+        roundNo: 1,
+        date: todayISO(),
+        dayIndex: 1,
+        itemId: 'a',
+        savedAt: 1,
+      },
+    ];
+    let releaseLoad: (v: { ok: true; state: null }) => void = () => undefined;
+    let releaseList: (v: {
+      ok: true;
+      items: CourseRecordingItem[];
+    }) => void = () => undefined;
+    const load = vi.fn(
+      () =>
+        new Promise<{ ok: true; state: null }>((resolve) => {
+          releaseLoad = resolve;
+        }),
+    );
+    const list = vi.fn(
+      () =>
+        new Promise<{ ok: true; items: CourseRecordingItem[] }>((resolve) => {
+          releaseList = resolve;
+        }),
+    );
+    const localSweep = vi.fn(async () => ({
+      ok: true as const,
+      removed: 0,
+      committed: 0,
+    }));
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(),
+      vt: {
+        state: { load, save },
+        rec: { courseList: list, sweep: localSweep },
+      },
+    });
+    const mod = await import('@/lib/store');
+    const booting = mod.initFromDisk();
+    // 两个 IPC 在任何一方返回前都已发起
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledTimes(1);
+    releaseLoad({ ok: true, state: null });
+    expect(localSweep).not.toHaveBeenCalled();
+    releaseList({ ok: true, items: course });
+    await booting;
+    expect(localSweep).toHaveBeenCalledWith([course[0].rel]);
+    expect(mod.courseRecordingsStore.state).toEqual(course);
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it('acceptFailure 清空本轮后按剩余评估引用清扫（含已归档历史轮录音）', async () => {

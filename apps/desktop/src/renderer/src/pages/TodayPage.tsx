@@ -41,8 +41,8 @@ import {
 } from '@/pages/today/plan';
 import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
+import { EX_BY_ID } from '@vt/core/curriculum';
 import {
-  EX_BY_ID,
   currentDay,
   dayDone,
   forcedRest,
@@ -50,7 +50,7 @@ import {
   roundFinished,
   todayISO,
   weeklyAllowance,
-} from '@vt/core';
+} from '@vt/core/selectors';
 import type { Plan, PlanDay, VTState } from '@vt/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -277,7 +277,6 @@ export default function TodayPage(): ReactNode {
       }
       if (unmountedRef.current) return;
       await completeCourseRecording(info.date, itemId, saved.rel);
-      await refreshCourseRecordings();
       if (unmountedRef.current) return;
       toast.success('计时结束，录音已保存，并已自动打勾');
     } catch (error) {

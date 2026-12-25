@@ -3,7 +3,7 @@ import {
   SPECTROGRAM_ROWS,
   VOLUME_HISTORY_POINTS,
 } from '@/lib/realtime-analysis';
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { VoiceAnalysisResult } from '@vt/core/harmonics';
 
 export interface OfflineHistory {
   readonly pitch: (number | null)[];

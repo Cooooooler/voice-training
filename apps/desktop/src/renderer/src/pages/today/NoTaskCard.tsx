@@ -1,5 +1,6 @@
 import { Card, CardContent } from '@/components/ui/card';
-import { DOW, parseISO } from '@vt/core';
+import { parseISO } from '@vt/core/curriculum';
+import { DOW } from '@vt/core/selectors';
 import type { ReactNode } from 'react';
 
 export interface NoTaskCardProps {

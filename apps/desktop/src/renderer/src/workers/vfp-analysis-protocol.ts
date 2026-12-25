@@ -1,4 +1,4 @@
-import type { FemininityAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult } from '@vt/core/femininity';
 
 export interface VfpAnalyzeRequest {
   type: 'analyze';

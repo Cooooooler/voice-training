@@ -21,11 +21,8 @@ import {
   transitionOf,
   useTheme,
 } from '@/theme';
-import {
-  H1H2_PRESSED_MAX_DB,
-  type HarmonicsSummary,
-  type VoiceQuadrant,
-} from '@vt/core';
+import type { HarmonicsSummary, VoiceQuadrant } from '@vt/core/harmonics';
+import { H1H2_PRESSED_MAX_DB } from '@vt/core/harmonics';
 import type { ReactNode } from 'react';
 
 const HARMONIC_LABELS = ['H1', 'H2', 'H3', 'H4', 'H5'] as const;

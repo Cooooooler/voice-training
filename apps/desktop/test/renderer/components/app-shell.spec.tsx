@@ -4,6 +4,7 @@ import {
   initFromDisk,
   settleFailure,
   vtMeta,
+  vtStore,
 } from '@/lib/store';
 import { renderPage, resetStores, stateWithPlan } from '@test/support/utils';
 import {
@@ -23,6 +24,7 @@ import {
   todayISO,
 } from '@vt/core';
 import type { ReactNode, Ref } from 'react';
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate, router } = vi.hoisted(() => {
@@ -416,5 +418,31 @@ describe('AppShell', () => {
       vtMeta.setState((m) => ({ ...m, loading: false }));
     });
     expect(settleFailure).toHaveBeenCalledTimes(1);
+  });
+  it('非今日统计变更不重渲染 HeaderStats，今日勾选变更才更新', () => {
+    const base = stateWithPlanToday();
+    const today = todayISO();
+    const todayPlan = dayOf(base, today);
+    expect.assert(todayPlan, 'today plan missing');
+    resetStores(base);
+    const commits = vi.fn();
+    renderPage(
+      <Profiler id="shell" onRender={commits}>
+        <AppShell />
+      </Profiler>,
+    );
+    commits.mockClear();
+    const setDone = (done: string[]) =>
+      act(() =>
+        vtStore.setState((s) => ({
+          ...s,
+          checkins: { ...s.checkins, [today]: { done, note: '', round: 1 } },
+        })),
+      );
+    setDone([]);
+    expect(commits).not.toHaveBeenCalled();
+    setDone([todayPlan.items[0].id]);
+    expect(commits).toHaveBeenCalled();
+    expect(statText('今日')).toBe('今日1/' + todayPlan.items.length);
   });
 });

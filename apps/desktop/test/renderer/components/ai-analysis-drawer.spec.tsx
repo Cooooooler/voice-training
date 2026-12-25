@@ -93,7 +93,17 @@ describe('AiAnalysisDrawer', () => {
     const status = screen.getByRole('status');
     expect(status).toHaveAttribute('aria-live', 'polite');
     expect(status).toHaveTextContent('正在运行 AI 分析…');
-    expect(status.querySelector('svg.animate-spin')).not.toBeNull();
+    const spinner = status.querySelector('span.animate-spin');
+    expect(spinner).not.toBeNull();
+    expect(spinner?.querySelector('svg')).toHaveClass(
+      'size-5',
+      'text-muted-foreground',
+    );
+    expect(spinner?.querySelector('svg')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    expect(status.querySelector('svg.animate-spin')).toBeNull();
     expect(screen.queryByText('女性化参考分')).not.toBeInTheDocument();
   });
 
@@ -114,7 +124,7 @@ describe('AiAnalysisDrawer', () => {
     expect(screen.queryByText(/AI 分析 ·/)).not.toBeInTheDocument();
   });
 
-  it('就绪态在抽屉内渲染 FemininityPanel 的结果', () => {
+  it('就绪态在抽屉内渲染 FemininityPanel 的结果', async () => {
     renderPage(
       <AiAnalysisDrawer
         open
@@ -124,7 +134,7 @@ describe('AiAnalysisDrawer', () => {
       />,
     );
 
-    expect(screen.getByText('女性化参考分')).toBeInTheDocument();
+    expect(await screen.findByText('女性化参考分')).toBeInTheDocument();
     expect(screen.getByText('67.0')).toHaveTextContent('67.0 / 100');
     expect(screen.getByText('62.5')).toBeInTheDocument();
     expect(screen.getByText('88.2')).toBeInTheDocument();

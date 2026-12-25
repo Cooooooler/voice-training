@@ -12,7 +12,7 @@ import {
   type G2Palette,
 } from '@/theme';
 import type { G2Spec } from '@antv/g2';
-import type { HeatKind } from '@vt/core';
+import type { HeatKind } from '@vt/core/selectors';
 import {
   useMemo,
   useState,
@@ -207,10 +207,18 @@ export default function Heatmap({
   mode,
 }: Readonly<HeatmapProps>): ReactNode {
   const { tokens } = useTheme();
-  const spec = useMemo(
-    () => buildHeatmapSpec(columns, mode, tokens),
-    [columns, mode, tokens],
-  );
+  const { spec, datumByDate } = useMemo(() => {
+    const nextSpec = buildHeatmapSpec(columns, mode, tokens);
+    const data = (nextSpec as unknown as { data: HeatmapDatum[] }).data;
+    const byDate = new Map<string, HeatmapDatum>();
+    for (const datum of data) {
+      // 与 Array.find 一致：同一天出现多次时命中第一条
+      if (datum.date !== null && !byDate.has(datum.date)) {
+        byDate.set(datum.date, datum);
+      }
+    }
+    return { spec: nextSpec, datumByDate: byDate };
+  }, [columns, mode, tokens]);
 
   const cols = Math.max(1, columns.length);
   const rows = Math.max(
@@ -227,7 +235,6 @@ export default function Heatmap({
     y: number;
     datum: HeatmapDatum;
   } | null>(null);
-  const data = (spec as unknown as { data: HeatmapDatum[] }).data;
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return;
@@ -252,7 +259,8 @@ export default function Heatmap({
       Math.max(0, Math.floor((y - plotTop) / rowHeight)),
     );
     const date = columns[colIndex]?.cells[rowIndex]?.date;
-    const datum = data.find((d) => d.date === date);
+    const datum =
+      date === null || date === undefined ? undefined : datumByDate.get(date);
     if (!datum) {
       setHover(null);
       return;

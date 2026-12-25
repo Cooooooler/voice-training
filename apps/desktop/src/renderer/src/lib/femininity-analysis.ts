@@ -3,7 +3,7 @@ import type {
   VfpAnalysisReply,
   VfpAnalyzeRequest,
 } from '@/workers/vfp-analysis-protocol';
-import type { FemininityAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult } from '@vt/core/femininity';
 
 /** 把 PCM 交给 VFP 推理 Worker（onnxruntime-web + Pitchee 模型，全部本地） */
 export function analyzeFemininityPcm(

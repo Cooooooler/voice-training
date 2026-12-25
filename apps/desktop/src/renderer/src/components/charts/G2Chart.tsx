@@ -1,4 +1,5 @@
 import {
+  cancelRoughRounding,
   createRoughRenderer,
   enableRoughStyles,
 } from '@/components/charts/rough';
@@ -65,6 +66,7 @@ export function G2Chart({
     });
     return () => {
       disposed = true;
+      cancelRoughRounding(chart);
       cancelAnimationFrame(frame);
       observer.disconnect();
       chart.destroy();

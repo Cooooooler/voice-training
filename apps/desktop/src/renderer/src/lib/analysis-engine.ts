@@ -12,21 +12,22 @@ import {
   PEAK_MAGNITUDE_FLOOR,
 } from '@/lib/audio-analysis-config';
 import { downsampleSpectrogramRow } from '@/lib/realtime-analysis';
+import type {
+  HarmonicFrame,
+  PitchSummary,
+  SpectralShapeSummary,
+  SpectrumSeries,
+  VoiceAnalysisResult,
+  VolumeSummary,
+} from '@vt/core/harmonics';
 import {
   HARMONIC_COUNT,
   matchHarmonicLevels,
-  median,
-  pct,
   spectralBalanceDb,
   summarizeHarmonics,
   toDecibels,
-  type HarmonicFrame,
-  type PitchSummary,
-  type SpectralShapeSummary,
-  type SpectrumSeries,
-  type VoiceAnalysisResult,
-  type VolumeSummary,
-} from '@vt/core';
+} from '@vt/core/harmonics';
+import { median, pct } from '@vt/core/pitch';
 
 export const FRAME_SIZE = ANALYSIS_FRAME_SIZE;
 const HOP_SEC = ANALYSIS_HOP_SEC;

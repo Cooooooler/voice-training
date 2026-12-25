@@ -1,7 +1,7 @@
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/cn';
 import { catColor, HEAT, type ColorMode } from '@/theme';
-import { DIMS } from '@vt/core';
+import { DIMS } from '@vt/core/curriculum';
 import type { Scores } from '@vt/shared';
 import type { ComponentProps, ReactNode } from 'react';
 

@@ -6,7 +6,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { DOW, isDone, pad2, parseISO } from '@vt/core';
+import { parseISO } from '@vt/core/curriculum';
+import { DOW, isDone, pad2 } from '@vt/core/selectors';
 import type { PlanDay, VTState } from '@vt/shared';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ViewTransition, type ReactNode } from 'react';

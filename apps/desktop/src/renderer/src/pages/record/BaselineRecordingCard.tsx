@@ -10,10 +10,14 @@ import {
   useRecordingSeekHandlers,
   type RecordingPlayerController,
 } from '@/pages/record/RecordingPlayer';
+import { useRecordingSources } from '@/pages/record/useRecordingSources';
 import type { BaselineAssessment, RecordingItem } from '@vt/shared';
 import dayjs from 'dayjs';
 import { LineChart, LoaderCircle, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
+
+const NO_SOURCE_ITEMS: readonly RecordingItem[] = [];
+const NO_LOADING_RELS: ReadonlySet<string> = new Set();
 
 export interface BaselineRecordingCardProps {
   title?: string;
@@ -22,7 +26,8 @@ export interface BaselineRecordingCardProps {
   items: RecordingItem[];
   /** rel → 对应的基线评估（提供轮次、周次、音高、自评与备注） */
   assessmentsByRel?: Record<string, BaselineAssessment>;
-  sources: Record<string, string>;
+  /** 可选：直接注入 rel → objectURL；省略时卡片按 items 自行读取 */
+  sources?: Record<string, string>;
   loading: boolean;
   error: string | null;
   onAnalyze: (item: RecordingItem) => void;
@@ -42,6 +47,7 @@ function BaselineRow({
   assessment,
   player,
   available,
+  sourceLoading,
   aiAnalyzing,
   aiAnalyzed,
   onAnalyze,
@@ -51,6 +57,7 @@ function BaselineRow({
   assessment: BaselineAssessment | undefined;
   player: RecordingPlayerController;
   available: boolean;
+  sourceLoading: boolean;
   aiAnalyzing: boolean;
   aiAnalyzed: boolean;
   onAnalyze: (item: RecordingItem) => void;
@@ -97,11 +104,13 @@ function BaselineRow({
             onClick={() => onAiAnalyze(it)}
           >
             {aiAnalyzing ? (
-              <LoaderCircle
-                data-icon="inline-start"
-                aria-hidden="true"
-                className="size-4 animate-spin"
-              />
+              <span className="inline-flex size-4 shrink-0 animate-spin">
+                <LoaderCircle
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                  className="size-4"
+                />
+              </span>
             ) : (
               <Sparkles
                 data-icon="inline-start"
@@ -117,6 +126,7 @@ function BaselineRow({
             rel={it.rel}
             player={player}
             available={available}
+            loading={sourceLoading}
           />
         </div>
       </div>
@@ -156,7 +166,13 @@ export function BaselineRecordingCard({
   onAiAnalyze,
   highlightRel = null,
 }: Readonly<BaselineRecordingCardProps>): ReactNode {
-  const player = useRecordingPlayer(items, sources);
+  const autoSources = useRecordingSources(
+    sources === undefined ? items : NO_SOURCE_ITEMS,
+  );
+  const resolvedSources = sources ?? autoSources.sources;
+  const loadingRels =
+    sources === undefined ? autoSources.loadingRels : NO_LOADING_RELS;
+  const player = useRecordingPlayer(items, resolvedSources);
   const highlighted = highlightRel !== null;
   const activeItem = items.find((it) => it.rel === player.state.rel);
 
@@ -195,7 +211,8 @@ export function BaselineRecordingCard({
             it={it}
             assessment={assessmentsByRel[it.rel]}
             player={player}
-            available={Boolean(sources[it.rel])}
+            available={Boolean(resolvedSources[it.rel])}
+            sourceLoading={loadingRels.has(it.rel)}
             aiAnalyzing={aiAnalyzingRel === it.rel}
             aiAnalyzed={aiAnalyzedRels.has(it.rel)}
             onAnalyze={onAnalyze}

@@ -125,7 +125,6 @@ export function useRecordingPlayer(
   const probesRef = useRef<Map<HTMLAudioElement, () => void>>(new Map());
   /** 正在探测中的 src，避免同一 src 并发探测 */
   const probingSrcRef = useRef<Set<string>>(new Set());
-  const itemsRef = useLatest(items);
   const sourcesRef = useLatest(sources);
   const sourcesKey = useMemo(
     () =>
@@ -389,16 +388,20 @@ export function useRecordingPlayer(
     return stopAll;
   }, [sourcesKey, patch, sourcesRef]);
 
+  // 只依赖原始值：items / sources 换了对象引用但内容不变时不重跑，试听不被打断
+  const activeRel = state.rel;
+  const activeListed =
+    activeRel !== null && items.some((it) => it.rel === activeRel);
+  const activeSrc = activeRel === null ? undefined : sources[activeRel];
   useEffect(() => {
-    const rel = state.rel;
-    if (rel === null) return;
-    const listed = itemsRef.current.some((it) => it.rel === rel);
-    const src = sourcesRef.current[rel];
-    if (listed && src && src === loadedSrcRef.current) return;
+    if (activeRel === null) return;
+    if (activeListed && activeSrc && activeSrc === loadedSrcRef.current) {
+      return;
+    }
     audioRef.current?.pause();
     audioRef.current?.removeAttribute('src');
     reset();
-  }, [items, sources, state.rel, itemsRef, sourcesRef, reset]);
+  }, [activeRel, activeListed, activeSrc, reset]);
 
   return { state, toggle, seek, audioRef, durations };
 }
@@ -520,17 +523,20 @@ export interface RecordingPlayerCellProps {
   rel: string;
   player: RecordingPlayerController;
   available: boolean;
+  /** 录音字节仍在读取中：显示「读取中…」而不是「无法读取」 */
+  loading?: boolean;
 }
 
 export function RecordingPlayerCell({
   rel,
   player,
   available,
+  loading = false,
 }: Readonly<RecordingPlayerCellProps>): ReactNode {
   if (!available) {
     return (
       <span className="text-[calc(12px*var(--vt-font-scale,1))] text-muted-foreground">
-        无法读取
+        {loading ? '读取中…' : '无法读取'}
       </span>
     );
   }

@@ -1,3 +1,7 @@
+import type {
+  FemininityAnalysisResult,
+  SampleWindow,
+} from '@vt/core/femininity';
 import {
   VFP_BATCH_SIZE,
   VFP_EMBEDDING_DIM,
@@ -11,9 +15,7 @@ import {
   finalizeVad,
   resampleMonoTo16k,
   summarizeSwiftF0,
-  type FemininityAnalysisResult,
-  type SampleWindow,
-} from '@vt/core';
+} from '@vt/core/femininity';
 
 /** 与 /vfp/models 下的文件一一对应（vfpRuntimePlugin 白名单） */
 export const VFP_MODEL_FILES = [

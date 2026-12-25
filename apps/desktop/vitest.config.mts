@@ -7,9 +7,13 @@ const rendererSrc = fileURLToPath(
   new URL('./src/renderer/src', import.meta.url),
 );
 const testDir = fileURLToPath(new URL('./test', import.meta.url));
-const coreSrc = fileURLToPath(
-  new URL('../../packages/core/src/index.ts', import.meta.url),
+const coreSrcDir = fileURLToPath(
+  new URL('../../packages/core/src', import.meta.url),
 );
+const coreAlias = [
+  { find: /^@vt\/core$/, replacement: coreSrcDir + '/index.ts' },
+  { find: /^@vt\/core\/(.+)$/, replacement: coreSrcDir + '/$1' },
+];
 
 /**
  * 桌面端按运行环境分两个命名 project，spec 集中在 test/ 下按能力域命名：
@@ -22,7 +26,7 @@ export default defineConfig({
   test: {
     projects: [
       {
-        resolve: { alias: { '@vt/core': coreSrc } },
+        resolve: { alias: coreAlias },
         test: {
           name: 'desktop-main',
           ...baseTest,
@@ -33,7 +37,11 @@ export default defineConfig({
       {
         plugins: [react()],
         resolve: {
-          alias: { '@': rendererSrc, '@test': testDir, '@vt/core': coreSrc },
+          alias: [
+            { find: /^@\/(.*)$/, replacement: rendererSrc + '/$1' },
+            { find: /^@test\/(.*)$/, replacement: testDir + '/$1' },
+            ...coreAlias,
+          ],
         },
         test: {
           name: 'desktop-renderer',

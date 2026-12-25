@@ -277,6 +277,7 @@ describe('课程录音账本与动作', () => {
       'R01/W01/D001-课程-a.webm',
     ]);
     expect(courseRecordingsStore.state).toEqual(old);
+    expect(courseList).toHaveBeenCalledTimes(2);
   });
 
   it('acceptFailure 时 courseList 抛错退回已存账本决定删除与保留', async () => {
@@ -292,8 +293,9 @@ describe('课程录音账本与动作', () => {
     await acceptFailure();
     expect(remove).toHaveBeenCalledWith(cur.rel);
     expect(remove).not.toHaveBeenCalledWith(old.rel);
-    // 删除失败回退到旧账本：清扫保留账本内全部 rel，残留交给后续处理
-    expect(sweep).toHaveBeenCalledWith([cur.rel, old.rel]);
+    // 本轮课程录音已删，清扫保留集合只剩其它轮；收尾刷新失败时账本维持旧值
+    expect(sweep).toHaveBeenCalledWith([old.rel]);
+    expect(courseList).toHaveBeenCalledTimes(2);
   });
 
   it('initFromDisk 先刷新课程账本再清扫，课程 rel 与评估 rel 都进保留集合', async () => {
@@ -339,6 +341,7 @@ describe('课程录音账本与动作', () => {
       'R01/W01/D000-a.webm',
       'R01/W01/D001-课程-a.webm',
     ]);
+    expect(list).toHaveBeenCalledTimes(1);
     expect(list.mock.invocationCallOrder[0]).toBeLessThan(
       localSweep.mock.invocationCallOrder[0],
     );
@@ -364,5 +367,74 @@ describe('课程录音账本与动作', () => {
     await mod.initFromDisk();
     expect(localSweep).toHaveBeenCalledWith([]);
     expect(mod.vtMeta.state).toEqual({ loading: false, error: null });
+  });
+
+  it('acceptFailure 合并课程与评估删除：并发发起、去重、逐条容错并收尾刷新账本', async () => {
+    const shared = 'R02/W01/D001-课程-a.webm';
+    const evalRel = 'R02/W01/D002-eval.webm';
+    vtStore.setState(() => ({
+      ...defaultState(),
+      plan: planWith(2),
+      scores: SCORES,
+      assessments: [
+        {
+          kind: 'review',
+          at: 1,
+          date: DAY,
+          round: 2,
+          dayIndex: 1,
+          week: 1,
+          self: SCORES,
+          f0: 200,
+          goals: [],
+          note: '本轮',
+          recording: shared,
+        },
+        {
+          kind: 'review',
+          at: 1,
+          date: DAY,
+          round: 2,
+          dayIndex: 2,
+          week: 1,
+          self: SCORES,
+          f0: 200,
+          goals: [],
+          note: '本轮',
+          recording: evalRel,
+        },
+      ],
+    }));
+    const cur = item({ round: 'R02', roundNo: 2, rel: shared });
+    const kept = item({ rel: 'R01/W01/D001-课程-old.webm' });
+    const old = [kept];
+    courseList
+      .mockResolvedValueOnce({ ok: true, items: [cur, kept] })
+      .mockResolvedValueOnce({ ok: true, items: old });
+    const pending = new Map<
+      string,
+      { resolve: (v: SaveResult) => void; reject: (e: Error) => void }
+    >();
+    remove.mockImplementation(
+      (rel) =>
+        new Promise<SaveResult>((resolve, reject) => {
+          pending.set(rel, { resolve, reject });
+        }),
+    );
+    const running = acceptFailure();
+    for (let i = 0; i < 20 && pending.size < 2; i += 1) {
+      await Promise.resolve();
+    }
+    // 两条删除同时挂起（课程与评估共享 rel 已去重），未等第一条完成就发起第二条
+    expect([...pending.keys()].sort()).toEqual([shared, evalRel].sort());
+    expect(remove).toHaveBeenCalledTimes(2);
+    pending.get(evalRel)?.reject(new Error('busy'));
+    pending.get(shared)?.resolve({ ok: true });
+    await running;
+    expect(vtStore.state.plan).toBeNull();
+    expect(vtStore.state.assessments).toEqual([]);
+    expect(sweep).toHaveBeenCalledWith([kept.rel]);
+    expect(courseList).toHaveBeenCalledTimes(2);
+    expect(courseRecordingsStore.state).toEqual(old);
   });
 });

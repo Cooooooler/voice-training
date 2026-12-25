@@ -288,6 +288,12 @@
     letter-spacing: -0.01em;
   }
 
+  /* VFP 逐窗读屏列表条目多且视觉上隐藏：跳过屏幕外渲染，保留可访问树与完整内容 */
+  .vt-vfp-window-list {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1px;
+  }
+
   .vt-shell {
     display: flex;
     flex-direction: column;

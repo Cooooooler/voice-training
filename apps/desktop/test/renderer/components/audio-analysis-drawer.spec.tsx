@@ -304,4 +304,18 @@ describe('AudioAnalysisDrawer', () => {
     expect(await screen.findByText('246 Hz')).toBeInTheDocument();
     expect(screen.getByText('声音分析 · R01/W01/b.webm')).toBeInTheDocument();
   });
+
+  it('点击关闭按钮或按 Escape 时调用 onClose', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    analysis.analyzeRecording.mockResolvedValueOnce(makeResult());
+    renderPage(
+      <AudioAnalysisDrawer open rel="R01/W01/a.webm" onClose={onClose} />,
+    );
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
 });

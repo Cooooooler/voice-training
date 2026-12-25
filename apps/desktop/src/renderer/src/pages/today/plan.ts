@@ -1,4 +1,4 @@
-import { allDays, phaseOf } from '@vt/core';
+import { allDays, phaseOf } from '@vt/core/curriculum';
 import type { Assessment, Plan, PlanDay } from '@vt/shared';
 
 /** 页头副标题：第 N 天 / 100 · 阶段名 */

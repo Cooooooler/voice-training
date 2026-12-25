@@ -186,6 +186,34 @@ describe('RecordingPlayer 单播控制', () => {
     view.unmount();
     expect(a2).toBeTruthy();
   });
+
+  it('items/sources 换新对象引用但内容不变：不重置正在进行的试听', () => {
+    const initial = {
+      items: ITEMS,
+      sources: { [A]: 'blob:a', [B]: 'blob:b' },
+    };
+    const hook = renderHook(
+      ({
+        items,
+        sources,
+      }: {
+        items: RecordingItem[];
+        sources: Record<string, string>;
+      }) => useRecordingPlayer(items, sources),
+      { initialProps: initial },
+    );
+    const audio = document.createElement('audio');
+    hook.result.current.audioRef.current = audio;
+    act(() => hook.result.current.toggle(A));
+    expect(hook.result.current.state).toMatchObject({ rel: A, playing: true });
+
+    hook.rerender({ items: [...ITEMS], sources: { ...initial.sources } });
+    expect(hook.result.current.state).toMatchObject({ rel: A, playing: true });
+    expect(audio).toHaveAttribute('src', 'blob:a');
+    expect(pause).not.toHaveBeenCalled();
+    expect(play).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
 });
 
 const fire = (target: EventTarget, type: string): void => {

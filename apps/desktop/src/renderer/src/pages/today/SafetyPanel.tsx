@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { SAFETY } from '@vt/core';
+import { SAFETY } from '@vt/core/curriculum';
 import { ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 

@@ -1,4 +1,4 @@
-import { pad2 } from '@vt/core';
+import { pad2 } from '@vt/core/selectors';
 import type { CourseRecordingItem, RecordingItem } from '@vt/shared';
 
 /** 条形进度映射区间（旧版 app.js:215 的 70-320Hz） */
@@ -90,8 +90,15 @@ export function groupRecordingsByWeek(
     });
 }
 
+/** 模糊查询的空白分词器（无 g 标志，可在调用间安全复用） */
+const QUERY_WHITESPACE = /\s+/;
+
 function normalizeText(text: string): string {
   return text.normalize('NFKC').toLowerCase().trim();
+}
+
+function tokenizeQuery(query: string): string[] {
+  return normalizeText(query).split(QUERY_WHITESPACE).filter(Boolean);
 }
 
 function subsequenceMatch(text: string, token: string): boolean {
@@ -104,14 +111,17 @@ function subsequenceMatch(text: string, token: string): boolean {
   return true;
 }
 
-/** 模糊匹配：空白分词后每个词都要命中（子串或按顺序的子序列） */
-export function fuzzyMatch(text: string, query: string): boolean {
-  const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
+function matchesTokens(text: string, tokens: readonly string[]): boolean {
   if (tokens.length === 0) return true;
   const haystack = normalizeText(text);
   return tokens.every(
     (token) => haystack.includes(token) || subsequenceMatch(haystack, token),
   );
+}
+
+/** 模糊匹配：空白分词后每个词都要命中（子串或按顺序的子序列） */
+export function fuzzyMatch(text: string, query: string): boolean {
+  return matchesTokens(text, tokenizeQuery(query));
 }
 
 export interface CourseRecordingFilter {
@@ -132,11 +142,12 @@ export function filterCourseRecordings(
   items: CourseRecordingItem[],
   filter: CourseRecordingFilter,
 ): CourseRecordingItem[] {
+  const tokens = tokenizeQuery(filter.keyword);
   return items.filter((it) => {
     if (filter.week !== 'all' && it.week !== filter.week) return false;
     if (filter.day !== 'all' && String(it.dayIndex) !== filter.day)
       return false;
-    return fuzzyMatch(it.rel, filter.keyword);
+    return matchesTokens(it.rel, tokens);
   });
 }
 
@@ -145,7 +156,8 @@ export function filterReviewRecordings(
   items: RecordingItem[],
   keyword: string,
 ): RecordingItem[] {
-  return items.filter((it) => fuzzyMatch(it.rel, keyword));
+  const tokens = tokenizeQuery(keyword);
+  return items.filter((it) => matchesTokens(it.rel, tokens));
 }
 
 /** 课程录音筛选项：去重后的周目录名与训练日编号，均按数值升序 */

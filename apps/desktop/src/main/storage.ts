@@ -1,4 +1,4 @@
-import { calendarWeek } from '@vt/core';
+import { calendarWeek } from '@vt/core/curriculum';
 import type {
   Assessment,
   Checkin,

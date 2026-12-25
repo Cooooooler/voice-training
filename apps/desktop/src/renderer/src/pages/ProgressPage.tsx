@@ -1,6 +1,5 @@
-import RadarScores from '@/components/charts/RadarScores';
 import DimBars from '@/components/DimBars';
-import Heatmap, { type HeatCell } from '@/components/Heatmap';
+import type { HeatCell } from '@/components/Heatmap';
 import { PaginationBar } from '@/components/PaginationBar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,27 +24,35 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { cn } from '@/lib/cn';
 import { vtStore } from '@/lib/store';
 import { useTheme } from '@/theme';
 import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
+import { deriveScores, phaseOf, PHASES, ROUND_DAYS } from '@vt/core/curriculum';
 import {
   completedDays,
   dayRatio,
-  deriveScores,
   globalStats,
   heatYear,
   missedInWeek,
-  phaseOf,
-  PHASES,
-  ROUND_DAYS,
   streak,
   todayISO,
   weeklyAllowance,
   weekOf,
-} from '@vt/core';
+} from '@vt/core/selectors';
 import type { Scores, VTState } from '@vt/shared';
-import { useState, type ReactNode } from 'react';
+import { LoaderCircle } from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+
+const Heatmap = lazy(() => import('@/components/Heatmap'));
+const RadarScores = lazy(() => import('@/components/charts/RadarScores'));
 
 /** 逐日明细一行：一个训练日的完成情况与当天备注（date 做 rowKey） */
 interface DayRow {
@@ -61,6 +68,33 @@ interface DayRow {
 }
 
 const PAGE_SIZE = 15;
+
+function ChartLoading({
+  label,
+  style,
+  className,
+}: Readonly<{
+  label: string;
+  style?: CSSProperties;
+  className?: string;
+}>): ReactNode {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={style}
+      className={cn(
+        'flex w-full items-center justify-center gap-2 text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground',
+        className,
+      )}
+    >
+      <span aria-hidden="true" className="inline-flex animate-spin">
+        <LoaderCircle aria-hidden="true" className="size-4" />
+      </span>
+      {label}
+    </div>
+  );
+}
 
 function previousScores(state: VTState): Scores | null {
   if (state.assessments.length < 2) return null;
@@ -129,6 +163,12 @@ export default function ProgressPage(): ReactNode {
       };
     }),
   }));
+  const heatmapCols = Math.max(1, columns.length);
+  const heatmapRows = Math.max(
+    1,
+    columns.reduce((max, col) => Math.max(max, col.cells.length), 0),
+  );
+  const heatmapAspectRatio = heatmapCols + ' / ' + (heatmapRows + 1.5);
 
   const prevScores = previousScores(state);
 
@@ -253,7 +293,16 @@ export default function ProgressPage(): ReactNode {
 
         <Card>
           <CardContent>
-            <Heatmap columns={columns} mode={mode} />
+            <Suspense
+              fallback={
+                <ChartLoading
+                  label="正在加载热力图…"
+                  style={{ aspectRatio: heatmapAspectRatio }}
+                />
+              }
+            >
+              <Heatmap columns={columns} mode={mode} />
+            </Suspense>
           </CardContent>
         </Card>
 
@@ -266,11 +315,20 @@ export default function ProgressPage(): ReactNode {
           <CardContent>
             <div className="flex flex-col gap-[10px]">
               <div className="grid items-center gap-6 md:grid-cols-[minmax(240px,320px)_1fr]">
-                <RadarScores
-                  scores={state.scores ?? {}}
-                  prev={prevScores}
-                  mode={mode}
-                />
+                <Suspense
+                  fallback={
+                    <ChartLoading
+                      label="正在加载五维雷达图…"
+                      className="min-h-[290px]"
+                    />
+                  }
+                >
+                  <RadarScores
+                    scores={state.scores ?? {}}
+                    prev={prevScores}
+                    mode={mode}
+                  />
+                </Suspense>
                 <DimBars
                   scores={state.scores ?? {}}
                   prev={prevScores}
