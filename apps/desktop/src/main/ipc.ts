@@ -62,7 +62,7 @@ function fail(e: unknown): Res<never> {
 function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   try {
     const frame = event?.senderFrame;
-    if (!frame || frame.parent !== null) return false;
+    if (frame?.parent !== null) return false;
     return isTrustedRendererUrl(frame.url);
   } catch {
     return false;
