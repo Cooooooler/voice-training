@@ -111,6 +111,13 @@ describe('VTApi IPC 方法签名', () => {
       Promise<Res<{ rel: string; bytes: number }>>
     >();
 
+    expectTypeOf(api.rec.saveBaseline).parameter(0).toEqualTypeOf<{
+      data: Uint8Array;
+    }>();
+    expectTypeOf(api.rec.saveBaseline).returns.toEqualTypeOf<
+      Promise<Res<{ rel: string; bytes: number }>>
+    >();
+
     expectTypeOf(api.rec.remove).parameter(0).toEqualTypeOf<string>();
     expectTypeOf(api.rec.remove).returns.toEqualTypeOf<Promise<Res>>();
 

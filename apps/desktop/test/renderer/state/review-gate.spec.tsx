@@ -325,7 +325,7 @@ describe('练习未完成时整张复评表单禁用', () => {
       expect(screen.getByRole('button', { name: '提交基线' })).toBeEnabled(),
     );
     await user.click(screen.getByRole('button', { name: '提交基线' }));
-    await waitFor(() => expect(vt.rec.save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(vt.rec.saveBaseline).toHaveBeenCalledTimes(1));
     expect(allDays(vtStore.state.plan)).toHaveLength(1);
     expect(vtStore.state.assessments).toHaveLength(1);
   });

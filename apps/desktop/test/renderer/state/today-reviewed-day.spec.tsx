@@ -132,7 +132,7 @@ afterEach(() => {
 });
 
 describe('TodayPage 今天已复评日', () => {
-  it('默认展示今天第 2 天：已勾选项按钮为「已完成」、无批量入口，全勾时复评可用并跳 /assess', async () => {
+  it('默认展示今天第 2 天：已勾选项按钮为「去查看」、无批量入口，全勾时复评可用并跳 /assess', async () => {
     resetStores(reviewedState());
     const user = userEvent.setup();
     renderPage(<TodayPage />);
@@ -151,9 +151,9 @@ describe('TodayPage 今天已复评日', () => {
     for (const id of ['R1', 'R2', 'R3']) {
       expect(screen.getAllByText(EX_BY_ID[id].title).length).toBeTruthy();
     }
-    const doneButtons = screen.getAllByRole('button', { name: '已完成' });
+    const doneButtons = screen.getAllByRole('button', { name: '去查看' });
     expect(doneButtons).toHaveLength(3);
-    doneButtons.forEach((b) => expect(b).toBeDisabled());
+    doneButtons.forEach((b) => expect(b).toBeEnabled());
     expect(timerButtons()).toHaveLength(0);
 
     expect(screen.queryByRole('button', { name: '全部完成' })).toBeNull();
@@ -165,6 +165,69 @@ describe('TodayPage 今天已复评日', () => {
     await user.click(btn('去做复评'));
     expect(navigate).toHaveBeenCalledWith({ to: '/assess' });
     expect(vt.state.save).not.toHaveBeenCalled();
+  });
+
+  it('今天已复评日点「去查看」：按当前展示日找到课程录音并带 focusRel 跳 /record', async () => {
+    resetStores(reviewedState());
+    const rel = 'R01/W01/D002-课程-R1-x.webm';
+    courseRecordingsStore.setState(() => [
+      {
+        rel,
+        round: 'R01',
+        week: 'W01',
+        size: 10,
+        mtime: 1,
+        roundNo: 1,
+        date: TODAY,
+        dayIndex: 2,
+        itemId: 'R1',
+        savedAt: 1,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderPage(<TodayPage />);
+
+    const card = screen
+      .getByRole('checkbox', { name: '完成：' + EX_BY_ID.R1.title })
+      .closest('[data-slot="card"]') as HTMLElement;
+    await user.click(within(card).getByRole('button', { name: '去查看' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: '/record',
+        search: { focusRel: rel },
+      }),
+    );
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(timerButtons()).toHaveLength(0);
+  });
+
+  it('「去查看」找不到对应录音（日期/练习/轮次不匹配）时提示且不跳转', async () => {
+    resetStores(reviewedState());
+    courseRecordingsStore.setState(() => [
+      {
+        rel: 'R01/W01/D002-课程-R1-old.webm',
+        round: 'R01',
+        week: 'W01',
+        size: 10,
+        mtime: 1,
+        roundNo: 2,
+        date: TODAY,
+        dayIndex: 2,
+        itemId: 'R1',
+        savedAt: 1,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderPage(<TodayPage />);
+
+    const card = screen
+      .getByRole('checkbox', { name: '完成：' + EX_BY_ID.R1.title })
+      .closest('[data-slot="card"]') as HTMLElement;
+    await user.click(within(card).getByRole('button', { name: '去查看' }));
+    expect(
+      await screen.findByText('没有找到对应的课程录音'),
+    ).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('取消勾选需确认：取消保持勾选与录音，确认后删除录音、取消勾选且可重新计时', async () => {
@@ -251,11 +314,11 @@ describe('TodayPage 今天已复评日', () => {
     });
     const running = btn('03:00');
     expect(running).toHaveAttribute('aria-pressed', 'true');
-    // 同一时刻仅一项在计时：其余已完成项仍为「已完成」，另外两项未勾选项被占用禁用
+    // 同一时刻仅一项在计时：其余已完成项仍为「去查看」可点击，另外两项未勾选项被占用禁用
     expect(screen.queryAllByRole('button', { name: '计时' })).toHaveLength(0);
-    const occupied = screen.getAllByRole('button', { name: '已完成' });
+    const occupied = screen.getAllByRole('button', { name: '去查看' });
     expect(occupied).toHaveLength(2);
-    occupied.forEach((b) => expect(b).toBeDisabled());
+    occupied.forEach((b) => expect(b).toBeEnabled());
     expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
     expect(FakeMediaRecorder.instances).toHaveLength(1);
     expect(FakeMediaRecorder.instances[0].start).toHaveBeenCalledWith(250);
@@ -271,7 +334,7 @@ describe('TodayPage 今天已复评日', () => {
     const idle = screen.getAllByRole('button', { name: '计时' });
     expect(idle).toHaveLength(1);
     expect(idle[0]).toBeEnabled();
-    expect(screen.getAllByRole('button', { name: '已完成' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: '去查看' })).toHaveLength(2);
   });
 
   it('翻到过去已锁定的历史日仍只读：复选框禁用、无计时、无复评入口，可返回今天', async () => {
@@ -348,7 +411,7 @@ describe('TodayPage 今天已复评日', () => {
     expect(screen.queryByText(/今天必须休息/)).toBeNull();
     expect(screen.queryByText('今天强制休息')).toBeNull();
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-    expect(screen.getAllByRole('button', { name: '已完成' })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: '去查看' })).toHaveLength(3);
     expect(btn('去做复评')).toBeEnabled();
     expect(txt('2026-01-05 周一 · 今天')).toBeInTheDocument();
   });

@@ -918,12 +918,39 @@ async function collectRoundRecordings(
   }
 }
 
+/** 列出一个顶层目录下的直属文件（基线录音目录用：不再分周） */
+async function collectFlatFiles(
+  dir: string,
+  round: string,
+  out: RecordingItem[],
+): Promise<void> {
+  for (const f of await readWeekDir(dir)) {
+    if (!f.isFile()) continue;
+    try {
+      const st = await fsp.stat(join(dir, f.name));
+      out.push({
+        rel: round + '/' + f.name,
+        round,
+        week: '',
+        size: st.size,
+        mtime: st.mtimeMs,
+      });
+    } catch {
+      continue;
+    }
+  }
+}
+
 export async function listRecordings(): Promise<RecordingItem[]> {
   const out: RecordingItem[] = [];
   const { recDir } = paths();
   // .staging 是待提交录音的暂存区；轮/周目录可能被删或不可读，读不出来当空
   for (const r of await readWeekDir(recDir)) {
     if (!r.isDirectory() || r.name === STAGING_DIR) continue;
+    if (r.name === BASELINE_DIR) {
+      await collectFlatFiles(join(recDir, r.name), r.name, out);
+      continue;
+    }
     await collectRoundRecordings(join(recDir, r.name), r.name, out);
   }
   out.sort((a, b) => b.mtime - a.mtime);
@@ -933,7 +960,12 @@ export async function listRecordings(): Promise<RecordingItem[]> {
 /** 待提交录音的暂存目录名（位于 recordings 根下，录音库列表会跳过它） */
 const STAGING_DIR = '.staging';
 
-/** 正式录音的相对路径（'Rxx/Wyy/文件名'）→ 磁盘绝对路径；同时校验三段白名单 */
+/** 基线录音的专属目录名与文件名：rel 恒为「基线录音/基线录音.webm」 */
+const BASELINE_DIR = '基线录音';
+const BASELINE_FILE = '基线录音.webm';
+const BASELINE_REL = BASELINE_DIR + '/' + BASELINE_FILE;
+
+/** 正式录音的相对路径（'Rxx/Wyy/文件名' 或 '基线录音/文件名'）→ 磁盘绝对路径；同时校验白名单 */
 function recordingPath(rel: string): string {
   const [round, week, file] = splitRel(rel);
   return join(paths().recDir, round, week, file);
@@ -943,6 +975,18 @@ function recordingPath(rel: string): string {
 function stagingPath(rel: string): string {
   const [round, week, file] = splitRel(rel);
   return join(paths().recDir, STAGING_DIR, round, week, file);
+}
+
+/** 保存基线录音：两阶段写入，先落到 .staging/基线录音/基线录音.webm */
+export async function saveBaselineRecording(
+  data: Uint8Array,
+): Promise<{ rel: string; bytes: number }> {
+  if (!data.length) throw new Error('empty body');
+  const { recDir } = paths();
+  const dir = join(recDir, STAGING_DIR, BASELINE_DIR);
+  await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(join(dir, BASELINE_FILE), data);
+  return { rel: BASELINE_REL, bytes: data.length };
 }
 
 export async function saveRecording(
@@ -1012,9 +1056,17 @@ export async function discardRecording(rel: string): Promise<void> {
  */
 function splitRel(rel: string): [string, string, string] {
   const text = String(rel);
-  // 绝对路径（含 Windows 盘符 C: 与 UNC 前缀）一律拒绝；本函数只接受三段相对路径
+  // 绝对路径（含 Windows 盘符 C: 与 UNC 前缀）一律拒绝
   if (/^(?:[\\/]|[A-Za-z]:)/.test(text)) throw new Error('bad path');
   const parts = text.split(/[\\/]+/).filter((p) => p.length > 0);
+  // 只接受两种形状：三段「轮/周/文件」或两段「基线录音/文件」
+  if (parts.length === 2 && parts[0] === BASELINE_DIR) {
+    const [, file] = parts as [string, string];
+    if (basename(file) !== file || safeName(file) !== file) {
+      throw new Error('bad path');
+    }
+    return [BASELINE_DIR, '', file];
+  }
   if (parts.length !== 3) throw new Error('bad path');
   const [round, week, file] = parts as [string, string, string];
   // basename 掐掉目录成分；对不上说明这一段本身带路径结构
@@ -1058,6 +1110,13 @@ async function walkRecordings(
   for (const r of await readWeekDir(root)) {
     if (!r.isDirectory() || r.name === STAGING_DIR) continue;
     const roundDir = join(root, r.name);
+    if (r.name === BASELINE_DIR) {
+      for (const f of await readWeekDir(roundDir)) {
+        if (!f.isFile()) continue;
+        await visit(r.name + '/' + f.name, join(roundDir, f.name));
+      }
+      continue;
+    }
     for (const w of await readWeekDir(roundDir)) {
       if (!w.isDirectory()) continue;
       const weekDir = join(roundDir, w.name);
@@ -1120,7 +1179,9 @@ export async function removeRecording(rel: string): Promise<void> {
   // 录音文件删掉后，对应的分析结果与课程录音行一并作废；没有库文件时绝不顺手建库
   const { dbFile } = paths();
   if (!existsSync(dbFile)) return;
-  const key = splitRel(rel).join('/');
+  const key = splitRel(rel)
+    .filter((p) => p.length > 0)
+    .join('/');
   const db = getDb(dbFile);
   db.delete(recordingAiTable)
     .where(
@@ -1352,7 +1413,7 @@ export async function saveRecordingAi(
   result: FemininityAnalysisResult,
 ): Promise<number> {
   const [round, week, file] = splitRel(rel);
-  const key = [round, week, file].join('/');
+  const key = [round, week, file].filter((p) => p.length > 0).join('/');
   const analyzedAt = Date.now();
   const text = JSON.stringify(result);
   const p = paths();

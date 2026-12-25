@@ -224,13 +224,17 @@ export default function AssessPage(): ReactNode {
     let rel: string | null = null;
     try {
       const data = new Uint8Array(await take.blob.arrayBuffer());
-      // 训练日编号取今天排定的那天（同日复评仍归档到当天）；基线为 D000
-      const dayIndex =
-        (findDay(plan, today) ?? currentDay(state))?.dayIndex ?? 0;
-      const { round, week, tag } = recordingMeta(plan, today, dayIndex);
-      const name =
-        tag + '-' + (plan ? '复评' : '基线') + '-' + stamp(new Date());
-      const saved = await window.vt.rec.save({ round, week, name, data });
+      // 基线固定落到「基线录音/基线录音.webm」；复评按训练日编号归档（同日复评仍归档到当天）
+      let saved;
+      if (plan) {
+        const dayIndex =
+          (findDay(plan, today) ?? currentDay(state))?.dayIndex ?? 0;
+        const { round, week, tag } = recordingMeta(plan, today, dayIndex);
+        const name = tag + '-复评-' + stamp(new Date());
+        saved = await window.vt.rec.save({ round, week, name, data });
+      } else {
+        saved = await window.vt.rec.saveBaseline({ data });
+      }
       if (!saved.ok) {
         toast.error('录音保存失败：' + saved.error);
         return;

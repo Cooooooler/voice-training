@@ -47,6 +47,8 @@ export interface ExerciseCardProps {
   /** 开始 / 提前结束都走这一个口子，由父级保证互斥 */
   onTimerToggle: () => void;
   onTimerFinish: () => void;
+  /** 已完成项去录音页查看对应录音 */
+  onViewRecording?: () => void;
 }
 
 interface ExerciseCardFrameProps {
@@ -115,6 +117,7 @@ export default function ExerciseCard({
   onDoneChange,
   onTimerToggle,
   onTimerFinish,
+  onViewRecording,
 }: Readonly<ExerciseCardProps>): ReactNode {
   const hintId = useId();
   const { display } = useCountdown({
@@ -175,6 +178,7 @@ export default function ExerciseCard({
           title={timerTitle}
           disabled={timerDisabled}
           onToggle={onTimerToggle}
+          onView={onViewRecording}
         />
       }
     />

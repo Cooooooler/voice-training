@@ -5,20 +5,46 @@ import {
 import { AudioAnalysisDrawer } from '@/components/AudioAnalysisDrawer';
 import { Button } from '@/components/ui/button';
 import { confirmDialog } from '@/components/ui/confirm';
+import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/PageHeader';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SpringStagger } from '@/components/ui/SpringMotion';
 import { toast } from '@/components/ui/toast';
 import { recordingInUseByPath } from '@/lib/assessment-recordings';
 import { analyzeFemininityRecording } from '@/lib/femininity-analysis';
+import {
+  clearPendingRecordFocus,
+  peekPendingRecordFocus,
+} from '@/lib/record-focus';
 import { loadRecordingSources } from '@/lib/recordings';
 import { vtStore } from '@/lib/store';
+import { BaselineRecordingCard } from '@/pages/record/BaselineRecordingCard';
+import {
+  ALL_COURSE_FILTER,
+  courseFilterOptions,
+  filterCourseRecordings,
+  filterReviewRecordings,
+  type CourseRecordingFilter,
+} from '@/pages/record/helpers';
 import type { RecordingLibraryCardProps } from '@/pages/record/RecordingLibraryCard';
 import { RecordingLibraryCard } from '@/pages/record/RecordingLibraryCard';
 import { useSelector } from '@tanstack/react-store';
-import type { RecordingAiAnalysis, RecordingItem } from '@vt/shared';
+import type {
+  BaselineAssessment,
+  CourseRecordingItem,
+  RecordingAiAnalysis,
+  RecordingItem,
+} from '@vt/shared';
 import { useLatest, useMemoizedFn, useRequest, useUnmount } from 'ahooks';
 import { FolderOpen } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 /** 课程录音被禁用删除时的固定说明（课程录音是完成凭据，只能走「重新开始」） */
 export const COURSE_IN_USE_HINT =
@@ -27,9 +53,34 @@ export const COURSE_IN_USE_HINT =
 const COURSE_EMPTY = '还没有课程录音。在「今日」页完成一项计时后会自动保存。';
 const REVIEW_EMPTY = '还没有复评录音。提交复评后会自动保存到这里。';
 const BASELINE_EMPTY = '还没有基线录音。完成基线后会保存到这里。';
+const NO_MATCH = '没有符合筛选条件的录音。';
+
+/** 从录音 rel 直接推出筛选条件（课程：Rxx/Wyy/Dxxx-课程-…；复评：Rxx/Wyy/Dxxx-复评-…；基线：基线录音/…） */
+function filterFromRel(rel: string): {
+  course?: CourseRecordingFilter;
+  reviewKeyword?: string;
+  matched: boolean;
+} {
+  const course = /^R\d+\/(W\d+)\/D(\d+)-课程-/.exec(rel);
+  if (course) {
+    return {
+      course: {
+        keyword: rel,
+        week: course[1] ?? 'all',
+        day: String(Number(course[2])),
+      },
+      matched: true,
+    };
+  }
+  if (/^R\d+\/W\d+\/D\d+-复评-/.test(rel)) {
+    return { reviewKeyword: rel, matched: true };
+  }
+  if (rel.startsWith('基线录音/')) return { matched: true };
+  return { matched: false };
+}
 
 interface RecordLists {
-  courseItems: RecordingItem[];
+  courseItems: CourseRecordingItem[];
   courseError: string | null;
   reviewItems: RecordingItem[];
   baselineItems: RecordingItem[];
@@ -53,9 +104,33 @@ function uniqueByRel(items: RecordingItem[]): RecordingItem[] {
   return out;
 }
 
-export default function RecordPage(): ReactNode {
+export interface RecordPageProps {
+  /** 从今日页「去查看」带入的录音 rel：自动填入筛选并高亮所在卡片 */
+  focusRel?: string;
+}
+
+export default function RecordPage({
+  focusRel,
+}: Readonly<RecordPageProps>): ReactNode {
+  // 离开今日页时写入的一次性定位 rel 与路由参数二选一；后者在刷新后仍生效
+  const [handoff] = useState(() => peekPendingRecordFocus());
+  const focus = focusRel ?? handoff ?? undefined;
+  const fromRel = focus ? filterFromRel(focus) : null;
   const [analyzing, setAnalyzing] = useState<RecordingItem | null>(null);
   const [aiTarget, setAiTarget] = useState<RecordingItem | null>(null);
+  const [reviewKeyword, setReviewKeyword] = useState(
+    fromRel?.reviewKeyword ?? '',
+  );
+  const [courseFilter, setCourseFilter] = useState<CourseRecordingFilter>(
+    fromRel?.course ?? ALL_COURSE_FILTER,
+  );
+  const [highlightRel, setHighlightRel] = useState<string | null>(
+    focus ?? null,
+  );
+  // 文件名不匹配已知模式时，等列表到达后再按 rel 兜底匹配一次
+  const appliedFocusRef = useRef<string | null>(
+    fromRel?.matched ? (focus ?? null) : null,
+  );
   const [aiRecords, setAiRecords] = useState<
     Record<string, RecordingAiAnalysis>
   >({});
@@ -194,10 +269,67 @@ export default function RecordPage(): ReactNode {
     ? { status: 'ready', result: stored.result }
     : { status: 'loading' };
 
-  const courseItems = data?.courseItems ?? [];
-  const reviewItems = data?.reviewItems ?? [];
-  const baselineItems = data?.baselineItems ?? [];
+  const courseItems = useMemo(() => data?.courseItems ?? [], [data]);
+  const reviewItems = useMemo(() => data?.reviewItems ?? [], [data]);
+  const baselineItems = useMemo(() => data?.baselineItems ?? [], [data]);
   const sources = data?.sources ?? {};
+
+  // 从「去查看」进入：把录音信息填进筛选（周/日/关键字），并记下要高亮的卡片
+  useEffect(() => {
+    if (handoff !== null && data) clearPendingRecordFocus();
+    if (!focus || !data) return;
+    if (appliedFocusRef.current === focus) return;
+    appliedFocusRef.current = focus;
+    const course = data.courseItems.find((it) => it.rel === focus);
+    if (course) {
+      setCourseFilter({
+        keyword: focus,
+        week: course.week,
+        day: String(course.dayIndex),
+      });
+      setHighlightRel(focus);
+      return;
+    }
+    const other = [...data.reviewItems, ...data.baselineItems].some(
+      (it) => it.rel === focus,
+    );
+    if (other) {
+      setReviewKeyword(focus);
+      setHighlightRel(focus);
+    }
+  }, [focus, data, handoff]);
+
+  const courseOptions = useMemo(
+    () => courseFilterOptions(courseItems),
+    [courseItems],
+  );
+  const shownCourse = useMemo(
+    () => filterCourseRecordings(courseItems, courseFilter),
+    [courseItems, courseFilter],
+  );
+  const shownReview = useMemo(
+    () => filterReviewRecordings(reviewItems, reviewKeyword),
+    [reviewItems, reviewKeyword],
+  );
+  const courseFiltered =
+    courseFilter.keyword !== '' ||
+    courseFilter.week !== 'all' ||
+    courseFilter.day !== 'all';
+  const reviewFiltered = reviewKeyword.trim() !== '';
+  const highlightInCourse =
+    highlightRel !== null && courseItems.some((it) => it.rel === highlightRel);
+  const highlightInBaseline =
+    highlightRel !== null &&
+    baselineItems.some((it) => it.rel === highlightRel);
+  const baselineAssessmentsByRel = useMemo(() => {
+    const out: Record<string, BaselineAssessment> = {};
+    for (const a of assessments) {
+      if (a.kind === 'baseline') out[a.recording] = a;
+    }
+    return out;
+  }, [assessments]);
+  const highlightInReview =
+    highlightRel !== null && reviewItems.some((it) => it.rel === highlightRel);
   const aiAnalyzedRels = useMemo(
     () => new Set(Object.keys(aiRecords)),
     [aiRecords],
@@ -277,26 +409,121 @@ export default function RecordPage(): ReactNode {
         }
       />
       <SpringStagger className="flex flex-col gap-4">
-        <RecordingLibraryCard
-          {...shared}
-          title="课程录音"
-          emptyText={COURSE_EMPTY}
-          items={courseItems}
-          error={data?.courseError ?? null}
-        />
-        <RecordingLibraryCard
-          {...shared}
-          title="复评录音"
-          emptyText={REVIEW_EMPTY}
-          items={reviewItems}
-          error={data?.listError ?? null}
-        />
-        <RecordingLibraryCard
-          {...shared}
+        <BaselineRecordingCard
           title="基线录音"
           emptyText={BASELINE_EMPTY}
           items={baselineItems}
+          assessmentsByRel={baselineAssessmentsByRel}
+          sources={sources}
+          loading={listing}
           error={data?.listError ?? null}
+          onAnalyze={setAnalyzing}
+          aiAnalyzingRel={
+            aiRequest.loading ? (aiRequest.params?.[0] ?? null) : null
+          }
+          aiAnalyzedRels={aiAnalyzedRels}
+          onAiAnalyze={onAiAnalyze}
+          highlightRel={highlightInBaseline ? highlightRel : null}
+        />
+        <RecordingLibraryCard
+          {...shared}
+          key={'review:' + reviewKeyword}
+          title="复评录音"
+          emptyText={reviewFiltered ? NO_MATCH : REVIEW_EMPTY}
+          items={shownReview}
+          error={data?.listError ?? null}
+          highlightRel={highlightInReview ? highlightRel : null}
+          toolbar={
+            <Input
+              aria-label="筛选复评录音"
+              placeholder="搜索复评录音…"
+              value={reviewKeyword}
+              onChange={(e) => {
+                setReviewKeyword(e.target.value);
+                setHighlightRel(null);
+              }}
+              className="w-[220px] text-[calc(13px*var(--vt-font-scale,1))]"
+            />
+          }
+        />
+        <RecordingLibraryCard
+          {...shared}
+          key={
+            'course:' +
+            courseFilter.week +
+            ':' +
+            courseFilter.day +
+            ':' +
+            courseFilter.keyword
+          }
+          title="课程录音"
+          emptyText={courseFiltered ? NO_MATCH : COURSE_EMPTY}
+          items={shownCourse}
+          error={data?.courseError ?? null}
+          highlightRel={highlightInCourse ? highlightRel : null}
+          toolbar={
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={courseFilter.week}
+                onValueChange={(week) => {
+                  setCourseFilter((prev) => ({ ...prev, week }));
+                  setHighlightRel(null);
+                }}
+              >
+                <SelectTrigger
+                  aria-label="按周筛选"
+                  className="w-[120px] text-[calc(13px*var(--vt-font-scale,1))]"
+                >
+                  <SelectValue placeholder="按周筛选" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">全部周</SelectItem>
+                    {courseOptions.weeks.map((w) => (
+                      <SelectItem key={w} value={w}>
+                        {w}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Select
+                value={courseFilter.day}
+                onValueChange={(day) => {
+                  setCourseFilter((prev) => ({ ...prev, day }));
+                  setHighlightRel(null);
+                }}
+              >
+                <SelectTrigger
+                  aria-label="按训练日筛选"
+                  className="w-[130px] text-[calc(13px*var(--vt-font-scale,1))]"
+                >
+                  <SelectValue placeholder="按天筛选" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">全部天</SelectItem>
+                    {courseOptions.days.map((d) => (
+                      <SelectItem key={d} value={String(d)}>
+                        {'第 ' + d + ' 天'}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Input
+                aria-label="筛选课程录音"
+                placeholder="搜索课程录音…"
+                value={courseFilter.keyword}
+                onChange={(e) => {
+                  const keyword = e.target.value;
+                  setCourseFilter((prev) => ({ ...prev, keyword }));
+                  setHighlightRel(null);
+                }}
+                className="w-[200px] text-[calc(13px*var(--vt-font-scale,1))]"
+              />
+            </div>
+          }
         />
         <AudioAnalysisDrawer
           open={analyzing !== null}

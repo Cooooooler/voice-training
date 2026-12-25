@@ -1,15 +1,5 @@
 import { PaginationBar } from '@/components/PaginationBar';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -25,6 +15,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { groupRecordingsByWeek } from '@/pages/record/helpers';
+import { RecordingActionsMenu } from '@/pages/record/RecordingActionsMenu';
 import {
   RecordingPlayerCell,
   RecordingSeekSlider,
@@ -33,24 +25,26 @@ import {
   useRecordingSeekHandlers,
   type RecordingPlayerController,
 } from '@/pages/record/RecordingPlayer';
-import { groupRecordingsByWeek } from '@/pages/record/helpers';
 import type { RecordingItem } from '@vt/shared';
 import dayjs from 'dayjs';
-import {
-  LineChart,
-  LoaderCircle,
-  MoreHorizontalIcon,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 const PAGE_SIZE = 10;
 const EMPTY_AI_RELS: ReadonlySet<string> = new Set();
 
-function aiActionLabel(analyzing: boolean, analyzed: boolean): string {
-  if (analyzing) return '正在ai分析';
-  return analyzed ? '查看ai分析' : '进行ai分析';
+/** 省略文本的悬停提示：truncate 会裁掉尾部，这里让完整内容在 Tooltip 里可见 */
+function EllipsisCell({ text }: Readonly<{ text: string }>): ReactNode {
+  const value = String(text);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="block max-w-[220px] truncate">{value}</span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-[420px] break-all">
+        {value}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 interface RecordingRowProps {
@@ -86,8 +80,8 @@ function RecordingRow({
       style={active ? recordingProgressStyle(player.state) : undefined}
       {...(active ? seek : {})}
     >
-      <TableCell className="max-w-[220px] truncate font-medium">
-        {it.rel}
+      <TableCell className="max-w-[220px] font-medium">
+        <EllipsisCell text={it.rel} />
       </TableCell>
       <TableCell className="vt-num text-muted-foreground">
         {dayjs(it.mtime).format('YYYY-MM-DD HH:mm')}
@@ -104,63 +98,15 @@ function RecordingRow({
         {active ? <RecordingSeekSlider rel={it.rel} player={player} /> : null}
       </TableCell>
       <TableCell>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={'更多操作 ' + it.rel}
-            >
-              <MoreHorizontalIcon aria-hidden="true" className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>操作</DropdownMenuLabel>
-              <DropdownMenuItem onSelect={() => onAnalyze(it)}>
-                <LineChart aria-hidden="true" />
-                分析
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                aria-busy={aiAnalyzing || undefined}
-                onSelect={() => onAiAnalyze(it)}
-              >
-                {aiAnalyzing ? (
-                  <LoaderCircle aria-hidden="true" className="animate-spin" />
-                ) : (
-                  <Sparkles aria-hidden="true" />
-                )}
-                {aiActionLabel(aiAnalyzing, aiAnalyzed)}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  {/* 禁用菜单项不吃指针事件：由外层 span 承接悬停 */}
-                  <span
-                    className={
-                      inUse
-                        ? 'inline-flex w-full cursor-not-allowed rounded-sm [&>[role=menuitem]]:pointer-events-none'
-                        : 'inline-flex w-full'
-                    }
-                  >
-                    <DropdownMenuItem
-                      variant="destructive"
-                      className="w-full"
-                      disabled={Boolean(inUse)}
-                      onSelect={() => onDelete(it.rel)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      删除
-                    </DropdownMenuItem>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-[320px]">
-                  {inUse ?? '删除这段录音'}
-                </TooltipContent>
-              </Tooltip>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <RecordingActionsMenu
+          item={it}
+          inUse={inUse}
+          aiAnalyzing={aiAnalyzing}
+          aiAnalyzed={aiAnalyzed}
+          onAnalyze={onAnalyze}
+          onAiAnalyze={onAiAnalyze}
+          onDelete={onDelete}
+        />
       </TableCell>
     </TableRow>
   );
@@ -183,6 +129,10 @@ export interface RecordingLibraryCardProps {
   aiAnalyzedRels?: ReadonlySet<string>;
   onAiAnalyze: (item: RecordingItem) => void;
   onDelete: (rel: string) => void;
+  /** 被「去查看」定位到的那条录音：高亮手绘边框 */
+  highlightRel?: string | null;
+  /** 卡片标题右侧的筛选控件 */
+  toolbar?: ReactNode;
 }
 
 export function RecordingLibraryCard({
@@ -198,8 +148,14 @@ export function RecordingLibraryCard({
   aiAnalyzedRels = EMPTY_AI_RELS,
   onAiAnalyze,
   onDelete,
+  highlightRel = null,
+  toolbar,
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
-  const [page, setPage] = useState(1);
+  // 手动翻页记录（含它对应的定位目标）；定位目标变化后自动回到目标所在页
+  const [manual, setManual] = useState<{ rel: string | null; page: number }>({
+    rel: highlightRel,
+    page: 1,
+  });
   const player = useRecordingPlayer(items, sources);
   // 周分组：周号升序，组内按文件名（D001、D002…）升序
   const ordered = useMemo(
@@ -207,15 +163,24 @@ export function RecordingLibraryCard({
     [items],
   );
   const totalPages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
+  const highlightIndex =
+    highlightRel === null
+      ? -1
+      : ordered.findIndex((it) => it.rel === highlightRel);
+  const activePage =
+    highlightIndex >= 0 && manual.rel !== highlightRel
+      ? Math.floor(highlightIndex / PAGE_SIZE) + 1
+      : Math.max(1, Math.min(manual.page, totalPages));
   const pageItems = ordered.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE,
+    (activePage - 1) * PAGE_SIZE,
+    activePage * PAGE_SIZE,
   );
   const pageGroups = useMemo(
     () => groupRecordingsByWeek(pageItems),
     [pageItems],
   );
+  // highlightRel 由页面在「全量录音」里确认存在后才传入；这里不能再按筛选后的 items 判空
+  const highlighted = highlightRel !== null;
 
   let content: ReactNode;
   if (error) {
@@ -287,20 +252,24 @@ export function RecordingLibraryCard({
           </section>
         ))}
         <PaginationBar
-          page={safePage}
+          page={activePage}
           pageCount={totalPages}
-          onPageChange={setPage}
+          onPageChange={(next) => setManual({ rel: highlightRel, page: next })}
         />
       </div>
     );
   }
 
   return (
-    <Card className="gap-4 py-5">
-      <CardHeader>
+    <Card
+      className="gap-4 py-5"
+      data-highlighted={highlighted ? 'true' : undefined}
+    >
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle className="vt-display text-[calc(16px*var(--vt-font-scale,1))]">
           {title}
         </CardTitle>
+        {toolbar}
       </CardHeader>
       <CardContent>
         {content}

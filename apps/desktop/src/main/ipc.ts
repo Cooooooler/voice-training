@@ -23,6 +23,7 @@ import {
   readState,
   removeRecording,
   resetAllData,
+  saveBaselineRecording,
   saveCourseRecording,
   saveRecording,
   saveRecordingAi,
@@ -116,6 +117,25 @@ export function registerIpc(): void {
           throw new Error('data 必须是 Uint8Array');
         if (data.length > MAX_RECORDING_BYTES) throw new Error('录音体积超限');
         return { ok: true, ...(await saveRecording(round, week, name, data)) };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'rec:saveBaseline',
+    async (
+      _e,
+      input: { data: Uint8Array },
+    ): Promise<Res<{ rel: string; bytes: number }>> => {
+      try {
+        const raw = assertRecord(input, 'rec:saveBaseline 入参');
+        const data = raw['data'];
+        if (!(data instanceof Uint8Array))
+          throw new Error('data 必须是 Uint8Array');
+        if (data.length > MAX_RECORDING_BYTES) throw new Error('录音体积超限');
+        return { ok: true, ...(await saveBaselineRecording(data)) };
       } catch (e) {
         return fail(e);
       }

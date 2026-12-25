@@ -15,6 +15,8 @@ export interface DayExercisesProps {
   session: CourseSession | null;
   onTimerToggle: (id: string) => void;
   onTimerFinish: (id: string) => void;
+  /** 已完成项：去录音页查看对应录音 */
+  onViewRecording?: (itemId: string) => void;
 }
 
 /** 已勾选项点击复选框：确认后删除课程录音并取消勾选（回到可计时状态） */
@@ -42,6 +44,7 @@ export function DayExercises({
   session,
   onTimerToggle,
   onTimerFinish,
+  onViewRecording,
 }: Readonly<DayExercisesProps>): ReactNode {
   const cards = day.items.flatMap((it) => {
     const ex = EX_BY_ID[it.id];
@@ -65,6 +68,9 @@ export function DayExercises({
         }}
         onTimerToggle={() => onTimerToggle(it.id)}
         onTimerFinish={() => onTimerFinish(it.id)}
+        onViewRecording={
+          onViewRecording ? () => onViewRecording(it.id) : undefined
+        }
       />,
     ];
   });

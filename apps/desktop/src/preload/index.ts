@@ -32,6 +32,10 @@ const api: VTApi = {
       ipcRenderer.invoke('rec:save', input) as Promise<
         Res<{ rel: string; bytes: number }>
       >,
+    saveBaseline: (input) =>
+      ipcRenderer.invoke('rec:saveBaseline', input) as Promise<
+        Res<{ rel: string; bytes: number }>
+      >,
     remove: (rel: string) =>
       ipcRenderer.invoke('rec:remove', rel) as Promise<Res>,
     commit: (rel: string) =>

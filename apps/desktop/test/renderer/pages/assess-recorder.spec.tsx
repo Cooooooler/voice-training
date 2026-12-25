@@ -432,7 +432,7 @@ describe('AssessPage 音高测量分与评估表单', () => {
     await user.click(btn('提交基线'));
     await waitFor(() => expect(vtStore.state.assessments).toHaveLength(1));
     const rec = vtStore.state.assessments[0];
-    expect(rec.recording).toBe('R01/W01/a.webm');
+    expect(rec.recording).toBe('基线录音/基线录音.webm');
     expect(rec.note).toBe('今天状态不错');
     expect(rec.f0).toBe(187);
     expect(rec.goals).toEqual(['日常对话', '工作/会议']);

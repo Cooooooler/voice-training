@@ -301,6 +301,10 @@ export interface VTApi {
       name: string;
       data: Uint8Array;
     }): Promise<Res<{ rel: string; bytes: number }>>;
+    /** 保存基线录音：rel 恒为 '基线录音/基线录音.webm'（两阶段写入，先落暂存区） */
+    saveBaseline(input: {
+      data: Uint8Array;
+    }): Promise<Res<{ rel: string; bytes: number }>>;
     remove(rel: string): Promise<Res>;
     /** 两阶段写入：save 先落到 .staging 暂存区，状态落盘后由 commit 归档到正式路径 */
     commit(rel: string): Promise<Res>;
