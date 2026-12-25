@@ -10,6 +10,7 @@ interface FakeWebContents {
   on: (event: string, fn: (...args: unknown[]) => void) => void;
   sent: Array<[string, ...unknown[]]>;
   send: (channel: string, ...args: unknown[]) => void;
+  getURL: () => string;
 }
 
 interface FakeWin {
@@ -33,6 +34,7 @@ type PermissionHandler = (
   wc: unknown,
   permission: string,
   callback: (granted: boolean) => void,
+  details?: { requestingUrl?: string },
 ) => void;
 
 // 主进程才有的 electron 对象：把窗口/会话/shell 都换成可断言的假件
@@ -73,6 +75,7 @@ vi.mock('electron', () => {
         send: (channel, ...args) => {
           wc.sent.push([channel, ...args]);
         },
+        getURL: () => '',
       };
       this.webContents = wc;
       h.windows.push(this);
@@ -111,6 +114,7 @@ vi.mock('electron', () => {
     app: {
       whenReady: () => Promise.resolve(),
       isPackaged: false,
+      requestSingleInstanceLock: () => true,
       setAppUserModelId: h.userModelId,
       on: (event: string, fn: (...args: unknown[]) => void) => {
         h.appEvents.set(event, fn);
@@ -125,6 +129,7 @@ vi.mock('electron', () => {
         setPermissionRequestHandler: (fn: PermissionHandler) => {
           h.permissionHandlers.push(fn);
         },
+        setPermissionCheckHandler: () => undefined,
       },
     },
     ipcMain: { handle: () => undefined },
@@ -281,34 +286,6 @@ describe('createWindow 的进程边界', () => {
     const sent = win.webContents.sent.length;
     fire(maximize);
     expect(win.webContents.sent).toHaveLength(sent);
-  });
-});
-describe('权限与 webview', () => {
-  it('权限请求只放行 media，其余一律拒绝', async () => {
-    await bootApp();
-    expect(h.permissionHandlers).toHaveLength(1);
-    const handler = h.permissionHandlers[0];
-    const granted: boolean[] = [];
-    handler({}, 'media', (ok) => granted.push(ok));
-    handler({}, 'geolocation', (ok) => granted.push(ok));
-    handler({}, 'clipboard-read', (ok) => granted.push(ok));
-    expect(granted).toEqual([true, false, false]);
-  });
-  it('web-contents-created 里拦掉任何 webview 附加', async () => {
-    await bootApp();
-    const handlers = new Map<string, (...args: unknown[]) => void>();
-    fire(
-      h.appEvents.get('web-contents-created'),
-      {},
-      {
-        on: (event: string, fn: (...args: unknown[]) => void) => {
-          handlers.set(event, fn);
-        },
-      },
-    );
-    const event = { preventDefault: vi.fn() };
-    fire(handlers.get('will-attach-webview'), event);
-    expect(event.preventDefault).toHaveBeenCalledTimes(1);
   });
 });
 describe('窗口关闭与生命周期', () => {

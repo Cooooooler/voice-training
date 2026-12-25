@@ -1,4 +1,22 @@
+import { rendererEntryUrl } from '../../src/main/app-url';
+
 const BASE = { size: 50, pitch: 60, melody: 50, artic: 50, comfort: 60 };
+
+/**
+ * 主进程 IPC 的假 event：默认是生产入口上的顶层 frame 发送方。
+ * 传入 frame 可构造不可信 URL、缺失 senderFrame 或子 frame 场景。
+ */
+export function fakeEvent(
+  opts: { frame?: Record<string, unknown> | null; sender?: unknown } = {},
+) {
+  return {
+    sender: opts.sender ?? { id: 1 },
+    senderFrame:
+      opts.frame === undefined
+        ? { url: rendererEntryUrl(), parent: null }
+        : opts.frame,
+  };
+}
 
 /** data-storage.spec 的完整 VTState 样例：覆盖当前轮、历史轮和跨轮字段 */
 export function fullState() {

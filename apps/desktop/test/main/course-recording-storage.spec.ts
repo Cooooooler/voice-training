@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { existsSync, promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, vi } from 'vitest';
+import { rendererEntryUrl } from '../../src/main/app-url';
 import {
   closeDb,
   courseRecordingsTable,
@@ -18,6 +19,7 @@ import {
   sweepRecordings,
 } from '../../src/main/storage';
 import { test as it } from './main-fixture';
+import { fakeEvent, fullState } from './state-fixtures';
 
 // 主进程单测没有 Electron：app 提供 userData 路径，ipcMain 收集 handler 供 IPC 往返用例调用
 const electronMock = vi.hoisted(() => ({
@@ -75,7 +77,7 @@ async function fileExists(target: string): Promise<boolean> {
 function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
   const handler = electronMock.handlers.get(channel);
   expect.assert(handler, '未注册的通道：' + channel);
-  return Promise.resolve(handler({}, ...args) as T);
+  return Promise.resolve(handler(fakeEvent(), ...args) as T);
 }
 
 afterEach(() => {
@@ -423,5 +425,24 @@ describe('rec:courseList / rec:courseSave IPC', () => {
     ]);
     expect(await call('rec:remove', rel)).toEqual({ ok: true });
     expect(await call('rec:courseList')).toEqual({ ok: true, items: [] });
+  });
+});
+describe('IPC 发送方校验', () => {
+  it('不可信发送方调 state:save 被拒且不落盘', async () => {
+    registerIpc();
+    const entry = rendererEntryUrl();
+    const save = electronMock.handlers.get('state:save')!;
+    const denied = { ok: false, error: '发送方不受信任' };
+    const bad = [
+      {},
+      fakeEvent({ frame: null }),
+      { senderFrame: { url: entry, parent: {} } },
+      { senderFrame: { url: 'https://evil.example/', parent: null } },
+      { senderFrame: { url: entry + '.evil', parent: null } },
+    ];
+    for (const ev of bad) {
+      expect(await save(ev, fullState())).toEqual(denied);
+    }
+    expect(existsSync(paths().dbFile)).toBe(false);
   });
 });
