@@ -6,9 +6,11 @@ import type {
   Res,
   VTState,
 } from '@vt/shared';
+import type { IpcMainInvokeEvent } from 'electron';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { isTrustedRendererUrl } from './app-url';
 import { showAiDoneNotification } from './notify';
 import {
   commitRecording,
@@ -56,20 +58,41 @@ function fail(e: unknown): Res<never> {
   return { ok: false, error: msg(e) };
 }
 
-export function registerIpc(): void {
-  ipcMain.handle(
-    'state:load',
-    async (): Promise<Res<{ state: VTState | null }>> => {
-      try {
-        const text = await readState();
-        return { ok: true, state: text ? (JSON.parse(text) as VTState) : null };
-      } catch (e) {
-        return fail(e);
-      }
-    },
-  );
+/** 只认主窗口主 frame：子 frame 的 parent 非 null，缺失 senderFrame 也拒绝 */
+function isTrustedSender(event: IpcMainInvokeEvent): boolean {
+  try {
+    const frame = event?.senderFrame;
+    if (!frame || frame.parent !== null) return false;
+    return isTrustedRendererUrl(frame.url);
+  } catch {
+    return false;
+  }
+}
 
-  ipcMain.handle(
+/** 所有通道的统一入口：发送方不可信时直接返回失败信封，不触碰任何下游 */
+function handle(
+  channel: string,
+  listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown,
+): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: '发送方不受信任' } satisfies Res<never>;
+    }
+    return listener(event, ...args);
+  });
+}
+
+export function registerIpc(): void {
+  handle('state:load', async (): Promise<Res<{ state: VTState | null }>> => {
+    try {
+      const text = await readState();
+      return { ok: true, state: text ? (JSON.parse(text) as VTState) : null };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  handle(
     'state:save',
     async (_e, state: VTState): Promise<Res<{ savedAt: number }>> => {
       try {
@@ -83,19 +106,16 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle(
-    'rec:list',
-    async (): Promise<Res<{ items: RecordingItem[] }>> => {
-      try {
-        await ensureDirs();
-        return { ok: true, items: await listRecordings() };
-      } catch (e) {
-        return fail(e);
-      }
-    },
-  );
+  handle('rec:list', async (): Promise<Res<{ items: RecordingItem[] }>> => {
+    try {
+      await ensureDirs();
+      return { ok: true, items: await listRecordings() };
+    } catch (e) {
+      return fail(e);
+    }
+  });
 
-  ipcMain.handle(
+  handle(
     'rec:save',
     async (
       _e,
@@ -123,7 +143,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle(
+  handle(
     'rec:saveBaseline',
     async (
       _e,
@@ -142,7 +162,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle('rec:remove', async (_e, rel: string): Promise<Res> => {
+  handle('rec:remove', async (_e, rel: string): Promise<Res> => {
     try {
       await removeRecording(rel);
       return { ok: true };
@@ -151,7 +171,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('rec:commit', async (_e, rel: string): Promise<Res> => {
+  handle('rec:commit', async (_e, rel: string): Promise<Res> => {
     try {
       await commitRecording(assertString(rel, 'rel'));
       return { ok: true };
@@ -160,7 +180,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('rec:discard', async (_e, rel: string): Promise<Res> => {
+  handle('rec:discard', async (_e, rel: string): Promise<Res> => {
     try {
       await discardRecording(assertString(rel, 'rel'));
       return { ok: true };
@@ -169,7 +189,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle(
+  handle(
     'rec:sweep',
     async (
       _e,
@@ -186,7 +206,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle(
+  handle(
     'rec:read',
     async (
       _e,
@@ -202,7 +222,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle('rec:openFolder', async (): Promise<Res<{ dir: string }>> => {
+  handle('rec:openFolder', async (): Promise<Res<{ dir: string }>> => {
     try {
       const dir = paths().recDir;
       await ensureDirs();
@@ -213,7 +233,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('rec:aiList', (): Res<{ items: RecordingAiAnalysis[] }> => {
+  handle('rec:aiList', (): Res<{ items: RecordingAiAnalysis[] }> => {
     try {
       return { ok: true, items: listRecordingAi() };
     } catch (e) {
@@ -221,7 +241,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle(
+  handle(
     'rec:aiSave',
     async (
       _e,
@@ -242,7 +262,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle(
+  handle(
     'rec:courseList',
     async (): Promise<Res<{ items: CourseRecordingItem[] }>> => {
       try {
@@ -253,7 +273,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle(
+  handle(
     'rec:courseSave',
     async (
       _e,
@@ -298,7 +318,7 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle('data:openFolder', async (): Promise<Res<{ dir: string }>> => {
+  handle('data:openFolder', async (): Promise<Res<{ dir: string }>> => {
     try {
       const dir = paths().dataDir;
       await ensureDirs();
@@ -309,7 +329,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle(
+  handle(
     'data:export',
     async (
       _e,
@@ -336,13 +356,13 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle('app:info', (): Res<{ root: string; version: string }> => ({
+  handle('app:info', (): Res<{ root: string; version: string }> => ({
     ok: true,
     root: paths().root,
     version: app.getVersion(),
   }));
 
-  ipcMain.handle('app:notify-ai-done', (_e, input: unknown): Res => {
+  handle('app:notify-ai-done', (_e, input: unknown): Res => {
     try {
       const raw = assertRecord(input, 'app:notify-ai-done 入参');
       const rel = assertString(raw['rel'], 'rel');
@@ -355,7 +375,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('data:reset', async (): Promise<Res> => {
+  handle('data:reset', async (): Promise<Res> => {
     try {
       await resetAllData();
       return { ok: true };
@@ -366,7 +386,7 @@ export function registerIpc(): void {
 
   // 自绘窗口按钮（最小化 / 最大化·还原 / 关闭）只认发送方所在的窗口；
   // 找不到窗口（页面正在销毁）时静默成功，方法不存在时跳过，抛错折成失败信封。
-  ipcMain.handle('window:minimize', (event): Res => {
+  handle('window:minimize', (event): Res => {
     try {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win && typeof win.minimize === 'function') win.minimize();
@@ -376,7 +396,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('window:toggle-maximize', (event): Res => {
+  handle('window:toggle-maximize', (event): Res => {
     try {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win) {
@@ -392,7 +412,7 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('window:close', (event): Res => {
+  handle('window:close', (event): Res => {
     try {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win && typeof win.close === 'function') win.close();
@@ -402,17 +422,14 @@ export function registerIpc(): void {
     }
   });
 
-  ipcMain.handle(
-    'window:is-maximized',
-    (event): Res<{ maximized: boolean }> => {
-      try {
-        const win = BrowserWindow.fromWebContents(event.sender);
-        const maximized =
-          win && typeof win.isMaximized === 'function' && win.isMaximized();
-        return { ok: true, maximized: Boolean(maximized) };
-      } catch (e) {
-        return fail(e);
-      }
-    },
-  );
+  handle('window:is-maximized', (event): Res<{ maximized: boolean }> => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const maximized =
+        win && typeof win.isMaximized === 'function' && win.isMaximized();
+      return { ok: true, maximized: Boolean(maximized) };
+    } catch (e) {
+      return fail(e);
+    }
+  });
 }

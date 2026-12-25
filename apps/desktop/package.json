@@ -7,8 +7,10 @@
   "scripts": {
     "build": "electron-vite build",
     "dev": "electron-vite dev",
+    "dist": "electron-builder",
     "lint": "eslint . --fix",
     "lint:ci": "eslint . --max-warnings 0",
+    "pack:dir": "electron-builder --dir",
     "preview": "electron-vite preview",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
@@ -47,6 +49,7 @@
     "tw-animate-css": "1.5.0"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
     "@rolldown/plugin-babel": "^0.2.4",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/router-plugin": "catalog:",
@@ -63,6 +66,7 @@
     "@vt/shared": "workspace:*",
     "babel-plugin-react-compiler": "^1.0.0",
     "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "jsdom": "catalog:",
     "tailwindcss": "catalog:",

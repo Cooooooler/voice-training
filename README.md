@@ -20,6 +20,7 @@ pnpm dev         # 开发模式，弹出应用窗口（渲染进程热更新）
 ```bash
 pnpm build                    # 产物到 apps/desktop/out/
 cd apps/desktop && npx electron .   # 启动已打包的程序
+pnpm --filter @vt/desktop run pack:dir   # 可分发目录版：apps/desktop/release/win-unpacked/声音训练.exe
 ```
 
 第一次进去点「去做基线」。

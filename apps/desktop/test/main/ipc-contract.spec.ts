@@ -4,7 +4,7 @@ import { afterEach, describe, expect, vi } from 'vitest';
 import { closeDb } from '../../src/main/db';
 import { registerIpc } from '../../src/main/ipc';
 import { test as it } from './main-fixture';
-import { fullState } from './state-fixtures';
+import { fakeEvent, fullState } from './state-fixtures';
 // 主进程才有的 electron 对象：只打桩 ipc.ts 真正碰到的入口
 const electronMock = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -60,21 +60,25 @@ function fakeWin(): Record<string, unknown> {
     isMaximized: electronMock.isMaximized,
   };
 }
-function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
-  const handler = electronMock.handlers.get(channel);
-  expect.assert(handler, '未注册的通道：' + channel);
-  return Promise.resolve(handler({}, ...args) as T);
-}
 function callFrom<T = unknown>(
   channel: string,
-  sender: unknown,
+  event: unknown,
   ...args: unknown[]
 ): Promise<T> {
   const handler = electronMock.handlers.get(channel);
   expect.assert(handler, '未注册的通道：' + channel);
-  return Promise.resolve(handler({ sender }, ...args) as T);
+  return Promise.resolve(handler(event, ...args) as T);
+}
+function call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
+  return callFrom(channel, fakeEvent(), ...args);
 }
 const failWith = (error: string) => ({ ok: false, error });
+const CHANNELS =
+  'app:info app:notify-ai-done data:export data:openFolder data:reset ' +
+  'rec:aiList rec:aiSave rec:commit rec:courseList rec:courseSave ' +
+  'rec:discard rec:list rec:openFolder rec:read rec:remove rec:save ' +
+  'rec:saveBaseline rec:sweep state:load state:save window:minimize ' +
+  'window:toggle-maximize window:close window:is-maximized';
 it.beforeEach(({ dataRoot }) => {
   root = dataRoot;
   electronMock.handlers.clear();
@@ -101,14 +105,8 @@ afterEach(() => {
 });
 describe('registerIpc', () => {
   it('注册全部 24 条通道', () => {
-    const channels =
-      'app:info app:notify-ai-done data:export data:openFolder data:reset ' +
-      'rec:aiList rec:aiSave rec:commit rec:courseList rec:courseSave ' +
-      'rec:discard rec:list rec:openFolder rec:read rec:remove rec:save ' +
-      'rec:saveBaseline rec:sweep state:load state:save window:minimize ' +
-      'window:toggle-maximize window:close window:is-maximized';
     expect([...electronMock.handlers.keys()].sort()).toEqual(
-      channels.split(' ').sort(),
+      CHANNELS.split(' ').sort(),
     );
   });
   it('state:save 拒绝非对象载荷且不碰磁盘', async () => {
@@ -399,22 +397,24 @@ describe('registerIpc', () => {
   });
   it('window:minimize / window:close 作用于发送方所在窗口', async () => {
     const sender = { id: 1 };
-    expect(await callFrom('window:minimize', sender)).toEqual({ ok: true });
+    const ev = fakeEvent({ sender });
+    expect(await callFrom('window:minimize', ev)).toEqual({ ok: true });
     expect(electronMock.fromWebContents).toHaveBeenLastCalledWith(sender);
     expect(electronMock.minimize).toHaveBeenCalledTimes(1);
-    expect(await callFrom('window:close', sender)).toEqual({ ok: true });
+    expect(await callFrom('window:close', ev)).toEqual({ ok: true });
     expect(electronMock.close).toHaveBeenCalledTimes(1);
   });
   it('window:toggle-maximize 按当前状态在 maximize / unmaximize 间切换', async () => {
     electronMock.isMaximized.mockReturnValue(false);
-    expect(await callFrom('window:toggle-maximize', {})).toEqual({ ok: true });
+    const ev = fakeEvent();
+    expect(await callFrom('window:toggle-maximize', ev)).toEqual({ ok: true });
     expect(electronMock.maximize).toHaveBeenCalledTimes(1);
     expect(electronMock.unmaximize).not.toHaveBeenCalled();
     electronMock.isMaximized.mockReturnValue(true);
-    expect(await callFrom('window:toggle-maximize', {})).toEqual({ ok: true });
+    expect(await callFrom('window:toggle-maximize', ev)).toEqual({ ok: true });
     expect(electronMock.maximize).toHaveBeenCalledTimes(1);
     expect(electronMock.unmaximize).toHaveBeenCalledTimes(1);
-    expect(await callFrom('window:is-maximized', {})).toEqual({
+    expect(await callFrom('window:is-maximized', ev)).toEqual({
       ok: true,
       maximized: true,
     });
@@ -423,7 +423,9 @@ describe('registerIpc', () => {
     for (const win of [null, {}, { isMaximized: () => true }]) {
       electronMock.fromWebContents.mockReturnValue(win);
       for (const ch of ['minimize', 'toggle-maximize', 'close']) {
-        expect(await callFrom('window:' + ch, {})).toEqual({ ok: true });
+        expect(await callFrom('window:' + ch, fakeEvent())).toEqual({
+          ok: true,
+        });
       }
     }
     expect(electronMock.minimize).not.toHaveBeenCalled();
@@ -437,7 +439,7 @@ describe('registerIpc', () => {
       fn.mockImplementationOnce(() => {
         throw new Error(channel);
       });
-      const res = await callFrom(channel, {});
+      const res = await callFrom(channel, fakeEvent());
       expect(res).toEqual({ ok: false, error: channel });
     }
   });

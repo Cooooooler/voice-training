@@ -1,6 +1,7 @@
+import type { WebContents } from 'electron';
 import { app, BrowserWindow, session, shell } from 'electron';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isTrustedRendererUrl, rendererEntryUrl } from './app-url';
 import { closeDb } from './db';
 import { registerIpc } from './ipc';
 import { ensureDirs, migrateLegacyData } from './storage';
@@ -11,6 +12,29 @@ import {
 } from './window-identity';
 
 let mainWindow: BrowserWindow | null = null;
+
+/** 权限请求是否来自应用自己的渲染入口：优先当前页 URL，取不到再回退 details */
+function isTrustedPermissionSource(
+  wc: WebContents | null | undefined,
+  details?: { requestingUrl?: string },
+): boolean {
+  let current: string | undefined;
+  try {
+    current = wc?.getURL();
+  } catch {
+    // contents 已销毁时 getURL 可能抛错，回退到 details
+  }
+  return isTrustedRendererUrl(current || details?.requestingUrl);
+}
+
+function blockUntrustedNavigation(
+  event: { preventDefault: () => void },
+  url: string,
+): void {
+  if (isTrustedRendererUrl(url)) return;
+  event.preventDefault();
+  console.warn('[main] 拦截导航：' + url);
+}
 
 /** 应用图标：源码运行（src/main）与构建产物（out/main）往上两级都是 apps/desktop */
 const APP_ICON = join(__dirname, '../../resources/icon.png');
@@ -39,10 +63,7 @@ function createWindow(): void {
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   // 渲染进程用 hash 路由（打包后是 file://）：deep link 没有服务器回落，
   // 因此默认落点是今天的 #/today
-  const fileUrl = pathToFileURL(
-    join(__dirname, '../renderer/index.html'),
-  ).toString();
-  const entry = devUrl ?? fileUrl;
+  const entry = rendererEntryUrl();
 
   mainWindow = new BrowserWindow({
     icon: APP_ICON,
@@ -115,13 +136,14 @@ function createWindow(): void {
 
   // 导航只认自己的入口：页面里任何指向别处（含 file:// 到别的文件、外站）的跳转都拦下
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (url.startsWith(entry)) return;
-    event.preventDefault();
-    console.warn('[main] 拦截导航：' + url);
+    blockUntrustedNavigation(event, url);
+  });
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    blockUntrustedNavigation(event, url);
   });
 
   if (devUrl) {
-    void mainWindow.loadURL(devUrl + '#/today');
+    void mainWindow.loadURL(entry + '#/today');
   } else {
     void mainWindow.loadFile(join(__dirname, '../renderer/index.html'), {
       hash: '/today',
@@ -134,23 +156,42 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault());
 });
 
-app.whenReady().then(async () => {
-  if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
-  // 渲染进程只需要麦克风；通知、地理位置、剪贴板读、串口…一律拒绝
-  session.defaultSession.setPermissionRequestHandler(
-    (_wc, permission, callback) => {
-      callback(permission === 'media');
-    },
-  );
-  // 先迁移再建目录：迁移自己会建目标目录，而它必须在任何读写之前落地
-  await migrateLegacyData();
-  await ensureDirs();
-  registerIpc();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  // 已有实例在跑：当前进程退出，不注册建窗流程
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   });
-});
+
+  app.whenReady().then(async () => {
+    if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
+    // 渲染进程只需要麦克风，且请求方必须是自己的入口；通知、地理位置、剪贴板读、串口…一律拒绝
+    session.defaultSession.setPermissionRequestHandler(
+      (_wc, permission, callback, details) => {
+        callback(
+          permission === 'media' && isTrustedPermissionSource(_wc, details),
+        );
+      },
+    );
+    session.defaultSession.setPermissionCheckHandler(
+      (wc, permission, _origin, details) =>
+        permission === 'media' && isTrustedPermissionSource(wc, details),
+    );
+    // 先迁移再建目录：迁移自己会建目标目录，而它必须在任何读写之前落地
+    await migrateLegacyData();
+    await ensureDirs();
+    registerIpc();
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

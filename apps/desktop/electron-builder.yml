@@ -1,0 +1,19 @@
+appId: com.voicetraining.desktop
+productName: '声音训练'
+artifactName: 'voice-training-${version}-${arch}.${ext}'
+directories:
+  output: release
+files:
+  - 'out/**/*'
+  - 'resources/icon*'
+  - 'package.json'
+asar: true
+asarUnpack:
+  - 'node_modules/better-sqlite3/**/*'
+# better-sqlite3 13 自带 N-API prebuild（prebuilds/win32-x64.node），Electron 45 可直接加载；
+# 重建反而要求本机装有 Visual Studio 构建工具，因此关闭 electron-builder 的自动 rebuild。
+npmRebuild: false
+win:
+  icon: 'resources/icon.ico'
+  target:
+    - 'nsis'
