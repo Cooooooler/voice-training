@@ -10,7 +10,7 @@ import {
   type ThemeTokens,
 } from '@/theme';
 import type { G2Spec } from '@antv/g2';
-import type { FemininityAnalysisResult } from '@vt/core';
+import type { FemininityAnalysisResult } from '@vt/core/femininity';
 import {
   useEffect,
   useMemo,

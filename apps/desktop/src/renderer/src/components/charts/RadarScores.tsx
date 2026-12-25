@@ -10,7 +10,7 @@ import {
   type ThemeTokens,
 } from '@/theme';
 import type { G2Spec, Mark } from '@antv/g2';
-import { DIMS } from '@vt/core';
+import { DIMS } from '@vt/core/curriculum';
 import type { CatKey, Scores } from '@vt/shared';
 import {
   useEffect,

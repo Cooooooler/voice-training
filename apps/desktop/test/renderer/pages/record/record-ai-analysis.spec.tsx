@@ -244,7 +244,9 @@ describe('RecordPage AI 分析', () => {
       name: '正在ai分析',
     });
     expect(busyItem).toHaveAttribute('aria-busy', 'true');
-    expect(busyItem.querySelector('svg.animate-spin')).not.toBeNull();
+    const spinner = busyItem.querySelector('.animate-spin');
+    expect(spinner).not.toBeNull();
+    expect(spinner?.querySelector('svg')).not.toBeNull();
     expect(within(busyMenu).queryByText('进行ai分析')).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());

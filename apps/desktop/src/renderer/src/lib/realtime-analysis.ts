@@ -1,4 +1,5 @@
-import { TILT_BRIGHT_MIN_DB_PER_OCT, type VoiceQuadrant } from '@vt/core';
+import type { VoiceQuadrant } from '@vt/core/harmonics';
+import { TILT_BRIGHT_MIN_DB_PER_OCT } from '@vt/core/harmonics';
 
 export {
   BALANCE_SPLIT_HZ,

@@ -13,7 +13,8 @@ import {
   useRecordingSeekHandlers,
   type RecordingPlayerController,
 } from '@/pages/record/RecordingPlayer';
-import { DIMS, pad2 } from '@vt/core';
+import { DIMS } from '@vt/core/curriculum';
+import { pad2 } from '@vt/core/selectors';
 import type { ReviewAssessment } from '@vt/shared';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';

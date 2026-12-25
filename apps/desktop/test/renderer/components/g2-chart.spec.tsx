@@ -296,4 +296,25 @@ describe('G2Chart', () => {
     expect(screen.getByText('G1')).toBeInTheDocument();
     view.unmount();
   });
+
+  it('rough path 的 d 坐标只保留一位小数，文本与 viewBox 不受影响', async () => {
+    renderPage(
+      <G2Chart
+        spec={barSpec('P1', -12.3456)}
+        ariaLabel="精度测试柱图"
+        height={140}
+      />,
+    );
+    const host = screen.getByRole('figure', { name: '精度测试柱图' });
+    expect(await screen.findByText('P1')).toBeInTheDocument();
+    expect(host.querySelector('svg')).not.toBeNull();
+    await waitFor(() => {
+      const paths = host.querySelectorAll('g.element[data-wrapgroup] > path');
+      expect(paths.length).toBeGreaterThan(0);
+      for (const path of Array.from(paths)) {
+        expect(path.getAttribute('d') ?? '').not.toMatch(/\d\.\d{2,}/);
+      }
+    });
+    expect(screen.getByText('P1').tagName.toLowerCase()).toBe('text');
+  });
 });

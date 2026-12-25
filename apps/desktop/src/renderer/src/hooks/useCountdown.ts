@@ -1,4 +1,4 @@
-import { pad2 } from '@vt/core';
+import { pad2 } from '@vt/core/selectors';
 import { useCountDown as useAhooksCountdown } from 'ahooks';
 
 export interface UseCountdownOptions {

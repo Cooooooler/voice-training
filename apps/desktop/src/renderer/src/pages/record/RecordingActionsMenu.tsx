@@ -72,7 +72,9 @@ export function RecordingActionsMenu({
             onSelect={() => onAiAnalyze(item)}
           >
             {aiAnalyzing ? (
-              <LoaderCircle aria-hidden="true" className="animate-spin" />
+              <span aria-hidden="true" className="inline-flex animate-spin">
+                <LoaderCircle aria-hidden="true" />
+              </span>
             ) : (
               <Sparkles aria-hidden="true" />
             )}

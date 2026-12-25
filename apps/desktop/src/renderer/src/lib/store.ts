@@ -11,13 +11,15 @@ import {
   parseISO,
   pendingDay,
   refreshPendingDay,
-  reviewedOn,
-  roundFinished,
   settleMissed,
   toISO,
+} from '@vt/core/curriculum';
+import {
+  reviewedOn,
+  roundFinished,
   todayISO,
   weekOf,
-} from '@vt/core';
+} from '@vt/core/selectors';
 import type {
   Assessment,
   Checkin,
@@ -126,20 +128,23 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 async function settlePendingRecordings(snapshot: VTState): Promise<void> {
   const pending = snapshot.plan?.pendingRecordings ?? [];
   if (!pending.length) return;
-  const done: string[] = [];
-  for (const rel of pending) {
-    try {
-      const res = await window.vt.rec?.commit?.(rel);
-      if (res?.ok) done.push(rel);
-    } catch {
-      // 归档失败留着账本，等下一次落盘或启动清扫重试
-    }
-  }
-  if (!done.length) return;
+  // 并行归档；逐条吞掉失败，成功项才从账本移除，失败项留待下次重试
+  const settled = await Promise.all(
+    pending.map(async (rel) => {
+      try {
+        const res = await window.vt.rec?.commit?.(rel);
+        return res?.ok ? rel : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const done = new Set(settled.filter((rel): rel is string => rel !== null));
+  if (!done.size) return;
   vtStore.setState((s) => {
     const plan = s.plan;
     if (!plan?.pendingRecordings?.length) return s;
-    const left = plan.pendingRecordings.filter((r) => !done.includes(r));
+    const left = plan.pendingRecordings.filter((r) => !done.has(r));
     if (left.length === plan.pendingRecordings.length) return s;
     const next: Plan = { ...plan };
     if (left.length) next.pendingRecordings = left;
@@ -155,10 +160,11 @@ async function persist(snapshot: VTState): Promise<void> {
 }
 
 /** 启动/失败重置后的孤儿清扫：先把被引用却还在暂存区的录音归档，再删掉没人引用的 */
-async function sweepOrphans(): Promise<void> {
+async function sweepOrphans(
+  course: readonly CourseRecordingItem[],
+): Promise<void> {
   const used = new Set(vtStore.state.assessments.map((a) => a.recording));
-  // 课程录音同样是正式文件，必须进保留集合；读不到最新列表时用已有账本兜底
-  const course = (await fetchCourseRecordings()) ?? courseRecordingsStore.state;
+  // 课程录音同样是正式文件，必须进保留集合；调用方传入已知账本，避免重复 courseList
   for (const item of course) used.add(item.rel);
   try {
     await window.vt.rec?.sweep?.([...used]);
@@ -234,13 +240,16 @@ export async function initFromDisk(): Promise<void> {
   const holder = window as unknown as { __vtFlush?: () => Promise<void> };
   holder.__vtFlush = flushNow;
 
-  const res = await window.vt.state.load();
+  // 读盘与读课程账本互不依赖，并行取；清扫直接用这次取到的账本
+  const [res, loadedCourse] = await Promise.all([
+    window.vt.state.load(),
+    fetchCourseRecordings(),
+  ]);
   if (res.ok) vtStore.setState(() => normalize(res.state));
   else vtMeta.setState((m) => ({ ...m, error: res.error }));
   vtMeta.setState((m) => ({ ...m, loading: false }));
-  // 先取课程录音账本，清扫才知道哪些课程录音要保留
-  await refreshCourseRecordings();
-  await sweepOrphans();
+  if (loadedCourse) courseRecordingsStore.setState(() => loadedCourse);
+  await sweepOrphans(loadedCourse ?? courseRecordingsStore.state);
 }
 
 /** 勾选状态只能由完整计时保存与重新开始确认改变；保留导出以免旧 import 崩 */
@@ -589,29 +598,20 @@ export async function acceptFailure(): Promise<void> {
   const round = plan.round;
   // 本轮课程录音随本轮数据一起删除，其它轮次保留
   const course = (await fetchCourseRecordings()) ?? courseRecordingsStore.state;
-  const courseRels = course
-    .filter((r) => r.roundNo === round)
-    .map((r) => r.rel);
+  // 课程录音与评估录音合并成一批并发删除，rel 去重、逐条容错
+  const rels = new Set<string>();
+  for (const r of course) {
+    if (r.roundNo === round) rels.add(r.rel);
+  }
+  for (const a of state.assessments) {
+    if (a.round === round && a.recording) rels.add(a.recording);
+  }
   await Promise.all(
-    courseRels.map(async (rel) => {
+    [...rels].map(async (rel) => {
       try {
         await window.vt.rec.remove(rel);
       } catch {
         // 删除失败忽略：状态清空优先，残留文件由后续清扫兜底
-      }
-    }),
-  );
-  const recordings = new Set(
-    state.assessments
-      .filter((a) => a.round === round && a.recording)
-      .map((a) => a.recording),
-  );
-  await Promise.all(
-    [...recordings].map(async (rel) => {
-      try {
-        await window.vt.rec.remove(rel);
-      } catch {
-        // 删除失败忽略：状态清空优先，残留文件由录音库后续清理
       }
     }),
   );
@@ -637,6 +637,7 @@ export async function acceptFailure(): Promise<void> {
     { saveNow: true },
   );
   // 本轮清空后，暂存区与正式目录里不再被引用（包括本轮账本里没认领）的录音一并清掉
-  await sweepOrphans();
+  await sweepOrphans(course.filter((r) => r.roundNo !== round));
+  // 结束时仍刷新一次账本，保证 UI 与磁盘一致
   await refreshCourseRecordings();
 }

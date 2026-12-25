@@ -1,6 +1,6 @@
 import { router } from '@/router';
 import '@/styles.css';
-import { ThemeProvider } from '@/theme';
+import { ThemeProvider } from '@/theme/ThemeProvider';
 import { RouterProvider } from '@tanstack/react-router';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';

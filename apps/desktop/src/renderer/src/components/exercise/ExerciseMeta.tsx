@@ -1,7 +1,8 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
-import { catColor, useTheme } from '@/theme';
-import { CATS } from '@vt/core';
+import { useTheme } from '@/theme/ThemeProvider';
+import { catColor } from '@/theme/tokens';
+import { CATS } from '@vt/core/curriculum';
 import type { Exercise } from '@vt/shared';
 import type { ComponentProps, ReactNode } from 'react';
 

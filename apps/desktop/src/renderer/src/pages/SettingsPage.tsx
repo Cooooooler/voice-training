@@ -41,7 +41,8 @@ import {
   type ThemeMode,
 } from '@/theme';
 import { useSelector } from '@tanstack/react-store';
-import { DOW, nextMonday, parseISO, todayISO } from '@vt/core';
+import { nextMonday, parseISO } from '@vt/core/curriculum';
+import { DOW, todayISO } from '@vt/core/selectors';
 import { useMemoizedFn } from 'ahooks';
 import { Download, FolderOpen, RotateCcw } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
@@ -101,8 +102,8 @@ function pickRestDays(profile: {
 }
 
 export default function SettingsPage(): ReactNode {
-  // 导出功能要把整份 state 序列化，加上 profile/plan 两片，逐片拼装不如整体订阅，也顺带保证导出快照一致
-  const state = useSelector(vtStore);
+  // 只订阅表单依赖的 profile；保存/导出需要的最新整份状态在回调里现读
+  const profile = useSelector(vtStore, (s) => s.profile);
   const today = todayISO();
   const {
     resolvedTheme: mode,
@@ -124,7 +125,6 @@ export default function SettingsPage(): ReactNode {
   const titleFontLabelId = useId();
   const baseFontSizeLabelId = useId();
 
-  const profile = state.profile;
   const profileKey =
     String(profile.restDays ?? '') +
     '|' +
@@ -159,7 +159,7 @@ export default function SettingsPage(): ReactNode {
     const min = formMinutes;
     const rest = formRest;
     const patch = { restDays: rest, minutes: min };
-    if (!state.plan) {
+    if (!vtStore.state.plan) {
       saveProfile(patch);
       toast.success('已保存，做基线后生效');
       return;
@@ -172,7 +172,7 @@ export default function SettingsPage(): ReactNode {
 
   const exportAll = useMemoizedFn(async (): Promise<void> => {
     const res = await window.vt.data.exportJson(
-      JSON.stringify(state, null, 2),
+      JSON.stringify(vtStore.state, null, 2),
       'voice-training-' + today + '.json',
     );
     if (res.ok) toast.success('已导出到 ' + res.path);

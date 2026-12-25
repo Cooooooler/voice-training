@@ -25,12 +25,15 @@ import {
   useRecordingSeekHandlers,
   type RecordingPlayerController,
 } from '@/pages/record/RecordingPlayer';
+import { useRecordingSources } from '@/pages/record/useRecordingSources';
 import type { RecordingItem } from '@vt/shared';
 import dayjs from 'dayjs';
 import { useMemo, useState, type ReactNode } from 'react';
 
 const PAGE_SIZE = 10;
 const EMPTY_AI_RELS: ReadonlySet<string> = new Set();
+const NO_SOURCE_ITEMS: readonly RecordingItem[] = [];
+const NO_LOADING_RELS: ReadonlySet<string> = new Set();
 
 /** 省略文本的悬停提示：truncate 会裁掉尾部，这里让完整内容在 Tooltip 里可见 */
 function EllipsisCell({ text }: Readonly<{ text: string }>): ReactNode {
@@ -51,6 +54,8 @@ interface RecordingRowProps {
   it: RecordingItem;
   player: RecordingPlayerController;
   available: boolean;
+  /** 该行字节仍在读取中：显示「读取中…」而不是「无法读取」 */
+  sourceLoading: boolean;
   /** 被评估引用时的说明；有值就禁用删除 */
   inUse: string | undefined;
   onAnalyze: (item: RecordingItem) => void;
@@ -64,6 +69,7 @@ function RecordingRow({
   it,
   player,
   available,
+  sourceLoading,
   inUse,
   onAnalyze,
   aiAnalyzingRel,
@@ -94,6 +100,7 @@ function RecordingRow({
           rel={it.rel}
           player={player}
           available={available}
+          loading={sourceLoading}
         />
         {active ? <RecordingSeekSlider rel={it.rel} player={player} /> : null}
       </TableCell>
@@ -118,7 +125,8 @@ export interface RecordingLibraryCardProps {
   /** 无录音时的空态文案 */
   emptyText?: string;
   items: RecordingItem[];
-  sources: Record<string, string>;
+  /** 可选：直接注入 rel → objectURL；省略时卡片按当前页可见项自行读取 */
+  sources?: Record<string, string>;
   loading: boolean;
   error: string | null;
   /** 已被评估引用的录音：rel → 说明，对应行禁用删除 */
@@ -131,6 +139,8 @@ export interface RecordingLibraryCardProps {
   onDelete: (rel: string) => void;
   /** 被「去查看」定位到的那条录音：高亮手绘边框 */
   highlightRel?: string | null;
+  /** 筛选条件指纹：变化时回到第 1 页（只重置分页，不重挂载卡片） */
+  filterKey?: string;
   /** 卡片标题右侧的筛选控件 */
   toolbar?: ReactNode;
 }
@@ -149,14 +159,21 @@ export function RecordingLibraryCard({
   onAiAnalyze,
   onDelete,
   highlightRel = null,
+  filterKey,
   toolbar,
 }: Readonly<RecordingLibraryCardProps>): ReactNode {
   // 手动翻页记录（含它对应的定位目标）；定位目标变化后自动回到目标所在页
-  const [manual, setManual] = useState<{ rel: string | null; page: number }>({
-    rel: highlightRel,
-    page: 1,
-  });
-  const player = useRecordingPlayer(items, sources);
+  const [manual, setManual] = useState<{
+    filterKey: string | undefined;
+    rel: string | null;
+    page: number;
+  }>({ filterKey, rel: null, page: 1 });
+  // filterKey 变化的当次渲染就回到第 1 页，避免先按旧页码读取一页字节
+  if (manual.filterKey !== filterKey) {
+    setManual({ filterKey, rel: null, page: 1 });
+  }
+  const current =
+    manual.filterKey === filterKey ? manual : { rel: null, page: 1 };
   // 周分组：周号升序，组内按文件名（D001、D002…）升序
   const ordered = useMemo(
     () => groupRecordingsByWeek(items).flatMap((g) => g.items),
@@ -168,13 +185,21 @@ export function RecordingLibraryCard({
       ? -1
       : ordered.findIndex((it) => it.rel === highlightRel);
   const activePage =
-    highlightIndex >= 0 && manual.rel !== highlightRel
+    highlightIndex >= 0 && current.rel !== highlightRel
       ? Math.floor(highlightIndex / PAGE_SIZE) + 1
-      : Math.max(1, Math.min(manual.page, totalPages));
+      : Math.max(1, Math.min(current.page, totalPages));
   const pageItems = ordered.slice(
     (activePage - 1) * PAGE_SIZE,
     activePage * PAGE_SIZE,
   );
+  // 只读取当前页可见项的字节；直接注入 sources 时不触发读取
+  const autoSources = useRecordingSources(
+    sources === undefined ? pageItems : NO_SOURCE_ITEMS,
+  );
+  const resolvedSources = sources ?? autoSources.sources;
+  const loadingRels =
+    sources === undefined ? autoSources.loadingRels : NO_LOADING_RELS;
+  const player = useRecordingPlayer(items, resolvedSources);
   const pageGroups = useMemo(
     () => groupRecordingsByWeek(pageItems),
     [pageItems],
@@ -238,7 +263,8 @@ export function RecordingLibraryCard({
                     key={it.rel}
                     it={it}
                     player={player}
-                    available={Boolean(sources[it.rel])}
+                    available={Boolean(resolvedSources[it.rel])}
+                    sourceLoading={loadingRels.has(it.rel)}
                     inUse={inUse[it.rel]}
                     onAnalyze={onAnalyze}
                     aiAnalyzingRel={aiAnalyzingRel}
@@ -254,7 +280,9 @@ export function RecordingLibraryCard({
         <PaginationBar
           page={activePage}
           pageCount={totalPages}
-          onPageChange={(next) => setManual({ rel: highlightRel, page: next })}
+          onPageChange={(next) =>
+            setManual({ filterKey, rel: highlightRel, page: next })
+          }
         />
       </div>
     );

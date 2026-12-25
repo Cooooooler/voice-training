@@ -1,5 +1,5 @@
 import { stamp } from '@/pages/record/helpers';
-import { recordingMeta } from '@vt/core';
+import { recordingMeta } from '@vt/core/curriculum';
 import type { Plan } from '@vt/shared';
 
 /** 今日页唯一计时会话的阶段：申请麦克风 → 计时录音中 → 保存中 */

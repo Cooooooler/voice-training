@@ -11,11 +11,8 @@ import {
   createRealtimeFrameAnalyzer,
   type RealtimeFrameAnalyzer,
 } from '@/lib/realtime-frame-client';
-import {
-  HARMONIC_COUNT,
-  summarizeHarmonics,
-  type HarmonicsSummary,
-} from '@vt/core';
+import type { HarmonicsSummary } from '@vt/core/harmonics';
+import { HARMONIC_COUNT, summarizeHarmonics } from '@vt/core/harmonics';
 import { useMemoizedFn, useUnmount } from 'ahooks';
 import { useRef, useState } from 'react';
 

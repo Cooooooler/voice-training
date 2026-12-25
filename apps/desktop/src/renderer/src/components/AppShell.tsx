@@ -34,7 +34,8 @@ import {
   vtMeta,
   vtStore,
 } from '@/lib/store';
-import { ThemeSwitcher, useTheme } from '@/theme';
+import { ThemeSwitcher } from '@/theme/switch/theme-switcher';
+import { useTheme } from '@/theme/ThemeProvider';
 import {
   Link,
   Outlet,
@@ -42,15 +43,15 @@ import {
   useRouterState,
 } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
+import { allDays, phaseOf } from '@vt/core/curriculum';
 import {
-  allDays,
   currentDay,
   dayOf,
   forcedRest,
-  phaseOf,
   streak,
   todayISO,
-} from '@vt/core';
+} from '@vt/core/selectors';
+import type { VTState } from '@vt/shared';
 import {
   useEventListener,
   useInterval,
@@ -95,38 +96,37 @@ function activeRoute(pathname: string): (typeof NAV)[number] {
   return NAV.find((nav) => pathname.startsWith(nav.to)) ?? NAV[0];
 }
 
-function HeaderStats(): ReactNode {
-  const plan = useSelector(vtStore, (s) => s.plan);
-  const checkins = useSelector(vtStore, (s) => s.checkins);
-  const state = { plan, checkins } as Parameters<typeof dayOf>[0];
-  const todayPlan = dayOf(state, todayISO());
-  const forced = forcedRest(state, todayISO());
+/** 顶栏三项统计拼成一个原始字符串：派生值不变时 useSelector 不触发重渲染 */
+function selectHeaderStats(s: VTState): string {
+  const today = todayISO();
+  const todayPlan = dayOf(s, today);
+  const forced = forcedRest(s, today);
   const doneToday = todayPlan
     ? todayPlan.items.filter((it) =>
-        (checkins[todayPlan.date]?.done ?? []).includes(it.id),
+        (s.checkins[todayPlan.date]?.done ?? []).includes(it.id),
       ).length
     : 0;
-
   // 总进度 = 当前训练日序号 / 100（休息日不占 dayIndex）；plan 为空时兜底
-  const dayIndex = useSelector(vtStore, (s) =>
-    s.plan
-      ? (currentDay(s)?.dayIndex ?? allDays(s.plan).at(-1)?.dayIndex)
-      : null,
-  );
+  const dayIndex = s.plan
+    ? (currentDay(s)?.dayIndex ?? allDays(s.plan).at(-1)?.dayIndex)
+    : null;
   const dayText =
     dayIndex == null ? '第 — 天 / 100' : `第 ${dayIndex} 天 / 100`;
+  const todayText =
+    forced || !todayPlan ? '休息' : doneToday + '/' + todayPlan.items.length;
+  return [dayText, String(streak(s)), todayText].join('\u0000');
+}
 
+function HeaderStats(): ReactNode {
+  const [dayText = '', streakText = '', todayText = ''] = useSelector(
+    vtStore,
+    selectHeaderStats,
+  ).split('\u0000');
   const items = [
     // 总进度 = 当前训练日序号 / 100（休息日不占 dayIndex）
     { title: '总进度', value: dayText },
-    { title: '连续', value: String(streak(state)) },
-    {
-      title: '今日',
-      value:
-        forced || !todayPlan
-          ? '休息'
-          : doneToday + '/' + todayPlan.items.length,
-    },
+    { title: '连续', value: streakText },
+    { title: '今日', value: todayText },
   ];
 
   return (

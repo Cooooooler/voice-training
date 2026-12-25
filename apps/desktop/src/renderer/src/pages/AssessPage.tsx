@@ -25,20 +25,22 @@ import { AssessmentHistorySection } from '@/pages/assess/AssessmentHistorySectio
 import { AssessRecorder, type AssessTake } from '@/pages/assess/AssessRecorder';
 import { stamp } from '@/pages/record/helpers';
 import { useSelector } from '@tanstack/react-store';
+import { BASELINE_SCRIPT } from '@vt/core/baseline';
 import {
-  BASELINE_SCRIPT,
   DIMS,
-  baselineAssessments,
-  currentDay,
-  dayDone,
   deriveScores,
   findDay,
   recordingMeta,
+} from '@vt/core/curriculum';
+import {
+  baselineAssessments,
+  currentDay,
+  dayDone,
   reviewAssessments,
   reviewedOn,
   roundFinished,
   todayISO,
-} from '@vt/core';
+} from '@vt/core/selectors';
 import type { Assessment, ScoreKey, Scores, VTState } from '@vt/shared';
 import { ChevronDown } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';

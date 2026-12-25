@@ -15,7 +15,7 @@ import {
   matchHarmonicLevels,
   spectralBalanceDb,
   toDecibels,
-} from '@vt/core';
+} from '@vt/core/harmonics';
 
 export interface RealtimeFrameResult {
   pitchHz: number | null;

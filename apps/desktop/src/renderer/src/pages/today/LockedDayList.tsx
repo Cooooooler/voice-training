@@ -1,6 +1,7 @@
 import { ExerciseReadonlyCard } from '@/components/ExerciseCard';
 import { SpringStagger } from '@/components/ui/SpringMotion';
-import { EX_BY_ID, isDone } from '@vt/core';
+import { EX_BY_ID } from '@vt/core/curriculum';
+import { isDone } from '@vt/core/selectors';
 import type { PlanDay, VTState } from '@vt/shared';
 import type { ReactNode } from 'react';
 

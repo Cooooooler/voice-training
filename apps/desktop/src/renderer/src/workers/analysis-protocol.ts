@@ -1,4 +1,4 @@
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { VoiceAnalysisResult } from '@vt/core/harmonics';
 
 export interface AnalyzeRequest {
   type: 'analyze';

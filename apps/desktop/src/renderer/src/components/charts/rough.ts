@@ -66,7 +66,16 @@ interface StyleNode {
   attributes?: Record<string, unknown>;
   parsedStyle?: Record<string, unknown>;
   children?: StyleNode[];
+  elementSVG?: { $el?: SvgDomNode };
   setAttribute(name: string, value: unknown, force?: boolean): void;
+}
+
+interface SvgDomNode {
+  nodeName?: string;
+  children?: ArrayLike<SvgDomNode>;
+  dataset?: { wrapgroup?: string };
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
 }
 
 interface ChartDocument {
@@ -74,6 +83,16 @@ interface ChartDocument {
 }
 
 const AXIS_PART = /(^|\s)(grid-line|axis-line|axis-tick-item)(\s|$)/;
+const PATH_NUMBER_TOKEN = /[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/g;
+
+/** 坐标四舍五入到 1 位小数；命令字母原样保留，数字（含科学计数法）整体解析后重写。 */
+export function roundSvgPathData(d: string): string {
+  return d.replace(PATH_NUMBER_TOKEN, (token) => {
+    const value = Number(token);
+    if (!Number.isFinite(value)) return token;
+    return String(Number(value.toFixed(1)));
+  });
+}
 
 function collectStyleNodes(root: StyleNode): {
   nodes: StyleNode[];
@@ -89,6 +108,54 @@ function collectStyleNodes(root: StyleNode): {
   };
   visit(root);
   return { nodes, classes };
+}
+
+function roundRoughPaths(node: StyleNode): void {
+  const element = node.elementSVG?.$el;
+  // 只有 rough.js 生成的形状被包在 data-wrapgroup 里，普通 text/非 rough path 不动
+  if (element?.dataset?.wrapgroup !== '1') return;
+  if (!element.children) return;
+  for (const child of Array.from(element.children)) {
+    if ((child.nodeName ?? '').toLowerCase() !== 'path') continue;
+    const d = child.getAttribute('d');
+    if (d === null) continue;
+    const rounded = roundSvgPathData(d);
+    if (rounded !== d) child.setAttribute('d', rounded);
+  }
+}
+
+const pendingRounds = new WeakMap<object, number>();
+
+function documentRootOf(chart: Chart): StyleNode | undefined {
+  const canvas = chart.getContext().canvas as unknown as
+    { document?: ChartDocument } | undefined;
+  return canvas?.document?.documentElement;
+}
+
+function roundChartPaths(chart: Chart): void {
+  const root = documentRootOf(chart);
+  if (!root) return;
+  for (const node of collectStyleNodes(root).nodes) roundRoughPaths(node);
+}
+
+function scheduleRoughRounding(chart: Chart): void {
+  if (typeof requestAnimationFrame !== 'function') return;
+  const previous = pendingRounds.get(chart);
+  if (previous !== undefined) cancelAnimationFrame(previous);
+  // reparse 的 rough 属性会在下一帧驱动插件重建 path，新 d 需要再取整一次
+  const id = requestAnimationFrame(() => {
+    pendingRounds.delete(chart);
+    roundChartPaths(chart);
+  });
+  pendingRounds.set(chart, id);
+}
+
+/** 图表卸载时取消尚未执行的 path 精度后处理。 */
+export function cancelRoughRounding(chart: Chart): void {
+  const pending = pendingRounds.get(chart);
+  if (pending === undefined) return;
+  cancelAnimationFrame(pending);
+  pendingRounds.delete(chart);
 }
 
 function registerRoughStyleKeys(classes: Set<Set<string>>): void {
@@ -127,14 +194,14 @@ function reparseRoughAttributes(node: StyleNode): void {
  * 可以传 rough 参数，这里补写 ROUGH_AXIS_STYLE；幂等，可于每次重渲染后调用。
  */
 export function enableRoughStyles(chart: Chart): void {
-  const canvas = chart.getContext().canvas as unknown as
-    { document?: ChartDocument } | undefined;
-  const root = canvas?.document?.documentElement;
+  const root = documentRootOf(chart);
   if (!root) return;
   const { nodes, classes } = collectStyleNodes(root);
   registerRoughStyleKeys(classes);
   for (const node of nodes) {
     applyAxisRoughDefaults(node);
     reparseRoughAttributes(node);
+    roundRoughPaths(node);
   }
+  scheduleRoughRounding(chart);
 }

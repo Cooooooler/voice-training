@@ -64,12 +64,6 @@ export function AssessRecorder({
   const onF0Ref = useLatest(onF0);
   const onTakeChangeRef = useLatest(onTakeChange);
 
-  useEffect(() => {
-    onTakeChangeRef.current(
-      take ? { blob: take.blob, median: take.median } : null,
-    );
-  }, [take, onTakeChangeRef]);
-
   const discardSource = useMemoizedFn((): void => {
     if (urlRef.current) {
       URL.revokeObjectURL(urlRef.current);
@@ -93,6 +87,7 @@ export function AssessRecorder({
       if (val >= 60 && val <= 400) median = val;
     }
     setTake({ blob, url, median });
+    onTakeChangeRef.current({ blob, median });
     // 录完即回填读数；没测到有效音高时明确回填 null，避免沿用上一次片段的读数
     onF0Ref.current(median);
   });
@@ -117,6 +112,7 @@ export function AssessRecorder({
     if (take) {
       discardSource();
       setTake(null);
+      onTakeChangeRef.current(null);
     }
     let stream: MediaStream;
     try {
@@ -149,6 +145,7 @@ export function AssessRecorder({
     discardSource();
     setTake(null);
     onF0Ref.current(null);
+    onTakeChangeRef.current(null);
   });
 
   const onDelete = useMemoizedFn((): void => {

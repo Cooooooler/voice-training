@@ -102,7 +102,7 @@ describe('ProgressPage', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/assess' });
   });
 
-  it('页头显示轮次与天数，热力图改为最近一年，统计与余量齐全', () => {
+  it('页头显示轮次与天数，热力图改为最近一年，统计与余量齐全', async () => {
     const initial = stateWithPlan();
     resetStores(initial);
     renderPage(<ProgressPage />);
@@ -123,13 +123,13 @@ describe('ProgressPage', () => {
 
     expect(screen.queryByText('最近一年打卡热力图')).toBeNull();
     expect(
-      screen.getByRole('figure', { name: '最近一年打卡热力图' }),
+      await screen.findByRole('figure', { name: '最近一年打卡热力图' }),
     ).toBeInTheDocument();
     const weeks = heatYear(initial, today);
     expect(weeks.length).toBeGreaterThanOrEqual(52);
     // 热力图周号相对本轮基线周：基线周之前的列 week<=0、label 为空，只有本周标 W1
     expect(weeks.at(-1)).toMatchObject({ week: 1, label: 'W1' });
-    expect(screen.getAllByText('W1').length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findAllByText('W1')).not.toHaveLength(0);
     expect(screen.queryByText('W2')).toBeNull();
     for (const label of [
       '完成',
@@ -138,7 +138,7 @@ describe('ProgressPage', () => {
       '未开始',
       '本轮前',
     ]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(await screen.findByText(label)).toBeInTheDocument();
     }
     expect(screen.queryByText('未来')).toBeNull();
     expect(screen.getByText('还没有评估记录。')).toBeInTheDocument();

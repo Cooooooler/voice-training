@@ -208,6 +208,8 @@ describe('今日页计时录音会话', () => {
     const saved = vi.mocked(vt.state.save).mock.calls[0][0];
     expect(saved.checkins[TODAY].done).toContain('R1');
     expect(courseRecordingsStore.state.map((r) => r.rel)).toEqual([REL]);
+    // completeCourseRecording 已刷新账本，保存后不再额外 courseList
+    expect(vt.rec.courseList).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(btn('去查看')).toBeEnabled());
     expect(trackStop).toHaveBeenCalledTimes(1);
     expect(

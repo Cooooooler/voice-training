@@ -17,7 +17,7 @@ import { HarmonicsPanel } from '@/pages/realtime/HarmonicsPanel';
 import { PitchPanel } from '@/pages/realtime/PitchPanel';
 import { SpectrogramPanel } from '@/pages/realtime/SpectrogramPanel';
 import { VolumePanel } from '@/pages/realtime/VolumePanel';
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { VoiceAnalysisResult } from '@vt/core/harmonics';
 import { useMemo, type ReactNode } from 'react';
 
 export interface AnalysisReportProps {

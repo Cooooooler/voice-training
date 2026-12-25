@@ -3,7 +3,7 @@ import {
   createRealtimeFrameAnalyzer,
   type RealtimeFrameAnalyzer,
 } from '@/lib/realtime-frame-client';
-import { median, pct } from '@vt/core';
+import { median, pct } from '@vt/core/pitch';
 import { useMemoizedFn, useUnmount } from 'ahooks';
 import { useRef, useState } from 'react';
 

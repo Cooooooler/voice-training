@@ -3,11 +3,36 @@
   "version": "0.0.0",
   "private": true,
   "description": "纯逻辑：课程表、派生统计、基频检测（无 DOM / 无 React）",
+  "sideEffects": false,
   "type": "module",
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./baseline": {
+      "types": "./src/baseline.ts",
+      "import": "./dist/baseline.js"
+    },
+    "./curriculum": {
+      "types": "./src/curriculum.ts",
+      "import": "./dist/curriculum.js"
+    },
+    "./femininity": {
+      "types": "./src/femininity.ts",
+      "import": "./dist/femininity.js"
+    },
+    "./harmonics": {
+      "types": "./src/harmonics.ts",
+      "import": "./dist/harmonics.js"
+    },
+    "./pitch": {
+      "types": "./src/pitch.ts",
+      "import": "./dist/pitch.js"
+    },
+    "./selectors": {
+      "types": "./src/selectors.ts",
+      "import": "./dist/selectors.js"
     }
   },
   "main": "./dist/index.js",
@@ -16,8 +41,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm --clean --dts --tsconfig tsconfig.build.json",
-    "dev": "tsup src/index.ts --format esm --clean --dts --watch --tsconfig tsconfig.build.json",
+    "build": "tsup",
+    "dev": "tsup --watch",
     "lint": "eslint . --fix",
     "lint:ci": "eslint . --max-warnings 0",
     "test": "vitest run",

@@ -10,6 +10,7 @@ import {
   ROUGH_AXIS_STYLE,
   ROUGH_STYLE,
   ROUGH_STYLE_KEYS,
+  roundSvgPathData,
 } from '@/components/charts/rough';
 import { Chart, type G2Spec } from '@antv/g2';
 import { renderPage } from '@test/support/utils';
@@ -241,6 +242,66 @@ function fakeChart(canvas: unknown): Chart {
 }
 
 describe('enableRoughStyles', () => {
+  it('把 path 坐标四舍五入到一位小数，保留命令与分隔符', () => {
+    expect(
+      roundSvgPathData(
+        'M12.3456 7.891 C1.234 5.678, 9.012 3.456, 7.89 1.23 L-2.36 0.04 Z',
+      ),
+    ).toBe('M12.3 7.9 C1.2 5.7, 9 3.5, 7.9 1.2 L-2.4 0 Z');
+  });
+
+  it('科学计数法按整体数字解析，不破坏命令', () => {
+    expect(roundSvgPathData('M1.234e-7 2.5E+1 L-3.45e0 6.66e-1 Z')).toBe(
+      'M0 25 L-3.5 0.7 Z',
+    );
+  });
+
+  it('只改 data-wrapgroup 内的 rough path，不碰文本与普通节点', () => {
+    let roughD = 'M1.234 5.678 C2.345 6.789, 7.891 8.912, 3.456 4.567';
+    const roughPath = {
+      nodeName: 'path',
+      getAttribute: (name: string) => (name === 'd' ? roughD : null),
+      setAttribute: (name: string, value: string) => {
+        if (name === 'd') roughD = value;
+      },
+    };
+    let textD = 'M1.234 5.678';
+    const textNode = {
+      nodeName: 'text',
+      getAttribute: (name: string) => (name === 'd' ? textD : null),
+      setAttribute: (name: string, value: string) => {
+        if (name === 'd') textD = value;
+      },
+    };
+    let plainD = 'M1.234 5.678';
+    const plainPath = {
+      nodeName: 'path',
+      getAttribute: (name: string) => (name === 'd' ? plainD : null),
+      setAttribute: (name: string, value: string) => {
+        if (name === 'd') plainD = value;
+      },
+    };
+    const roughRoot = {
+      dataset: { wrapgroup: '1' },
+      children: [roughPath, textNode],
+    };
+    const plainRoot = {
+      getAttribute: () => null,
+      children: [plainPath],
+    };
+    const rough = fakeNode({
+      elementSVG: { $el: roughRoot },
+    } as unknown as NodeInit);
+    const plain = fakeNode({
+      elementSVG: { $el: plainRoot },
+    } as unknown as NodeInit);
+    const root = fakeNode({ children: [rough, plain] } as unknown as NodeInit);
+    enableRoughStyles(fakeChart({ document: { documentElement: root } }));
+    expect(roughD).toBe('M1.2 5.7 C2.3 6.8, 7.9 8.9, 3.5 4.6');
+    expect(textD).toBe('M1.234 5.678');
+    expect(plainD).toBe('M1.234 5.678');
+  });
+
   it('缺少画布或文档根节点时安全返回', () => {
     expect(() => enableRoughStyles(fakeChart(undefined))).not.toThrow();
     expect(() => enableRoughStyles(fakeChart({ document: {} }))).not.toThrow();
@@ -278,5 +339,72 @@ describe('enableRoughStyles', () => {
       force: true,
     });
     expect(bare.sets).toEqual([]);
+  });
+
+  it('跳过无子节点、非 path 与缺少 d 的 rough 节点，并保留非有限数字', () => {
+    expect(roundSvgPathData('M1e999 2.345 Z')).toBe('M1e999 2.3 Z');
+    let mixedD = 'M1.234 2.345';
+    const noChildren = { dataset: { wrapgroup: '1' } };
+    const mixedPath = {
+      nodeName: 'path',
+      getAttribute: (name: string) => (name === 'd' ? mixedD : null),
+      setAttribute: (name: string, value: string) => {
+        if (name === 'd') mixedD = value;
+      },
+    };
+    const missingD = {
+      nodeName: 'path',
+      getAttribute: () => null,
+      setAttribute: () => undefined,
+    };
+    const mixedRoot = {
+      dataset: { wrapgroup: '1' },
+      children: [{}, missingD, mixedPath],
+    };
+    const root = fakeNode({
+      children: [
+        fakeNode({ elementSVG: { $el: noChildren } } as unknown as NodeInit),
+        fakeNode({ elementSVG: { $el: mixedRoot } } as unknown as NodeInit),
+      ],
+    } as unknown as NodeInit);
+    enableRoughStyles(fakeChart({ document: { documentElement: root } }));
+    expect(mixedD).toBe('M1.2 2.3');
+  });
+
+  it('无 rAF 时安全返回；重复调度取消旧帧；回调时根节点缺失安全返回', () => {
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    expect(() =>
+      enableRoughStyles(
+        fakeChart({
+          document: {
+            documentElement: fakeNode({} as unknown as NodeInit),
+          },
+        }),
+      ),
+    ).not.toThrow();
+
+    const callbacks = new Map<number, (time: number) => void>();
+    let nextId = 1;
+    const raf = vi.fn((cb: (time: number) => void) => {
+      const id = nextId++;
+      callbacks.set(id, cb);
+      return id;
+    });
+    const caf = vi.fn((id: number) => {
+      callbacks.delete(id);
+    });
+    vi.stubGlobal('requestAnimationFrame', raf);
+    vi.stubGlobal('cancelAnimationFrame', caf);
+    const doc: { documentElement?: FakeNode } = {
+      documentElement: fakeNode({} as unknown as NodeInit),
+    };
+    const chart = fakeChart({ document: doc });
+    enableRoughStyles(chart);
+    enableRoughStyles(chart);
+    expect(caf).toHaveBeenCalledTimes(1);
+    const pending = [...callbacks.entries()].at(-1);
+    expect(pending).toBeDefined();
+    doc.documentElement = undefined;
+    expect(() => pending?.[1](16)).not.toThrow();
   });
 });

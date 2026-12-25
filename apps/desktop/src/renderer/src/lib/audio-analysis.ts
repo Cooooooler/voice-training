@@ -2,7 +2,7 @@ import type {
   AnalysisReply,
   AnalyzeRequest,
 } from '@/workers/analysis-protocol';
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { VoiceAnalysisResult } from '@vt/core/harmonics';
 
 export interface DecodedAudio {
   pcm: Float32Array;

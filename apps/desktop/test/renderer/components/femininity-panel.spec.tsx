@@ -270,7 +270,7 @@ describe('FemininityPanel', () => {
     });
     expect(figure).toBeInTheDocument();
     const list = screen.getByRole('list');
-    expect(list).toHaveClass('sr-only');
+    expect(list).toHaveClass('sr-only', 'vt-vfp-window-list');
     expect(list).toHaveTextContent('0.50–2.02 s');
     expect(list).toHaveTextContent('2.10–3.63 s');
     expect(list).toHaveTextContent('42.5');

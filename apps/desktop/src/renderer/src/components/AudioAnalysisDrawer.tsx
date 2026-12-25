@@ -1,4 +1,3 @@
-import { AnalysisReport } from '@/components/analysis/AnalysisReport';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Sheet,
@@ -9,10 +8,16 @@ import {
 } from '@/components/ui/sheet';
 import { SketchLayer } from '@/components/ui/sketch';
 import { analyzeRecording } from '@/lib/audio-analysis';
-import type { VoiceAnalysisResult } from '@vt/core';
+import type { VoiceAnalysisResult } from '@vt/core/harmonics';
 import { useRequest } from 'ahooks';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
-import { useDeferredValue, type ReactNode } from 'react';
+import { lazy, Suspense, useDeferredValue, type ReactNode } from 'react';
+
+const AnalysisReport = lazy(() =>
+  import('@/components/analysis/AnalysisReport').then((module) => ({
+    default: module.AnalysisReport,
+  })),
+);
 
 export interface AudioAnalysisDrawerProps {
   readonly open: boolean;
@@ -24,20 +29,41 @@ type SettledState =
   | { rel: string; status: 'ready'; result: VoiceAnalysisResult }
   | { rel: string; status: 'error'; error: string };
 
+function ReportLoading(): ReactNode {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[240px] flex-col items-center justify-center gap-3 py-10"
+    >
+      <span aria-hidden="true" className="inline-flex animate-spin">
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-5 text-muted-foreground"
+        />
+      </span>
+      <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
+        正在加载分析报告…
+      </p>
+    </div>
+  );
+}
+
 export function AudioAnalysisDrawer({
   open,
   rel,
   onClose,
 }: Readonly<AudioAnalysisDrawerProps>): ReactNode {
+  // ready 已保证 open 且 rel 非 null；这里用空串兜底只为满足类型，服务函数不会在空值时执行
+  const targetRel = rel ?? '';
   const { data } = useRequest(
     async (): Promise<SettledState> => {
-      if (rel === null) throw new Error('未选择录音');
       try {
-        const result = await analyzeRecording(rel);
-        return { rel, status: 'ready', result };
+        const result = await analyzeRecording(targetRel);
+        return { rel: targetRel, status: 'ready', result };
       } catch (error) {
         return {
-          rel,
+          rel: targetRel,
           status: 'error',
           error: error instanceof Error ? error.message : String(error),
         };
@@ -57,10 +83,12 @@ export function AudioAnalysisDrawer({
         aria-live="polite"
         className="flex flex-col items-center gap-3 py-10"
       >
-        <LoaderCircle
-          aria-hidden="true"
-          className="size-5 animate-spin text-muted-foreground"
-        />
+        <span aria-hidden="true" className="inline-flex animate-spin">
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          />
+        </span>
         <p className="text-[calc(13px*var(--vt-font-scale,1))] text-muted-foreground">
           正在分析录音…
         </p>
@@ -75,7 +103,11 @@ export function AudioAnalysisDrawer({
       </Alert>
     );
   } else {
-    content = <AnalysisReport result={deferred.result} />;
+    content = (
+      <Suspense fallback={<ReportLoading />}>
+        <AnalysisReport result={deferred.result} />
+      </Suspense>
+    );
   }
 
   return (
