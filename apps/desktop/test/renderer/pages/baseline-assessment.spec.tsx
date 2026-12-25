@@ -146,7 +146,7 @@ describe('AssessPage', () => {
     await recordTake(user);
     expect(btn('提交基线')).toBeEnabled();
     await user.click(btn('提交基线'));
-    await waitFor(() => expect(vt.rec.save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(vt.rec.saveBaseline).toHaveBeenCalledTimes(1));
     const { plan, assessments, scores } = vtStore.state;
     expect(plan?.round).toBe(1);
     expect(daysOf(plan)).toHaveLength(1);
@@ -159,15 +159,14 @@ describe('AssessPage', () => {
       round: 1,
       kind: 'baseline',
       week: 1,
-      recording: 'R01/W01/a.webm',
+      recording: '基线录音/基线录音.webm',
       self: { size: 50, pitch: 53, melody: 50, artic: 50, comfort: 60 },
     });
     expect(assessments[0].f0).toBe(180);
     expect(scores?.pitch).toBe(53);
     expect(scores?.pitchMeasured).toBe(53);
-    const saved = vi.mocked(vt.rec.save).mock.calls[0]?.[0];
-    expect(saved).toMatchObject({ round: 'R01', week: 'W01' });
-    expect(saved?.name).toMatch(/^D000-基线-\d{8}-\d{6}$/);
+    const saved = vi.mocked(vt.rec.saveBaseline).mock.calls[0]?.[0];
+    expect(saved?.data).toBeInstanceOf(Uint8Array);
     expect(await screen.findByText(FIRST_TOAST)).toBeInTheDocument();
     // 提交后表单与待录音区归零，按钮切换为「提交复评」
     expect(btn('提交复评')).toBeDisabled();
@@ -349,7 +348,7 @@ describe('复评按训练日滚动推进', () => {
     const { plan, assessments } = vtStore.state;
     expect(assessments[0]).toMatchObject({
       kind: 'baseline',
-      recording: 'R01/W01/a.webm',
+      recording: '基线录音/基线录音.webm',
     });
     expect(assessments[1]).toMatchObject({
       date: '2026-01-05',
@@ -366,7 +365,8 @@ describe('复评按训练日滚动推进', () => {
     expect(screen.queryByText(/已覆盖当天复评记录/)).toBeNull();
     expect(screen.queryByText(/再次提交会覆盖当天记录/)).toBeNull();
     expect(vt.rec.remove).not.toHaveBeenCalled();
-    expect(vi.mocked(vt.rec.save).mock.calls[1]?.[0].name).toMatch(
+    expect(vt.rec.saveBaseline).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(vt.rec.save).mock.calls[0]?.[0].name).toMatch(
       /^D001-复评-\d{8}-\d{6}$/,
     );
   });

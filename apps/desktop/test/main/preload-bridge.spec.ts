@@ -58,6 +58,10 @@ const recInput: Parameters<VTApi['rec']['save']>[0] = {
   data: new Uint8Array([1, 2, 3]),
 };
 
+const baselineInput: Parameters<VTApi['rec']['saveBaseline']>[0] = {
+  data: new Uint8Array([1, 2, 3]),
+};
+
 const aiResult: Parameters<VTApi['rec']['aiSave']>[0]['result'] = {
   modelVersion: 'm',
   vad: {
@@ -149,6 +153,12 @@ const invocations: Invocation[] = [
     run: () => api.rec.save(recInput),
     channel: 'rec:save',
     args: [recInput],
+  },
+  {
+    name: 'rec.saveBaseline',
+    run: () => api.rec.saveBaseline(baselineInput),
+    channel: 'rec:saveBaseline',
+    args: [baselineInput],
   },
   {
     name: 'rec.remove',

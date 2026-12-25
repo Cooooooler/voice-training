@@ -1,5 +1,5 @@
 import { pad2 } from '@vt/core';
-import type { RecordingItem } from '@vt/shared';
+import type { CourseRecordingItem, RecordingItem } from '@vt/shared';
 
 /** 条形进度映射区间（旧版 app.js:215 的 70-320Hz） */
 const METER_MIN_HZ = 70;
@@ -88,4 +88,83 @@ export function groupRecordingsByWeek(
         items: list.slice().sort((a, b) => a.rel.localeCompare(b.rel)),
       };
     });
+}
+
+function normalizeText(text: string): string {
+  return text.normalize('NFKC').toLowerCase().trim();
+}
+
+function subsequenceMatch(text: string, token: string): boolean {
+  let cursor = 0;
+  for (const ch of token) {
+    const hit = text.indexOf(ch, cursor);
+    if (hit < 0) return false;
+    cursor = hit + 1;
+  }
+  return true;
+}
+
+/** 模糊匹配：空白分词后每个词都要命中（子串或按顺序的子序列） */
+export function fuzzyMatch(text: string, query: string): boolean {
+  const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = normalizeText(text);
+  return tokens.every(
+    (token) => haystack.includes(token) || subsequenceMatch(haystack, token),
+  );
+}
+
+export interface CourseRecordingFilter {
+  keyword: string;
+  /** 'all' 或周目录名（'W01'） */
+  week: string;
+  /** 'all' 或训练日编号的字符串形式 */
+  day: string;
+}
+
+export const ALL_COURSE_FILTER: CourseRecordingFilter = {
+  keyword: '',
+  week: 'all',
+  day: 'all',
+};
+
+export function filterCourseRecordings(
+  items: CourseRecordingItem[],
+  filter: CourseRecordingFilter,
+): CourseRecordingItem[] {
+  return items.filter((it) => {
+    if (filter.week !== 'all' && it.week !== filter.week) return false;
+    if (filter.day !== 'all' && String(it.dayIndex) !== filter.day)
+      return false;
+    return fuzzyMatch(it.rel, filter.keyword);
+  });
+}
+
+/** 复评录音按文件名模糊筛选 */
+export function filterReviewRecordings(
+  items: RecordingItem[],
+  keyword: string,
+): RecordingItem[] {
+  return items.filter((it) => fuzzyMatch(it.rel, keyword));
+}
+
+/** 课程录音筛选项：去重后的周目录名与训练日编号，均按数值升序 */
+export function courseFilterOptions(items: CourseRecordingItem[]): {
+  weeks: string[];
+  days: number[];
+} {
+  const weeks = new Set<string>();
+  const days = new Set<number>();
+  for (const it of items) {
+    if (it.week) weeks.add(it.week);
+    days.add(it.dayIndex);
+  }
+  const num = (label: string): number => {
+    const n = Number(label.replace(/^[RW]/i, ''));
+    return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+  };
+  return {
+    weeks: [...weeks].sort((a, b) => num(a) - num(b)),
+    days: [...days].sort((a, b) => a - b),
+  };
 }

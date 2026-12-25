@@ -887,6 +887,11 @@ html:active-view-transition-type(route)::view-transition-new(root) {
   .vt-sketch-ink-accent {
     --vt-sketch-ink: var(--primary);
   }
+  /* 定位高亮：被「去查看」选中的卡片，手绘描边换成强调色并加粗一档 */
+  .vt-sketch-host[data-highlighted='true'] > .vt-sketch-svg .vt-sketch-stroke {
+    stroke: var(--primary);
+    stroke-width: 2.2;
+  }
   .vt-sketch-ink-danger {
     --vt-sketch-ink: var(--destructive);
   }

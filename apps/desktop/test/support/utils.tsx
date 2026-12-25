@@ -1,3 +1,4 @@
+import { clearPendingRecordFocus } from '@/lib/record-focus';
 import {
   courseRecordingsStore,
   defaultState,
@@ -24,6 +25,7 @@ export function resetStores(overrides: Partial<VTState> = {}): void {
   vtStore.setState(() => ({ ...defaultState(), ...overrides }));
   vtMeta.setState(() => ({ loading: false, error: null }));
   courseRecordingsStore.setState(() => []);
+  clearPendingRecordFocus();
 }
 
 export const TEST_SCORES: Scores = {
@@ -177,6 +179,11 @@ export function installVt(overrides: VtOverrides = {}): VTApi {
       save: vi.fn(async () => ({
         ok: true as const,
         rel: 'R01/W01/a.webm',
+        bytes: 1,
+      })),
+      saveBaseline: vi.fn(async () => ({
+        ok: true as const,
+        rel: '基线录音/基线录音.webm',
         bytes: 1,
       })),
       remove: vi.fn(async () => ({ ok: true as const })),

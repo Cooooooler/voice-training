@@ -12,8 +12,10 @@ import {
   errorText,
   type CourseSession,
 } from '@/lib/course-recording';
+import { setPendingRecordFocus } from '@/lib/record-focus';
 import {
   completeCourseRecording,
+  courseRecordingsStore,
   newRound,
   refreshCourseRecordings,
   vtMeta,
@@ -37,6 +39,7 @@ import {
   reviewedToday,
   visibleDays,
 } from '@/pages/today/plan';
+import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
 import {
   EX_BY_ID,
@@ -59,6 +62,7 @@ interface DayBodyProps {
   session: CourseSession | null;
   onTimerToggle: (id: string) => void;
   onTimerFinish: (id: string) => void;
+  onViewRecording: (itemId: string) => void;
   next?: { dayIndex: number; date: string };
 }
 
@@ -71,6 +75,7 @@ function DayBody({
   session,
   onTimerToggle,
   onTimerFinish,
+  onViewRecording,
   next,
 }: Readonly<DayBodyProps>): ReactNode {
   if (!day) return <NoTaskCard next={next} />;
@@ -83,6 +88,7 @@ function DayBody({
       session={session}
       onTimerToggle={onTimerToggle}
       onTimerFinish={onTimerFinish}
+      onViewRecording={onViewRecording}
     />
   );
 }
@@ -169,6 +175,7 @@ export default function TodayPage(): ReactNode {
   const state = useSelector(vtStore);
   const loading = useSelector(vtMeta, (m) => m.loading);
   const error = useSelector(vtMeta, (m) => m.error);
+  const navigate = useNavigate();
   const today = todayISO();
   // null 表示跟随「今天该做的那一天」；非 null 表示用户翻到了某个可见的历史/当前日
   const [picked, setPicked] = useState<string | null>(null);
@@ -338,6 +345,29 @@ export default function TodayPage(): ReactNode {
     if (day) void startSession(itemId, day);
   };
 
+  /** 已完成项：找对应课程录音后去录音页筛选并高亮 */
+  const goViewRecording = async (itemId: string): Promise<void> => {
+    if (!day || !plan) return;
+    const findRel = (): string | undefined =>
+      courseRecordingsStore.state.find(
+        (r) =>
+          r.date === day.date &&
+          r.itemId === itemId &&
+          r.roundNo === plan.round,
+      )?.rel;
+    let rel = findRel();
+    if (!rel) {
+      await refreshCourseRecordings();
+      rel = findRel();
+    }
+    if (!rel) {
+      toast.error('没有找到对应的课程录音');
+      return;
+    }
+    setPendingRecordFocus(rel);
+    void navigate({ to: '/record', search: { focusRel: rel } });
+  };
+
   /** 倒计时自然归零：只处理一次，进入 saving 并等待 recorder 的最后一片数据 */
   const onTimerFinish = (itemId: string): void => {
     const cur = readSession();
@@ -420,6 +450,9 @@ export default function TodayPage(): ReactNode {
               session={session}
               onTimerToggle={onTimerToggle}
               onTimerFinish={onTimerFinish}
+              onViewRecording={(itemId) => {
+                void goViewRecording(itemId);
+              }}
               next={
                 future && pending
                   ? { dayIndex: pending.dayIndex, date: pending.date }

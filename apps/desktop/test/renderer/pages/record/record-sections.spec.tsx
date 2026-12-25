@@ -1,3 +1,4 @@
+import { setPendingRecordFocus } from '@/lib/record-focus';
 import RecordPage from '@/pages/RecordPage';
 import {
   installVt,
@@ -218,5 +219,33 @@ describe('RecordPage 三卡独立分页与删除保护', () => {
     await user.click(button);
     expect(await screen.findByText('打开失败：无权限')).toBeInTheDocument();
     expect(openFolder).toHaveBeenCalledTimes(2);
+  });
+
+  it('今日页交接的一次性 focusRel：自动填入课程筛选并高亮卡片', async () => {
+    const rel = 'R01/W02/D002-课程-R2-滑音.webm';
+    installVt({
+      rec: {
+        courseList: vi.fn(async () => ({
+          ok: true as const,
+          items: [course(rel), course('R01/W01/D001-课程-R1-颈肩.webm')],
+        })),
+        read: vi.fn(async () => ({ ok: false as const, error: 'x' })),
+      },
+    });
+    setPendingRecordFocus(rel);
+    renderPage(<RecordPage />);
+    await waitFor(() =>
+      expect(screen.getByLabelText('筛选课程录音')).toHaveValue(rel),
+    );
+    expect(
+      screen.getByRole('combobox', { name: '按周筛选' }),
+    ).toHaveTextContent('W02');
+    expect(cardOf('课程录音')).toHaveAttribute('data-highlighted', 'true');
+    // 一次性交接：再次挂载后不再自动带入
+    cleanup();
+    renderPage(<RecordPage />);
+    await screen.findByLabelText('筛选课程录音');
+    expect(screen.getByLabelText('筛选课程录音')).toHaveValue('');
+    expect(cardOf('课程录音')).not.toHaveAttribute('data-highlighted');
   });
 });

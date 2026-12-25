@@ -97,14 +97,24 @@ describe('ExerciseCard', () => {
     expect(onDoneChange).toHaveBeenCalledWith(false);
   });
 
-  it('已完成项计时按钮显示「已完成」并禁用，点击不会开始', async () => {
+  it('已完成项按钮显示「去查看」且可点击，点击调用 onViewRecording 而不触发计时', async () => {
     const user = userEvent.setup();
     const onTimerToggle = vi.fn();
-    renderCard({ done: true, onTimerToggle });
-    const timer = screen.getByRole('button', { name: '已完成' });
-    expect(timer).toBeDisabled();
-    await user.click(timer);
+    const onViewRecording = vi.fn();
+    renderCard({ done: true, onTimerToggle, onViewRecording });
+    const view = screen.getByRole('button', { name: '去查看' });
+    expect(view).toBeEnabled();
+    expect(view).toHaveAttribute('aria-pressed', 'false');
+    await user.click(view);
+    expect(onViewRecording).toHaveBeenCalledTimes(1);
     expect(onTimerToggle).not.toHaveBeenCalled();
+  });
+
+  it('已完成但保存中的按钮仍显示「保存中…」且禁用', async () => {
+    renderCard({ done: true, saving: true, timing: true });
+    const saving = screen.getByRole('button', { name: '保存中…' });
+    expect(saving).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '去查看' })).toBeNull();
   });
 
   it('其它项占用时本卡计时按钮禁用并说明，复选框也不可操作', async () => {

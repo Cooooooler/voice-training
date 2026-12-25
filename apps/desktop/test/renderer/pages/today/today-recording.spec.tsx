@@ -208,7 +208,7 @@ describe('今日页计时录音会话', () => {
     const saved = vi.mocked(vt.state.save).mock.calls[0][0];
     expect(saved.checkins[TODAY].done).toContain('R1');
     expect(courseRecordingsStore.state.map((r) => r.rel)).toEqual([REL]);
-    await waitFor(() => expect(btn('已完成')).toBeDisabled());
+    await waitFor(() => expect(btn('去查看')).toBeEnabled());
     expect(trackStop).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByText('计时结束，录音已保存，并已自动打勾'),
@@ -396,7 +396,7 @@ describe('今日页计时录音会话', () => {
       release({ ok: true, rel: REL, bytes: 8 });
       await pending;
     });
-    await waitFor(() => expect(btn('已完成')).toBeDisabled());
+    await waitFor(() => expect(btn('去查看')).toBeEnabled());
     expect(btn('前一天')).toBeEnabled();
     expect(vtStore.state.checkins[TODAY].done).toEqual(['R1']);
   });

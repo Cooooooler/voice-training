@@ -153,7 +153,7 @@ afterEach(() => {
 });
 
 describe('RecordPage 录音页三卡', () => {
-  it('挂载并行读取课程/复评/基线：三张卡按序展示，课程录音可试听且点击才装载 src', async () => {
+  it('三卡按 基线→复评→课程 展示，基线用卡片、课程可试听且点击才装载 src', async () => {
     const user = userEvent.setup();
     const list = vi.fn(async () => ({
       ok: true as const,
@@ -172,6 +172,11 @@ describe('RecordPage 录音页三卡', () => {
     expect(screen.getByText('课程录音')).toBeInTheDocument();
     expect(screen.getByText('复评录音')).toBeInTheDocument();
     expect(screen.getByText('基线录音')).toBeInTheDocument();
+    const cards = ['基线录音', '复评录音', '课程录音'].map(cardOf);
+    const ordered = [...cards].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+    expect(ordered).toEqual(cards);
     expect(courseList).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledTimes(1);
     // b.webm 不在任何评估引用中，也不在课程表 → 不展示
@@ -179,7 +184,7 @@ describe('RecordPage 录音页三卡', () => {
     expect(screen.getByText('2 KB')).toBeInTheDocument();
     expect(read).toHaveBeenCalledWith('R01/W01/a.webm');
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
-    const audio = document.querySelector('audio');
+    const audio = cardOf('课程录音').querySelector('audio');
     expect(audio).not.toBeNull();
     expect(audio).not.toHaveAttribute('controls');
     expect(audio).not.toHaveAttribute('src');
@@ -373,14 +378,11 @@ describe('RecordPage 录音页三卡', () => {
 
     renderPage(<RecordPage />);
     expect(await screen.findByText('R01/W01/a.webm')).toBeInTheDocument();
-    expect(screen.getByText('R01/W01/c.webm')).toBeInTheDocument();
     expect(screen.queryByText('R01/W01/orphan.webm')).toBeNull();
     expect(
       within(cardOf('复评录音')).getByText('R01/W01/a.webm'),
     ).toBeInTheDocument();
-    expect(
-      within(cardOf('基线录音')).getByText('R01/W01/c.webm'),
-    ).toBeInTheDocument();
+    expect(within(cardOf('基线录音')).getByText('第 1 轮')).toBeInTheDocument();
 
     const menu = await openRowMenu(user);
     const del = within(menu).getByRole('menuitem', { name: /删除/ });
@@ -396,54 +398,5 @@ describe('RecordPage 录音页三卡', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     expect(remove).not.toHaveBeenCalled();
-  });
-
-  it('课程录音按「轮 + 周」分组：先轮号再周号升序，组内按文件名排序', async () => {
-    const specs = [
-      ['R02/W01/D006-课程-a.webm', 'R02', 'W01'],
-      ['R01/W02/D002-课程-b.webm', 'R01', 'W02'],
-      ['R01/W01/D002-课程-a.webm', 'R01', 'W01'],
-      ['R01/W01/D001-课程-a.webm', 'R01', 'W01'],
-    ] as const;
-    const items = specs.map(([rel, round, week]) =>
-      courseItem({ rel, round, week }),
-    );
-    installVt({
-      rec: {
-        courseList: vi.fn(async () => ({ ok: true as const, items })),
-        read: okRead(),
-      },
-    });
-
-    renderPage(<RecordPage />);
-
-    const card = await waitFor(() => cardOf('课程录音'));
-    const r1w1 = await within(card).findByRole('region', {
-      name: '录音周分组 R01/W01',
-    });
-    const r1w2 = within(card).getByRole('region', {
-      name: '录音周分组 R01/W02',
-    });
-    const r2w1 = within(card).getByRole('region', {
-      name: '录音周分组 R02/W01',
-    });
-    expect(r1w1.compareDocumentPosition(r1w2)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(r1w2.compareDocumentPosition(r2w1)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(within(r1w1).getByText('R01/W01')).toBeInTheDocument();
-    const rows = within(r1w1).getAllByRole('row').slice(1);
-    expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining('R01/W01/D001-课程-a.webm'),
-      expect.stringContaining('R01/W01/D002-课程-a.webm'),
-    ]);
-    expect(
-      within(r1w2).getByText('R01/W02/D002-课程-b.webm'),
-    ).toBeInTheDocument();
-    expect(
-      within(r2w1).getByText('R02/W01/D006-课程-a.webm'),
-    ).toBeInTheDocument();
   });
 });
